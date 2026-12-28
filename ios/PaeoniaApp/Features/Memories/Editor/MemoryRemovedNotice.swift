@@ -35,7 +35,7 @@ struct MemoryRemovedNotice: View {
         .padding(PaeoniaSpacing.space12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.paeoniaBackgroundSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .onChange(of: copyableText) { didCopyText = false }
     }

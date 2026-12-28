@@ -51,7 +51,7 @@ struct SearchResultRow: View {
         if result.media != nil || result.kind == .memory || result.kind == .story {
             MemoryMapThumbnail(media: result.media, context: result.mediaContext, size: Self.tileSize)
         } else {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                 .fill(.paeoniaSurfaceSecondary)
                 .frame(width: Self.tileSize, height: Self.tileSize)
                 .overlay {

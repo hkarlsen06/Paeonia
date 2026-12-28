@@ -72,7 +72,7 @@ struct StoriesArchiveView: View {
     /// Motion and VoiceOver, and before the tile has been measured.
     private func open(at position: Int, from frame: CGRect) {
         var content = StoryViewerContent(stories: viewModel.stories, startIndex: position, mode: .archive)
-        guard let source = StoryViewerSource(frame: frame, cornerRadius: PaeoniaRadius.radius12),
+        guard let source = StoryViewerSource(frame: frame, cornerRadius: PaeoniaRadius.card),
               !reduceMotion, !voiceOverEnabled else {
             viewer = content
             return
@@ -108,7 +108,7 @@ struct StoriesArchiveView: View {
             MemoryMediaImageView(
                 media: story.media, context: story.mediaContext,
                 height: Self.tileHeight,
-                cornerRadius: PaeoniaRadius.radius12,
+                cornerRadius: PaeoniaRadius.card,
                 allowsViewing: false
             )
             .overlay(alignment: .topLeading) {
@@ -254,10 +254,10 @@ struct MemoriesStoriesRow: View {
             }
             .padding(PaeoniaSpacing.space12)
             .background(
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                     .fill(.paeoniaSurfacePrimary)
             )
-            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         }
         .buttonStyle(.paeoniaPressableCard)
         .accessibilityElement(children: .combine)

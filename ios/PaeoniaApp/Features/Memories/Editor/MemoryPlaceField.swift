@@ -96,7 +96,7 @@ struct MemoryPlaceField: View {
         }
         .padding(PaeoniaSpacing.space12)
         .overlay {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                 .strokeBorder(Color.paeoniaMemory.paeoniaShade(.medium), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .accessibilityElement(children: .combine)
@@ -144,7 +144,7 @@ struct MemoryChosenPlaceRow: View {
         .padding(PaeoniaSpacing.space8)
         .background(
             .paeoniaSurfaceSecondary,
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         )
     }
 
@@ -188,7 +188,7 @@ struct MemoryPlaceMapThumbnail: View {
                 .overlay(Circle().stroke(Color.paeoniaMemory, lineWidth: 2))
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
         .accessibilityHidden(true)
         .task(id: "\(coordinate.latitude),\(coordinate.longitude)") {
             let options = MKMapSnapshotter.Options()

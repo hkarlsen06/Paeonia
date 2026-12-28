@@ -138,7 +138,7 @@ struct MemoryEditorPhotosField: View {
                 media: media.media, context: media.mediaContext,
                 accessibilityText: media.accessibilityText,
                 height: thumbnailSize,
-                cornerRadius: PaeoniaRadius.radius12
+                cornerRadius: PaeoniaRadius.inside
             )
             .frame(width: thumbnailSize)
 
@@ -151,7 +151,7 @@ struct MemoryEditorPhotosField: View {
     }
 
     private func stagedThumbnail(_ item: MemoryDraftMedia) -> some View {
-        stagedThumbnail(item, size: thumbnailSize, cornerRadius: PaeoniaRadius.radius12)
+        stagedThumbnail(item, size: thumbnailSize, cornerRadius: PaeoniaRadius.inside)
     }
 
     func stagedThumbnail(_ item: MemoryDraftMedia, size: CGFloat, cornerRadius: CGFloat) -> some View {
@@ -211,7 +211,7 @@ struct MemoryEditorPhotosField: View {
     }
 
     private var loadingThumbnail: some View {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
             .fill(.paeoniaSurfaceSecondary)
             .frame(width: thumbnailSize, height: thumbnailSize)
             .overlay { ProgressView() }

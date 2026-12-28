@@ -33,7 +33,7 @@ struct MemoryTimelinePlaceholder: View {
                     PaeoniaSkeletonLine(width: 108)
                 }
             } picture: {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                     .fill(Color.paeoniaTextPrimary.paeoniaShade(.faint))
                     .aspectRatio(1, contentMode: .fit)
             }

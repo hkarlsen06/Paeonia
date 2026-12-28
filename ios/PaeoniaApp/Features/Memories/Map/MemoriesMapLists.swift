@@ -120,8 +120,8 @@ struct MemoriesMapEmptyPanel: View {
         .fixedSize(horizontal: false, vertical: true)
         .background {
             UnevenRoundedRectangle(
-                topLeadingRadius: PaeoniaRadius.radius28,
-                topTrailingRadius: PaeoniaRadius.radius28,
+                topLeadingRadius: PaeoniaRadius.panel,
+                topTrailingRadius: PaeoniaRadius.panel,
                 style: .continuous
             )
             .fill(.paeoniaSurfacePrimary)
@@ -212,7 +212,7 @@ struct MemoriesMapClusterSheet: View {
             .padding(PaeoniaSpacing.space12)
             .background(
                 .paeoniaSurfacePrimary,
-                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
             )
             .contentShape(Rectangle())
         }

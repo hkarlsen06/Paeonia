@@ -98,7 +98,7 @@ struct MemoriesMapCarousel: View {
     /// the date. Titles and places stay on one line at standard text sizes. At
     /// accessibility sizes they wrap and the photo moves above the text.
     private func cardButton(_ entry: MemoryMapEntry) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
@@ -135,7 +135,7 @@ struct MemoriesMapCarousel: View {
             .contentShape(shape)
         }
         .buttonStyle(.paeoniaPressableCard)
-        .zoomSource(entry.id, in: zoomNamespace, cornerRadius: PaeoniaRadius.standard)
+        .zoomSource(entry.id, in: zoomNamespace, cornerRadius: PaeoniaRadius.card)
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text(entry.kind == .guessMySpotRound ? .memoriesMapRoundCardHint : .memoriesMapCardHint))
     }
@@ -167,11 +167,11 @@ struct MemoryMapThumbnail: View {
                     media: media.withoutDuration, context: context,
                     provider: attachmentImageProvider ?? MemoryMediaImageService.shared,
                     height: size,
-                    cornerRadius: PaeoniaRadius.radius12,
+                    cornerRadius: PaeoniaRadius.inside,
                     allowsViewing: false
                 )
             } else {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                     .fill(.paeoniaSurfaceSecondary)
                     .overlay {
                         Image(systemName: "heart.fill")

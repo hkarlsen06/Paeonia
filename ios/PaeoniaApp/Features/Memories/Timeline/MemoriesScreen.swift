@@ -299,7 +299,7 @@ private extension MemoriesScreen {
         .zoomSource(
             record.snapshot.memoryID,
             in: reduceMotion ? nil : memoryZoom,
-            cornerRadius: PaeoniaRadius.standard
+            cornerRadius: PaeoniaRadius.card
         )
         // Siri can tell which memory "this one" is from what is on screen.
         .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))

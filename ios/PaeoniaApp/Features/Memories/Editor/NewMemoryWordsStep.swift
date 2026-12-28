@@ -111,7 +111,7 @@ private struct NewMemoryThumbnails: View {
         let shown = media.count > limit ? media.prefix(limit - 1) : media[...]
         HStack(spacing: PaeoniaSpacing.space8) {
             ForEach(shown) { item in
-                MemoryStagedMediaThumbnail(item: item, size: size, cornerRadius: PaeoniaRadius.radius12)
+                MemoryStagedMediaThumbnail(item: item, size: size, cornerRadius: PaeoniaRadius.inside)
             }
             if shown.count < media.count {
                 Text(verbatim: "+\((media.count - shown.count).formatted())")
@@ -121,7 +121,7 @@ private struct NewMemoryThumbnails: View {
                     .frame(width: size, height: size)
                     .background(
                         .paeoniaSurfacePrimary,
-                        in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                     )
             }
         }

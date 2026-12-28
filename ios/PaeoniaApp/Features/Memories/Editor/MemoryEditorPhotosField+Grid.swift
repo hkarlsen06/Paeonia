@@ -31,7 +31,7 @@ extension MemoryEditorPhotosField {
     }
 
     private var tile: some View {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous).fill(.paeoniaSurfacePrimary)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous).fill(.paeoniaSurfacePrimary)
     }
 
     /// As wide as its column and as tall as it is wide.
@@ -46,7 +46,7 @@ extension MemoryEditorPhotosField {
     private func gridItem(_ item: MemoryDraftMedia) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             square { width in
-                stagedThumbnail(item, size: width, cornerRadius: PaeoniaRadius.radius20)
+                stagedThumbnail(item, size: width, cornerRadius: PaeoniaRadius.card)
             }
             .overlay(alignment: .bottomLeading) {
                 if let clip = item.motion { livePhotoChoice(item, clip: clip) }
@@ -68,7 +68,7 @@ extension MemoryEditorPhotosField {
             .foregroundStyle(.white)
             .padding(.horizontal, PaeoniaSpacing.space8)
             .padding(.vertical, PaeoniaSpacing.space4)
-            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: PaeoniaRadius.chip))
             .paeoniaTapTarget()
         }
         .padding(PaeoniaSpacing.space8)

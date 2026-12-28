@@ -16,7 +16,7 @@ struct MemoriesMapCard: View {
             PaeoniaCard {
                 MemoryCardPreview { text } picture: { map }
             }
-            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         }
         .buttonStyle(.paeoniaPressableCard)
         .accessibilityElement(children: .combine)
@@ -67,7 +67,7 @@ struct MemoriesMapCard: View {
             MemoriesMapStill(places: content.placed.map(\.place), side: geometry.size.width)
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
         .accessibilityHidden(true)
     }
 }

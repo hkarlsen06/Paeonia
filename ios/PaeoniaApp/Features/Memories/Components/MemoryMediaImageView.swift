@@ -73,7 +73,7 @@ struct MemoryMediaImageView: View {
         accessibilityText: String? = nil,
         provider: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared,
         height: CGFloat = 240,
-        cornerRadius: CGFloat = PaeoniaRadius.radius16,
+        cornerRadius: CGFloat = PaeoniaRadius.card,
         letterboxes: Bool = false,
         badgeInsets: EdgeInsets = EdgeInsets(
             top: PaeoniaSpacing.space8, leading: PaeoniaSpacing.space8,

@@ -70,7 +70,7 @@ struct MemoryCardView: View {
                 if let sendAgain { MemoryNotSentMark(sendAgain: sendAgain) }
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -134,7 +134,7 @@ struct MemoryCardView: View {
             MemoryMediaImageView(
                 media: cover?.media, context: cover?.mediaContext ?? .init(.memory),
                 height: geometry.size.width,
-                cornerRadius: PaeoniaRadius.radius16,
+                cornerRadius: PaeoniaRadius.inside,
                 allowsViewing: false
             )
         }
@@ -155,7 +155,7 @@ struct MemoryCardView: View {
                     .padding(PaeoniaSpacing.space8)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
         .accessibilityHidden(true)
     }
 
