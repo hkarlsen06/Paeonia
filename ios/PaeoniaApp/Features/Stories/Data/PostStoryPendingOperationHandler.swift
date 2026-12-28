@@ -291,6 +291,11 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         return (try? await isTakenBack(payload, ownerUserID: operation.ownerUserID)) == true
     }
 
+    func onlyDeletes(_ operation: PendingSyncOperationSnapshot, context _: SyncContext) async throws -> Bool {
+        guard let payload = PostStoryOperationPayload.decoded(from: operation) else { return false }
+        return try await isTakenBack(payload, ownerUserID: operation.ownerUserID)
+    }
+
     func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
         let owner = operation.ownerUserID
         guard !Task.isCancelled, context.session.activeCoupleID != nil,

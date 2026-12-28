@@ -4,8 +4,9 @@ import Testing
 
 @MainActor
 struct StoryRecoveryTests {
-    private let owner = UUID()
-    private let couple = UUID()
+    private let pair = EncryptionFixture.Pair()
+    private var owner: UUID { pair.alice.id }
+    private var couple: UUID { pair.couple }
     private let store = InMemoryPendingSyncOperationRepository()
     private let gateway = FakeStoriesGateway()
     private let uploader = RecordingStoryUploader()
@@ -407,6 +408,48 @@ extension StoryRecoveryTests {
         #expect(await gateway.deletedIDs == [withdrawn.storyID])
         #expect(await uploader.calls.isEmpty)
         #expect(await gateway.posts.isEmpty)
+    }
+
+    /// The server forgets after 30 days whether it took the post. The partner may have the story all the same.
+    @Test func aStoryTakenBackIsDeletedAlsoWhenItsReceiptIsGone() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let encryption = PaeoniaEncryption.inMemory()
+        encryption.install(pair.session(for: pair.alice))
+        let withdrawn = post("withdrawn")
+        let written = Date().addingTimeInterval(-31 * 86_400)
+        let request = PendingSyncOperationRequest(
+            ownerUserID: owner, operation: .init(clientID: UUID(), clientSequence: 2, localCreatedAt: written),
+            operationKind: .postStory, idempotencyScope: "story:\(withdrawn.storyID.uuidString.lowercased())",
+            requestData: try JSONEncoder().encode(withdrawn), coupleID: couple
+        )
+        try await store.enqueue(request)
+        try await store.markSending(clientOperationID: request.operation.id, at: written)
+        try await store.markRetryableFailure(
+            clientOperationID: request.operation.id, failure: .awaitingAccess(afterSending: true),
+            nextRetryAt: .distantPast, at: written
+        )
+        await FileStoriesCache(directoryURL: directory, mediaCache: nil)
+            .save(StoriesSnapshot(takenBackPostIDs: [withdrawn.storyID]), ownerUserID: owner)
+        let cache = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let drain = PendingSyncOperationDrainStream(
+            handlers: [handler(cache)], access: .init { try encryption.requireIdentity() },
+            receiptLookup: { _, _, _ in throw ContentProtectionError.expired }
+        )
+        let opened = SyncContext(session: context.session, reason: .foreground, pendingOperationStore: store)
+
+        // The mark can't be read, as while the phone is locked. The post waits for it.
+        let file = directory.appendingPathComponent(owner.uuidString.lowercased() + ".json")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        try await drain.push(context: opened)
+        #expect(await gateway.deletedIDs.isEmpty)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try await drain.push(context: opened)
+        #expect(await gateway.deletedIDs.contains(withdrawn.storyID))
+        #expect(await uploader.calls.isEmpty)
+        #expect(await gateway.posts.isEmpty)
+        #expect(try await store.inFlightOperations(ownerUserID: owner, kind: .postStory).isEmpty)
+        #expect(await cache.snapshot(ownerUserID: owner).takenBackPostIDs.isEmpty)
     }
 
     @Test func aDamagedCacheDoesNotHoldBackEveryLaterStory() async throws {

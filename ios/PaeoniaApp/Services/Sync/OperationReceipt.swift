@@ -53,6 +53,7 @@ nonisolated extension PendingSyncOperationHandling {
         let mustConfirm = operation.mustConfirmDelivery(in: context.session)
         guard mustConfirm || operation.mayHaveArrivedBeforeItsDayPassed, let kind = try operation.receiptKind()
         else { return nil }
+        if try await onlyDeletes(operation, context: context) { return nil }
         guard let epoch = PaeoniaEncryption.pendingIdentity?.epochID else { throw ContentProtectionError.unverified }
         let receipt = try await operation.confirm(
             kind: kind, epoch: epoch, context: context, access: access, lookup: lookup
