@@ -2,7 +2,7 @@
 
 Ideas the developer wants to pick up after 1.1. Nothing here is approved to build until the developer says so. Settle any open questions first, then move the result to `docs/features/`.
 
-The update after 1.1 has the working name 1.2.0. Its fixes come first and land on `main`, and the central camera is planned for the same version. The version number stays at 1.1 until the developer says otherwise, because `main` goes out as 1.1 if Apple rejects the one it has. The list of fixes is on the developer's Mac, at the top of `~/repo/paeonia-sprint/keep/astra-review-1.1.md`.
+The update after 1.1 is 1.2.0. Its fixes come first and land on `main`, and the central camera is planned for the same version. Apple approved 1.1 (build 20261227.2211, `bc35f52f5`) on 28 December 2026, so `main` carries the number 1.2.0. The list of fixes is on the developer's Mac, at the top of `~/repo/paeonia-sprint/keep/astra-review-1.1.md`.
 
 ## A central camera
 

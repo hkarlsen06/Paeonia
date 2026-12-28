@@ -1,4 +1,4 @@
-MARKETING_VERSION = 1.1
+MARKETING_VERSION = 1.2.0
 
 // BuildNumber.xcconfig is generated before Xcode evaluates build settings by the
 // shared App scheme or the repository build/test wrappers. It is git-ignored and
