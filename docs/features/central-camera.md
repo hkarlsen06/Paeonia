@@ -9,6 +9,7 @@ The camera is the middle tab. The person takes a picture first and chooses where
 - The picture belongs to the relationship it was taken in. The privacy token is taken when the camera opens, so a breakup or a sign-out before the save stops every place.
 - From the tap on Send until the save, the picture is also kept as an unsent draft (`CameraUnsentPicture`). If the app closes in between, the next visit to the camera opens the editor with it. Nothing sends it by itself.
 - When the phone can't save a send, for example because it is full, "Kunne ikke sende" stays over the buttons until the person taps it away or tries again. The picture and the ticks stay.
+- After Send a small line over the shutter says where the picture is going (`CameraNote`), or that it goes when the phone is online. Saving in Memories at once shows one in the editor. It is an exception to the rule that ordinary sends show nothing, because the picture disappears at once. It says "Sendes" and not "Sendt", because the picture may still be on its way.
 - "Bare oss" beside Minner is still view once in the chat. The memory is a separate copy, so opening one never removes the other.
 - The questions listed are the three newest that both have answered. A question from a private topic, or from a topic this phone doesn't know yet, is never listed.
 - A camera opened from a chat sends straight to that chat (`ThreadChatViewOnceDestination`) and has no list.
