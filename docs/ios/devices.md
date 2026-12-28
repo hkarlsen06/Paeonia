@@ -49,6 +49,15 @@ An `agent-device` recording on a device runs at 7.5 frames a second, too slow to
 - For calls, the system's call services log as `callservicesd` and `InCallService`. `shouldPresentDismissedForCall` there says why the system showed a banner, its full-screen call UI or nothing.
 - Widget pushes reload widgets only with Settings > Developer > WidgetKit Developer Mode on. Ask the developer to turn it on before you blame code. `xcrun devicectl device copy from --domain-type appGroupDataContainer --domain-identifier group.no.paeonia.app` reads `Library/Preferences/group.no.paeonia.app.plist`.
 
+## The DevPhone is stuck offline
+
+`agent-device` works through a small control app on the phone. When iOS wants to check that app with Apple and the phone is offline, it shows "Kan ikke verifisere app" and the app doesn't open. Then nothing can tap airplane mode off. This happened on 28 December 2026, when a recording was started while the DevPhone was offline.
+
+Run `scripts/devphone-online`. Airplane mode turns off the radios but not the cable, so the script shares the Mac's internet over the cable, turns airplane mode off and Wi-Fi on with the control app, and undoes the sharing. It takes about 15 seconds. The comment at the top of the script says how. The cable must be in, and other agents lose nothing but the phone's connection to the Mac for a few seconds. Paeonia is not restarted, so an unsent picture stays.
+
+- Restarting the phone doesn't help, because airplane mode stays on. `devicectl` has no switch for it, and Apple's Internet Sharing doesn't answer the phone on that cable.
+- To avoid it, open the control app and check that it answers before you turn on airplane mode, and never start a recording while the phone is offline.
+
 ## First-time setup
 
 These are done on this Mac and need doing again only on a new Mac or after a reset:

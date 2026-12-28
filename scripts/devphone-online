@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Gets the DevPhone back online from the Mac when it is stuck in airplane mode.
+# docs/ios/devices.md says when that happens.
+#
+#   scripts/devphone-online          share this Mac's internet over the phone's cable, turn airplane
+#                                    mode off and Wi-Fi on with the control app, and undo the sharing
+#   scripts/devphone-online --check  only say which network interface the phone's cable has
+#
+# Airplane mode turns off the phone's radios and not its cable. The phone keeps asking the Mac for an
+# address there, but Apple's Internet Sharing skips that interface, so this answers the phone itself
+# and lets it out through the Mac's own connection. It needs `sudo -n` and undoes everything when it
+# ends, also after an error or Ctrl-C. The app on the phone is not restarted.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+SERIAL=000081600002228C36A0000A # The DevPhone's UDID without its dash.
+MAC_IP=192.168.77.1
+PHONE_IP=192.168.77.2
+ANCHOR=com.apple/devphone
+
+cable="$(ioreg -a -r -c IOUSBHostDevice -l | /usr/bin/python3 -c '
+import plistlib, sys
+
+def interfaces(node, serial=None):
+    serial = node.get("kUSBSerialNumberString") or node.get("USB Serial Number") or serial
+    if serial == sys.argv[1] and node.get("IOObjectClass") == "IOEthernetInterface" and "BSD Name" in node:
+        yield node["BSD Name"]
+    for child in node.get("IORegistryEntryChildren", []):
+        yield from interfaces(child, serial)
+
+data = sys.stdin.buffer.read()
+print(next((name for device in (plistlib.loads(data) if data else []) for name in interfaces(device)), ""))
+' "$SERIAL")"
+if [ -z "$cable" ]; then
+  echo "devphone-online: the DevPhone's cable has no network interface. Is it plugged into this Mac?" >&2
+  exit 1
+fi
+if [ "${1:-}" = "--check" ]; then echo "$cable"; exit 0; fi
+if [ $# -gt 0 ]; then sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2; fi
+
+out="$(route -n get default | awk '/interface:/{print $2}')"
+ether="$(ifconfig "$cable" | awk '/ether/{print $2}')"
+sudo -n true
+scripts/lock acquire device-devphone
+forwarding="$(sysctl -n net.inet.ip.forwarding)"
+log="$(mktemp -t devphone-online)"
+token=""
+server=""
+
+# The phone prefers the cable for as long as it has an address there, and lets go when the link drops.
+drop_link() { sudo -n ifconfig "$cable" down; sleep 3; sudo -n ifconfig "$cable" up; }
+
+undo() {
+  trap - EXIT INT TERM
+  set +e
+  [ -n "$server" ] && sudo -n pkill -f "[d]evphone-dhcp $cable"
+  sudo -n pfctl -q -a "$ANCHOR" -F all 2>/dev/null
+  [ -n "$token" ] && sudo -n pfctl -q -X "$token" 2>/dev/null
+  sudo -n sysctl -q -w "net.inet.ip.forwarding=$forwarding" >/dev/null
+  sudo -n ifconfig "$cable" inet "$MAC_IP" -alias 2>/dev/null
+  drop_link
+  rm -f "$log"
+  echo "devphone-online: the sharing is off again"
+}
+trap undo EXIT
+trap 'exit 130' INT TERM
+
+sudo -n ifconfig "$cable" inet "$MAC_IP" netmask 255.255.255.0 alias
+echo "nat on $out inet from $PHONE_IP to any -> ($out)" | sudo -n pfctl -q -a "$ANCHOR" -f - 2>/dev/null
+token="$(sudo -n pfctl -E 2>&1 | awk '/Token/{print $NF}')"
+sudo -n sysctl -q -w net.inet.ip.forwarding=1 >/dev/null
+
+# shellcheck disable=SC2024 # The log is this user's own.
+sudo -n /usr/bin/python3 -u -c '
+import socket, struct, sys
+
+_, _, cable, mac_ip, phone_ip, mac_ether = sys.argv
+own = bytes.fromhex(mac_ether.replace(":", ""))
+address = socket.inet_aton
+server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+IP_BOUND_IF = 25  # This cable only, never the home network.
+server.setsockopt(socket.IPPROTO_IP, IP_BOUND_IF, socket.if_nametoindex(cable))
+server.bind(("", 67))
+while True:
+    request = server.recv(2048)
+    if len(request) < 241 or request[0] != 1:
+        continue
+    if request[28:34] == own:  # The Mac asks for an address on this cable too.
+        continue
+    options, index, kind = request[240:], 0, None
+    while index + 2 < len(options) and options[index] != 255:
+        if options[index] == 0:
+            index += 1
+            continue
+        if options[index] == 53:
+            kind = options[index + 2]
+        index += 2 + options[index + 1]
+    answer = {1: 2, 3: 5}.get(kind)  # Discover gets an offer, and request an acknowledgement.
+    if answer is None:
+        continue
+    reply = struct.pack("!BBBB4sHH", 2, 1, 6, 0, request[4:8], 0, 0x8000)
+    reply += address("0.0.0.0") + address(phone_ip) + address(mac_ip) + address("0.0.0.0")
+    reply += request[28:44] + bytes(192) + b"\x63\x82\x53\x63" + bytes([53, 1, answer])
+    for code, value in (
+        (54, address(mac_ip)), (51, struct.pack("!I", 600)), (1, address("255.255.255.0")),
+        (3, address(mac_ip)), (6, address("1.1.1.1") + address("8.8.8.8")),
+    ):
+        reply += bytes([code, len(value)]) + value
+    server.sendto(reply + b"\xff", ("255.255.255.255", 68))
+' devphone-dhcp "$cable" "$MAC_IP" "$PHONE_IP" "$ether" >"$log" 2>&1 &
+server=$!
+
+echo "devphone-online: waiting for the phone on $cable"
+sleep 1
+drop_link
+for _ in $(seq 60); do
+  ping -c 1 -t 1 "$PHONE_IP" >/dev/null 2>&1 && break
+  kill -0 "$server" 2>/dev/null || { cat "$log" >&2; exit 1; }
+done
+ping -c 1 -t 2 "$PHONE_IP" >/dev/null || { echo "devphone-online: the phone never took the address" >&2; exit 1; }
+echo "devphone-online: the phone is online over the cable"
+
+# iOS checks the control app with Apple the first time it opens.
+for attempt in 1 2 3; do
+  if scripts/devices devphone settings airplane off && scripts/devices devphone settings wifi on; then break; fi
+  [ "$attempt" = 3 ] && { echo "devphone-online: the control app still doesn't open" >&2; exit 1; }
+  sleep 10
+done
+echo "devphone-online: airplane mode is off and Wi-Fi is on"
