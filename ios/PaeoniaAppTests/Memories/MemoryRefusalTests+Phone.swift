@@ -52,14 +52,16 @@ struct RefusalPhone {
         try await PendingSyncOperationDrainStream(
             handlers: [
                 CreateMemoryPendingOperationHandler(
-                    gateway: server, memoryStore: records, uploader: uploads, imageCache: images
+                    gateway: server, memoryStore: records, uploader: uploads, imageCache: images,
+                    encryption: encryption
                 ),
                 UpdateMemoryPendingOperationHandler(gateway: server, memoryStore: records),
                 SetMemoryPlacePendingOperationHandler(gateway: server, memoryStore: records),
                 HideMemoryPendingOperationHandler(gateway: server, memoryStore: records),
                 UpsertMemoryNotePendingOperationHandler(gateway: server, memoryStore: records),
                 AttachMemoryMediaPendingOperationHandler(
-                    gateway: server, memoryStore: records, uploader: uploads, imageCache: images
+                    gateway: server, memoryStore: records, uploader: uploads, imageCache: images,
+                    encryption: encryption
                 ),
                 RemoveMemoryMediaPendingOperationHandler(gateway: server, memoryStore: records),
                 CreateChatThreadOperationHandler(

@@ -47,6 +47,7 @@ nonisolated extension MemoryChangeHandling {
 nonisolated protocol MemoryUploadHandling: PendingSyncOperationHandling {
     var memoryStore: any MemoryRecordPersisting { get }
     var imageCache: any MemoryMediaImageCacheWriting { get }
+    var encryption: PaeoniaEncryption { get }
 }
 
 nonisolated extension MemoryUploadHandling {
@@ -54,13 +55,15 @@ nonisolated extension MemoryUploadHandling {
     func renewsUploads(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
         try await MemoryDataService(
             memoryStore: memoryStore, pendingOperationStore: context.pendingOperationStore,
-            encryption: context.encryption, imageCache: imageCache
+            encryption: encryption, imageCache: imageCache
         ).renewUploads(of: operation)
     }
 
     // swiftlint:disable:next async_without_await
     func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async {
         MemoryQueuedUploads.deleteFiles(of: MemoryQueuedUploads.uploads(in: operation))
+        // The write names every photo it ever had, also one the person removed after it was sealed.
+        encryption.forgetSealedCopies(of: [operation])
     }
 
     func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration? {

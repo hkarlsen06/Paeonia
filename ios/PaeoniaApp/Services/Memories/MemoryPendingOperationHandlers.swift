@@ -19,17 +19,19 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
     let memoryStore: any MemoryRecordPersisting
     private let uploader: (any MemoryMediaUploading)?
     let imageCache: any MemoryMediaImageCacheWriting
+    let encryption: PaeoniaEncryption
 
     init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting,
+        gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting,
         uploader: (any MemoryMediaUploading)? = nil,
-        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache()
+        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache(),
+        encryption: PaeoniaEncryption = .shared
     ) {
         self.gateway = gateway
         self.memoryStore = memoryStore
         self.uploader = uploader
         self.imageCache = imageCache
+        self.encryption = encryption
     }
 
     func send(
@@ -366,17 +368,19 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
     let memoryStore: any MemoryRecordPersisting
     private let uploader: (any MemoryMediaUploading)?
     let imageCache: any MemoryMediaImageCacheWriting
+    let encryption: PaeoniaEncryption
 
     init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting,
+        gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting,
         uploader: (any MemoryMediaUploading)? = nil,
-        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache()
+        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache(),
+        encryption: PaeoniaEncryption = .shared
     ) {
         self.gateway = gateway
         self.memoryStore = memoryStore
         self.uploader = uploader
         self.imageCache = imageCache
+        self.encryption = encryption
     }
 
     func send(

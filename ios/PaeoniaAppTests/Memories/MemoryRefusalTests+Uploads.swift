@@ -146,4 +146,19 @@ extension MemoryRefusalTests {
         #expect(!FileManager.default.fileExists(atPath: video.fileURL.path))
         #expect(try await phone.isIdle())
     }
+
+    /// Both photos went up before the server refused the memory, and it goes again with one of them.
+    @Test func theSealedCopiesOfARemovedPhotoGoOnceTheMemoryIsSent() async throws {
+        let phone = try await RefusalPhone()
+        await phone.server.refuse(Self.tooMany)
+        let memoryID = try await phone.saveMemory(photos: 2)
+        try await phone.drain()
+        await phone.server.refuse(nil)
+        await phone.removePhotos(from: memoryID, count: 1)
+        try await phone.drain()
+
+        #expect(await phone.server.photos[memoryID]?.count == 1)
+        #expect(try await phone.isIdle())
+        #expect(phone.sealedCopies.isEmpty)
+    }
 }
