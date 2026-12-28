@@ -52,6 +52,7 @@ nonisolated extension SyncPendingOperationKind {
              .pickDrawWord, .submitGameDrawing, .reopenGameDrawing, .submitGameGuess, .giveUpGameRound,
              .storyChainStartStory, .storyChainAddLine,
              .lockMindMeldWord, .countMindMeldRound,
+             .piccanteChoose, .piccanteHide, .piccanteBite, .piccanteRematch,
              .placeConsensioSpot, .guessConsensioSpot,
              .guessMySpotSend, .guessMySpotGuess,
              .exquisiteCorpseSubmitPart,
