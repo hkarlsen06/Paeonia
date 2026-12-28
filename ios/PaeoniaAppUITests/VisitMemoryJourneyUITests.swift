@@ -28,7 +28,9 @@ final class VisitMemoryJourneyUITests: XCTestCase {
         let library = app.buttons["Library"]
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         library.tap()
-        let firstPhoto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        // The shared simulator's newest item can be a video.
+        let firstPhoto = app.images.matching(identifier: "PXGGridLayout-Info")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Photo")).firstMatch
         XCTAssertTrue(firstPhoto.waitForExistence(timeout: 10))
         firstPhoto.tap()
         let add = app.buttons["Add"]
