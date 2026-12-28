@@ -3,9 +3,12 @@ import UIKit
 
 extension View {
     /// Fills the rows of a `paeoniaGroupedList` and rounds each group with the corner of the app's
-    /// cards. iOS rounds them with 26, which turns a group of one row into a pill.
-    package func paeoniaRowBackground(_ fill: Color = .paeoniaSurfacePrimary) -> some View {
-        listRowBackground(fill.background { PaeoniaRowCorner() })
+    /// cards. iOS rounds them with 26, which turns a group of one row into a pill. `overlay` lies on the
+    /// fill, under the row's own content.
+    package func paeoniaRowBackground(
+        _ fill: Color = .paeoniaSurfacePrimary, @ViewBuilder overlay: () -> some View = { EmptyView() }
+    ) -> some View {
+        listRowBackground(fill.overlay(content: overlay).background { PaeoniaRowCorner() })
     }
 }
 

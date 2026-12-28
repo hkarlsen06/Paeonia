@@ -176,7 +176,7 @@ struct SettingsView: View {
                     problemReports: problemReports
                 )
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList(showsTabBackdrop: true)

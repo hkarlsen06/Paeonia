@@ -16,12 +16,10 @@ struct AvatarDecorationSettingsRow: View {
             }
             .accessibilityIdentifier("settings.avatarDecoration")
             .id(Self.scrollID)
-            .listRowBackground(
-                Color.paeoniaSurfacePrimary.overlay {
-                    YouOutline(isShown: isOutlined, cornerRadius: PaeoniaRadius.radius16)
-                        .padding(PaeoniaSpacing.space2)
-                }
-            )
+            .paeoniaRowBackground {
+                YouOutline(isShown: isOutlined, cornerRadius: PaeoniaRadius.card - PaeoniaSpacing.space2)
+                    .padding(PaeoniaSpacing.space2)
+            }
         }
     }
 }
