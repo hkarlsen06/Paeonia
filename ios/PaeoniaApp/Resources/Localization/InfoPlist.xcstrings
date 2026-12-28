@@ -103,13 +103,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you allow this, Paeonia updates your partner when you move a good distance, even while the app is closed. You can pause or stop sharing in You."
+            "value" : "If you allow this, Paeonia updates your partner when you move a good distance, even while the app is closed. You can pause or stop sharing under You in Us."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hvis du tillater dette, får partneren din oppdatert posisjonen din når du flytter deg et godt stykke, også når appen er lukket. Du kan sette delingen på pause eller stoppe den under Deg."
+            "value" : "Hvis du tillater dette, får partneren din oppdatert posisjonen din når du flytter deg et godt stykke, også når appen er lukket. Du kan sette delingen på pause eller stoppe den under Deg i Oss."
           }
         }
       }

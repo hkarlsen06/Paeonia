@@ -22130,13 +22130,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter this under You › Encryption & devices."
+            "value" : "Enter this under Us › You › Encryption & devices."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv inn koden under Deg › Kryptering og enheter."
+            "value" : "Skriv inn koden under Oss › Deg › Kryptering og enheter."
           }
         }
       }
@@ -35282,13 +35282,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ may still see your last location. To remove it, turn off Share my location in You."
+            "value" : "%@ may still see your last location. To remove it, turn off Share my location under You in Us."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ kan fortsatt se den siste posisjonen din. Slå av «Del posisjonen min» under Deg for å fjerne den."
+            "value" : "%@ kan fortsatt se den siste posisjonen din. Slå av «Del posisjonen min» under Deg i Oss for å fjerne den."
           }
         }
       }
@@ -36488,13 +36488,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can change this in You, under Notifications."
+            "value" : "You can change this under You in Us, in Notifications."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kan endre det i Deg, under Varsler."
+            "value" : "Du kan endre det under Deg i Oss, i Varsler."
           }
         }
       }
@@ -38068,13 +38068,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To stop sharing, turn off Share my location in You. To pause, tap the three dots beside the switch."
+            "value" : "To stop sharing, turn off Share my location under You in Us. To pause, tap the three dots beside the switch."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slå av «Del posisjonen min» under Deg for å stoppe delingen. Trykk på de tre prikkene ved bryteren for å ta en pause."
+            "value" : "Slå av «Del posisjonen min» under Deg i Oss for å stoppe delingen. Trykk på de tre prikkene ved bryteren for å ta en pause."
           }
         }
       }
@@ -40594,13 +40594,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your partner may be able to unlock it. Under You › Encryption & devices, tap “Ask for earlier history”."
+            "value" : "Your partner may be able to unlock it. Under Us › You › Encryption & devices, tap “Ask for earlier history”."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partneren din kan kanskje låse det opp. Trykk på «Be om tidligere innhold» under Deg › Kryptering og enheter."
+            "value" : "Partneren din kan kanskje låse det opp. Trykk på «Be om tidligere innhold» under Oss › Deg › Kryptering og enheter."
           }
         }
       }
@@ -68589,13 +68589,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The switch is in You → Privacy and safety."
+            "value" : "The switch is in Us → You → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bryteren finner du under Deg → Personvern og trygghet."
+            "value" : "Bryteren finner du under Oss → Deg → Personvern og trygghet."
           }
         }
       }
@@ -69777,13 +69777,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change this anytime in You → Privacy and safety."
+            "value" : "Change this anytime in Us → You → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kan endre valget når som helst under Deg → Personvern og trygghet."
+            "value" : "Du kan endre valget når som helst under Oss → Deg → Personvern og trygghet."
           }
         }
       }
