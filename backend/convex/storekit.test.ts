@@ -325,6 +325,35 @@ describe("streak restore recording", () => {
     });
   });
 
+  test("says why a payment can never be used, also when the couple has no subscription", async () => {
+    const { t, couple, token } = await setup();
+    const pay = (transactionId: string, purchasedAt: string) =>
+      t.mutation(internal.storekit.record_verified_streak_restore, {
+        ...restoreArgs(couple.first.userId, token, transactionId),
+        p_purchased_at: purchasedAt,
+      });
+    const setGrants = (status: "active" | "revoked") =>
+      t.run(async (ctx) => {
+        for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.patch(grant._id, { status });
+      });
+    const paidLate = hoursFromNow(25);
+    vi.setSystemTime(new Date(hoursFromNow(26)));
+    await setGrants("revoked");
+    const late = { ok: false, error: "This payment came after the time to restore the streak", status: 409 };
+    expect(await pay("late", paidLate)).toEqual(late);
+    // One made in time still waits for the couple to renew.
+    expect(await pay("in-time", NOW.toISOString())).toEqual({ ok: false, error: "No entitled couple for this user", status: 403 });
+
+    await setGrants("active");
+    expect(await pay("in-time", NOW.toISOString())).toMatchObject({ ok: true, restoredCount: 5 });
+    await setGrants("revoked");
+    expect(await pay("twice", NOW.toISOString())).toEqual({
+      ok: false,
+      error: "This payment's streak was already restored",
+      status: 409,
+    });
+  });
+
   test("a payment is never used on another relationship, and one that was used stays used", async () => {
     const { t, couple, token } = await setup();
     const pay = (transactionId: string, extra: Record<string, unknown> = {}) =>

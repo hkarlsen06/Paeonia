@@ -7,7 +7,7 @@ import { checkViolation } from "./errors";
 import { findCurrentCouple, getEntitledCoupleIdForUser } from "./access";
 import { newUuid, optionalTimestampArg, uuidArg } from "./ids";
 import { isJsonObject } from "./json";
-import { applyStreakRestore, unusableStreakPayment, usedStreakPayment } from "./streaks";
+import { applyStreakRestore, streakPaymentRefusal, unusableStreakPayment, usedStreakPayment } from "./streaks";
 import { invalidateAccessEndingPushes, queuePaymentFailedPush } from "./subscriptionNotices";
 import { nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
@@ -491,10 +491,13 @@ export async function recordVerifiedStreakRestore(
   const purchasedAt = optionalTimestampArg(input.p_purchased_at) ?? nowIso();
   if (!(await isInCoupleSince(ctx, checked.userId, purchasedAt))) return unusableStreakPayment("otherCouple");
 
-  // Without a subscription the payment waits. It still counts if the couple renews.
+  // Without a subscription a payment for a streak that can come back waits, and counts if the couple
+  // renews. Any other payment never will, so it says why at once.
   const coupleId = await getEntitledCoupleIdForUser(ctx, checked.userId);
   if (!coupleId) {
-    return recordFailure("No entitled couple for this user", 403);
+    const couple = (await findCurrentCouple(ctx, checked.userId))!;
+    const refusal = await streakPaymentRefusal(ctx, couple.id, purchasedAt);
+    return refusal ?? recordFailure("No entitled couple for this user", 403);
   }
 
   const payloadId = await insertStorekitPayload(ctx, {

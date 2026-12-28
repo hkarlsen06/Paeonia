@@ -931,13 +931,19 @@ export async function usedStreakPayment(
   return used && { ok: true, restoredCount: used.restored_count, replayed: true };
 }
 
+/** The answer to a payment that may count later. The app keeps it, because the message is no reason to close it. */
+const STREAK_NOT_OPEN_YET = { ok: false as const, error: "No streak is available to restore", status: 409 };
+
 /**
  * Whether a payment made at `paidAt` was for the streak whose offer `state` holds. It was if that streak
  * could be bought back then, by the deadlines of the break or by where together days moved them since
- * (`offer`). A newer streak that started and broke after the payment took the old one with it.
+ * (`offer`). A phone whose clock is ahead sells the restore on the free save day, so that day counts too.
+ * No older streak could still be bought back then, because this one ran for days after that offer closed.
+ * A newer streak that started and broke after the payment took the old one with it.
  */
 function paymentCovers(state: Doc<"streak_states">, offer: StreakOffer, paidAt: string): boolean {
-  if (state.save_deadline === undefined || paidAt < state.save_deadline || !offerOpenAt(offer, paidAt)) return false;
+  if (state.save_deadline === undefined || !offerOpenAt(offer, paidAt)) return false;
+  if (paidAt < addHours(state.save_deadline, -24)) return false;
   const newStreakBroke = !isStoredBreak(state) && state.current_count === 0;
   return !newStreakBroke || (state.next_activity_deadline_at ?? "") <= paidAt;
 }
@@ -975,6 +981,20 @@ async function whyPaymentIsUnusable(
   return "gone";
 }
 
+/** What keeps a payment made at `paidAt` from restoring the couple's streak now, or null when nothing does. */
+export async function streakPaymentRefusal(ctx: WriterCtx, coupleId: string, paidAt: string) {
+  // The offer may not be stored yet if the deadline passed since the last cron run.
+  await detectStreakBreak(ctx, coupleId);
+  const state = await getStreakState(ctx, coupleId);
+  const days = state ? await togetherDaysAfter(ctx, coupleId, state.last_qualified_date) : null;
+  const offer = state ? await currentOffer(ctx, state, days) : NO_OFFER;
+  if (!state || !paymentCovers(state, offer, paidAt)) {
+    return unusableStreakPayment(await whyPaymentIsUnusable(ctx, state, coupleId, offer, paidAt));
+  }
+  // The first day after the missed one is the free save, and the two may still take it.
+  return nowIso() < state.save_deadline! ? STREAK_NOT_OPEN_YET : null;
+}
+
 /**
  * Brings back the streak a payment was for, and never another one. Apple's purchase time decides, not when
  * the payment arrives: it counts if the streak could be bought back then, as long as no other streak has
@@ -1000,17 +1020,10 @@ export async function applyStreakRestore(
   if (used) return used;
   if (args.revoked) return unusableStreakPayment("refunded");
 
-  // The offer may not be stored yet if the deadline passed since the last cron run.
-  await detectStreakBreak(ctx, args.couple_id);
-  const state = await getStreakState(ctx, args.couple_id);
   const now = nowIso();
-  const paidAt = args.purchased_at ?? now;
-  const days = state ? await togetherDaysAfter(ctx, args.couple_id, state.last_qualified_date) : null;
-  const offer = state ? await currentOffer(ctx, state, days) : NO_OFFER;
-  // The first day after the missed one is the free save, so a purchase counts only on the two days after it.
-  if (!state || !paymentCovers(state, offer, paidAt)) {
-    return unusableStreakPayment(await whyPaymentIsUnusable(ctx, state, args.couple_id, offer, paidAt));
-  }
+  const refusal = await streakPaymentRefusal(ctx, args.couple_id, args.purchased_at ?? now);
+  if (refusal) return refusal;
+  const state = (await getStreakState(ctx, args.couple_id))!;
 
   let resolvedCount: number;
   let resolvedDay: Pick<

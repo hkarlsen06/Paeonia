@@ -339,7 +339,6 @@ describe("mutual participation", () => {
     });
 
     test.each([
-      ["on the free save day", "2026-10-11T12:00:00.000Z", "gone"],
       ["on the first restore day", "2026-10-12T00:00:00.000Z", ["2026-10-11", "2026-10-13T00:00:00.000Z"]],
       ["in the last minute of the second restore day", "2026-10-13T23:59:00.000Z", ["2026-10-12", "2026-10-14T00:00:00.000Z"]],
       ["on the day after", "2026-10-14T00:00:00.000Z", "late"],
@@ -461,6 +460,34 @@ describe("mutual participation", () => {
         expect(await restore("late", "2026-10-14T08:00:00.000Z")).toEqual(refused("late"));
         await both("2026-10-14");
         expect(await restore("late", "2026-10-14T08:00:00.000Z")).toEqual(refused("late"));
+      });
+
+      describe("made on the free save day by a phone whose clock is ahead", () => {
+        const paidEarly = "2026-10-11T23:55:00.000Z";
+        const waits = { ok: false, error: "No streak is available to restore", status: 409 };
+
+        test("waits for the restore days", async () => {
+          const { read, restore, state } = await broken();
+          await read(paidEarly);
+          expect(await restore("early", paidEarly)).toEqual(waits);
+          expect((await state())!.restored_at).toBeUndefined();
+          vi.setSystemTime(new Date("2026-10-12T00:05:00.000Z"));
+          expect(await restore("early", paidEarly)).toEqual({ ok: true, restoredCount: 3, replayed: false });
+        });
+
+        test("is not needed when both show up before the day ends", async () => {
+          const { read, both, restore } = await broken();
+          await read(paidEarly);
+          expect(await restore("early", paidEarly)).toEqual(waits);
+          await both("2026-10-11", "23:57");
+          expect(await restore("early", paidEarly)).toEqual(refused("alreadyBack"));
+        });
+
+        test("a payment from before the streak broke was never for it", async () => {
+          const { read, restore } = await broken();
+          await read("2026-10-12T00:05:00.000Z");
+          expect(await restore("before", "2026-10-10T23:55:00.000Z")).toEqual(refused("gone"));
+        });
       });
 
       test("from the other partner too says the streak is already back, whatever came first", async () => {

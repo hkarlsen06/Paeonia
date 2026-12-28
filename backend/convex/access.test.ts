@@ -852,13 +852,13 @@ describe("redeem_streak_restore", () => {
     ).rejects.toMatchObject({ data: { code: "invalid_transaction", message: "Apple transaction is not a streak restore" } });
   });
 
-  test("refuses a purchase on the free save day", async () => {
+  test("leaves a purchase on the free save day waiting, with the code every version knows", async () => {
     const { t, couple, token } = await restoreSetup({ saveEndsIn: 3_600_000 });
     const info = consumable(token);
     appleReturns(info);
     await expect(
       couple.second.as.action(api.access.redeem_streak_restore, restoreBody(info)),
-    ).rejects.toMatchObject({ data: { code: "no_streak_to_restore", message: "This payment's streak can no longer be restored" } });
+    ).rejects.toMatchObject({ data: { code: "no_streak_to_restore", message: "No streak is available to restore" } });
     expect(await t.run((ctx) => ctx.db.query("streak_restorations").collect())).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("streak_states").first())).toMatchObject({ current_count: 0, restorable_count: 7 });
   });
@@ -877,6 +877,16 @@ describe("redeem_streak_restore", () => {
       for (const member of await ctx.db.query("couple_members").collect()) {
         await ctx.db.patch(member._id, { joined_at: new Date(NOW.getTime() - 10 * day).toISOString() });
       }
+      await ctx.db.insert("streak_states", {
+        couple_id: unpaid.coupleId,
+        current_count: 0,
+        longest_count: 7,
+        restorable_count: 7,
+        restorable_through_date: "2026-10-08",
+        save_deadline: new Date(NOW.getTime() - 3_600_000).toISOString(),
+        restore_deadline: new Date(NOW.getTime() + day).toISOString(),
+        updated_at: NOW.toISOString(),
+      });
     });
     const unpaidInfo = consumable(await tokenFor(unpaid.first), { transactionId: "3000000000003", originalTransactionId: "3000000000003" });
     appleReturns(unpaidInfo);
