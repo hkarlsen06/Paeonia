@@ -21,6 +21,43 @@ Put it after the first mention on the support page, in the privacy policy, in th
 - The review notes also need a line about the camera: "The middle tab is a camera. A photo or video goes only to the places you tick under Send to."
 - App Store pictures that show the tab bar need new ones, with Kamera in the middle and without You.
 
+## The camera's part of the 1.2.0 App Store texts
+
+Drafts, written on 28 December 2026. The rest of 1.2.0 comes in beside them, and then the whole goes into `ios/Scripts/appstore-metadata-source.json` and `ios/app-store/review.json`.
+
+### What's new
+
+English:
+
+- Added a camera in the middle of the tab bar. Take a photo or a video first, then tick where it goes: Just us, your story, your memories or a question you've both answered. You can tick several.
+- Added a camera button you can put on the Lock Screen.
+- Improved the camera in chats. The picture freezes as you lift your finger.
+- Moved You. It's now a button under your own picture on Us.
+
+Norwegian:
+
+- Lagt til et kamera midt i menyen nederst. Ta bildet eller videoen først, og velg etterpå hvor det skal: Bare oss, storyen din, Minner eller et spørsmål dere begge har svart på. Du kan velge flere.
+- Lagt til en kameraknapp du kan ha på låst skjerm.
+- Forbedret kameraet i chattene. Bildet fryser idet du løfter fingeren.
+- Flyttet Deg. Nå er det en knapp under ditt eget bilde på Oss.
+
+### Description
+
+One new sentence in the section about when only one of you has time, after the one about the drawing. The other sections stay.
+
+- English: "Take a photo and choose where it goes: to your partner to see once, to your story for 24 hours, or to your memories."
+- Norwegian: "Ta et bilde og velg hvor det skal: til partneren din som kan se det én gang, til storyen din i 24 timer, eller til minnene deres."
+
+### App Review
+
+For `new` under 1.2.0 in `review.json`:
+
+- "The middle tab is a camera. The person takes or chooses a photo or video first, and then ticks where it goes under Send to: the couple's chat, where it can be seen once, their story for 24 hours, their memories, or a question both have answered. Nothing is ticked beforehand, and nothing is sent until they tap Send."
+- "A camera button for the Lock Screen opens the same camera. If App Lock is on, it asks first."
+- "You is no longer a tab. It is a button under the person's own picture on Us, with the same content."
+
+For `sinceVideo`: "The middle tab is a camera, and You opens from a button under the person's own picture on Us instead of from a tab."
+
 ## On the day 1.2.0 goes on sale
 
 ### Website, legal and support pages
