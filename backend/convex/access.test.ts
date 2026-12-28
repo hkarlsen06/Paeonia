@@ -765,9 +765,6 @@ describe("redeem_streak_restore", () => {
         restore_deadline: new Date(NOW.getTime() + day).toISOString(),
         updated_at: NOW.toISOString(),
       });
-      for (const member of await ctx.db.query("couple_members").collect()) {
-        await ctx.db.patch(member._id, { joined_at: new Date(NOW.getTime() - 10 * day).toISOString() });
-      }
     });
     return { t, couple, token: await tokenFor(couple.second) };
   }
@@ -777,7 +774,6 @@ describe("redeem_streak_restore", () => {
       originalTransactionId: "3000000000001",
       productId: "no.paeonia.streak.restore",
       type: "Consumable",
-      purchaseDate: NOW.getTime(),
       expiresDate: undefined,
       ...overrides,
     });
@@ -826,7 +822,7 @@ describe("redeem_streak_restore", () => {
     });
     await expect(
       couple.second.as.action(api.access.redeem_streak_restore, restoreBody(info)),
-    ).rejects.toMatchObject({ data: { code: "no_streak_to_restore", message: "This payment's streak can no longer be restored" } });
+    ).rejects.toMatchObject({ data: { code: "no_streak_to_restore", message: "No streak is available to restore" } });
 
     const orphaned = consumable(newUuid());
     appleReturns(orphaned);
@@ -852,7 +848,7 @@ describe("redeem_streak_restore", () => {
     ).rejects.toMatchObject({ data: { code: "invalid_transaction", message: "Apple transaction is not a streak restore" } });
   });
 
-  test("leaves a purchase on the free save day waiting, with the code every version knows", async () => {
+  test("refuses a purchase on the free save day", async () => {
     const { t, couple, token } = await restoreSetup({ saveEndsIn: 3_600_000 });
     const info = consumable(token);
     appleReturns(info);
@@ -870,29 +866,33 @@ describe("redeem_streak_restore", () => {
     appleReturns(outsiderInfo);
     await expect(
       outsider.as.action(api.access.redeem_streak_restore, restoreBody(outsiderInfo)),
-    ).rejects.toMatchObject({ data: { code: "no_streak_to_restore", message: "This payment was for another relationship" } });
+    ).rejects.toMatchObject({ data: { code: "no_entitled_couple" } });
 
     const unpaid = await createCouple(t, { entitled: false });
-    await t.run(async (ctx) => {
-      for (const member of await ctx.db.query("couple_members").collect()) {
-        await ctx.db.patch(member._id, { joined_at: new Date(NOW.getTime() - 10 * day).toISOString() });
-      }
-      await ctx.db.insert("streak_states", {
-        couple_id: unpaid.coupleId,
-        current_count: 0,
-        longest_count: 7,
-        restorable_count: 7,
-        restorable_through_date: "2026-10-08",
-        save_deadline: new Date(NOW.getTime() - 3_600_000).toISOString(),
-        restore_deadline: new Date(NOW.getTime() + day).toISOString(),
-        updated_at: NOW.toISOString(),
-      });
-    });
     const unpaidInfo = consumable(await tokenFor(unpaid.first), { transactionId: "3000000000003", originalTransactionId: "3000000000003" });
     appleReturns(unpaidInfo);
     await expect(
       unpaid.first.as.action(api.access.redeem_streak_restore, restoreBody(unpaidInfo)),
     ).rejects.toMatchObject({ data: { code: "no_entitled_couple" } });
     expect(await t.run((ctx) => ctx.db.query("streak_restorations").collect())).toEqual([]);
+  });
+
+  test("an app that closes payments sends that along, and hears why one can never be used", async () => {
+    const { t, couple, token } = await restoreSetup();
+    await t.run(async (ctx) => {
+      for (const member of await ctx.db.query("couple_members").collect()) {
+        await ctx.db.patch(member._id, { joined_at: new Date(NOW.getTime() - 10 * day).toISOString() });
+      }
+    });
+    const closes = (info: ReturnType<typeof consumable>) => ({ ...restoreBody(info), closesUnusedPayments: true });
+    // It was made for the streak before this one.
+    const old = consumable(token, { purchaseDate: NOW.getTime() - 3 * day });
+    appleReturns(old);
+    await expect(couple.second.as.action(api.access.redeem_streak_restore, closes(old))).rejects.toMatchObject({
+      data: { code: "no_streak_to_restore", message: "This payment's streak can no longer be restored" },
+    });
+    expect(await t.run((ctx) => ctx.db.query("streak_states").first())).toMatchObject({ restorable_count: 7 });
+    // An older app can't close it, so there it brings back the streak that can be bought now.
+    expect(await couple.second.as.action(api.access.redeem_streak_restore, restoreBody(old))).toEqual({ restoredCount: 7 });
   });
 });

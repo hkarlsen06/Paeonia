@@ -116,7 +116,7 @@ describe("get_couple_streak", () => {
         transaction_id: "restore-half-offer",
       }),
     );
-    expect(result).toEqual({ ok: false, error: "This payment's streak can no longer be restored", status: 409 });
+    expect(result).toEqual({ ok: false, error: "No streak is available to restore", status: 409 });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

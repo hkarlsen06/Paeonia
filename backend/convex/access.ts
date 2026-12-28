@@ -305,7 +305,10 @@ async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<Su
   };
 }
 
-async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promise<{ restoredCount: number }> {
+async function runRedeemStreakRestore(
+  ctx: ActionCtx,
+  args: PurchaseArgs & { closesUnusedPayments?: boolean },
+): Promise<{ restoredCount: number }> {
   const { userId, verified } = await verifyUploadedTransaction(ctx, args, "streak_restore");
   const { transactionInfo } = verified;
   assertValidStreakRestore(transactionInfo, args);
@@ -323,6 +326,7 @@ async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promi
       p_revoked_at: millisToIsoOrNull(transactionInfo.revocationDate),
       p_signed_payload: verified.signedTransactionInfo,
       p_payload_json: plain({ transactionInfo, verifiedAt: nowIso() }),
+      p_closes_unused: args.closesUnusedPayments,
     });
   } catch (error) {
     console.error("[redeem_streak_restore] restore record failed", error);
@@ -365,13 +369,19 @@ export const verify_purchase = action({
  * Checks a streak restore purchase with Apple and applies it to the caller's
  * couple. Takes the same arguments as `verify_purchase` without `priceDisplay`.
  *
- * Returns `{ restoredCount }`. Fails with the codes of `verify_purchase`, plus
- * `no_entitled_couple`, when the payment waits for a subscription, and `no_streak_to_restore`.
- * That one's message says why the payment can never be used (`UNUSABLE_STREAK_PAYMENT`), or that no
- * streak is available yet, when it was made on the free save day.
+ * Returns `{ restoredCount }`. Fails with the codes of `verify_purchase`, plus `no_entitled_couple` and
+ * `no_streak_to_restore`.
+ *
+ * An app from 1.2.0 on sends `closesUnusedPayments`. Its payment goes to the streak it was made for, by
+ * Apple's purchase time. The message of `no_streak_to_restore` then says why the payment can never be
+ * used (`UNUSABLE_STREAK_PAYMENT`), and the app closes it, or that no streak is available yet, when it
+ * was made on the free save day. `no_entitled_couple` means that it waits for a subscription.
+ *
+ * An older app never closes a payment, and the App Store hands it the same one at the next purchase.
+ * So its payment goes to the streak that can be bought back when it arrives, whichever it was made for.
  */
 export const redeem_streak_restore = action({
-  args: purchaseArgs,
+  args: { ...purchaseArgs, closesUnusedPayments: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<{ restoredCount: number }> => {
     try {
       return await runRedeemStreakRestore(ctx, args);

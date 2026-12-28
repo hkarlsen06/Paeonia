@@ -130,6 +130,7 @@ export const record_verified_streak_restore = internalMutation({
     p_revoked_at: nullableString,
     p_signed_payload: nullableString,
     p_payload_json: v.optional(v.any()),
+    p_closes_unused: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => await recordVerifiedStreakRestore(ctx, args),
 });

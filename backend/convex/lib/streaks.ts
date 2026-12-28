@@ -931,7 +931,7 @@ export async function usedStreakPayment(
   return used && { ok: true, restoredCount: used.restored_count, replayed: true };
 }
 
-/** The answer to a payment that may count later. The app keeps it, because the message is no reason to close it. */
+/** The answer to a payment that may count later. Every app keeps it, because the message is no reason to close it. */
 const STREAK_NOT_OPEN_YET = { ok: false as const, error: "No streak is available to restore", status: 409 };
 
 /**
@@ -981,6 +981,15 @@ async function whyPaymentIsUnusable(
   return "gone";
 }
 
+/** For an app that can't close a payment: refuses one while no streak can be bought back, whenever it was made. */
+async function noStreakForSaleNow(ctx: WriterCtx, coupleId: string) {
+  await detectStreakBreak(ctx, coupleId);
+  const state = await getStreakState(ctx, coupleId);
+  const days = state ? await togetherDaysAfter(ctx, coupleId, state.last_qualified_date) : null;
+  const offer = state ? await currentOffer(ctx, state, days) : NO_OFFER;
+  return state && purchaseOpenAt(offer, nowIso()) ? null : STREAK_NOT_OPEN_YET;
+}
+
 /** What keeps a payment made at `paidAt` from restoring the couple's streak now, or null when nothing does. */
 export async function streakPaymentRefusal(ctx: WriterCtx, coupleId: string, paidAt: string) {
   // The offer may not be stored yet if the deadline passed since the last cron run.
@@ -1013,6 +1022,8 @@ export async function applyStreakRestore(
     purchased_at?: string | null;
     /** Apple took the money back. Such a purchase restores nothing, unless it already did. */
     revoked?: boolean;
+    /** The app can close a payment, so this one only counts for the streak it was made for. */
+    goes_by_purchase_time?: boolean;
     raw_payload_id?: string | null;
   },
 ): Promise<StreakRestoreResult> {
@@ -1021,7 +1032,9 @@ export async function applyStreakRestore(
   if (args.revoked) return unusableStreakPayment("refunded");
 
   const now = nowIso();
-  const refusal = await streakPaymentRefusal(ctx, args.couple_id, args.purchased_at ?? now);
+  const refusal = args.goes_by_purchase_time
+    ? await streakPaymentRefusal(ctx, args.couple_id, args.purchased_at ?? now)
+    : await noStreakForSaleNow(ctx, args.couple_id);
   if (refusal) return refusal;
   const state = (await getStreakState(ctx, args.couple_id))!;
 

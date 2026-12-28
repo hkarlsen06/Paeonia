@@ -278,7 +278,22 @@ describe("mutual participation", () => {
         await activity(couple.first.userId, dayId, "memory_created", `${date}T${at}:00.000Z`, `a-${date}`);
         await activity(couple.second.userId, dayId, "memory_created", `${date}T${at}:00.000Z`, `b-${date}`);
       };
-      const restore = (transactionId: string, paidAt?: string, buyer = couple.first.userId) =>
+      const restore = (transactionId: string) =>
+        t.run((db) =>
+          applyStreakRestore(db, {
+            couple_id: couple.coupleId,
+            purchaser_user_id: couple.first.userId,
+            product_id: newUuid(),
+            environment: "sandbox",
+            transaction_id: transactionId,
+          }),
+        );
+      const read = (now: string) => {
+        vi.setSystemTime(new Date(now));
+        return t.run((db) => getCoupleStreakForCouple(db, couple.coupleId));
+      };
+      /** Pays from an app that can close a payment, so Apple's purchase time decides. */
+      const pay = (transactionId: string, paidAt: string, buyer = couple.first.userId) =>
         t.run((db) =>
           applyStreakRestore(db, {
             couple_id: couple.coupleId,
@@ -287,16 +302,14 @@ describe("mutual participation", () => {
             environment: "sandbox",
             transaction_id: transactionId,
             purchased_at: paidAt,
+            goes_by_purchase_time: true,
           }),
         );
-      const read = (now: string) => {
-        vi.setSystemTime(new Date(now));
-        return t.run((db) => getCoupleStreakForCouple(db, couple.coupleId));
-      };
-      return { ...ctx, day, both, restore, read, state: () => streakState(t, couple.coupleId) };
+      return { ...ctx, day, both, restore, pay, read, state: () => streakState(t, couple.coupleId) };
     }
     const addDay = (date: string) => new Date(Date.parse(`${date}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
-    const refused = (reason: keyof typeof UNUSABLE_STREAK_PAYMENT) => ({
+    const refused = { ok: false, error: "No streak is available to restore", status: 409 };
+    const unusable = (reason: keyof typeof UNUSABLE_STREAK_PAYMENT) => ({
       ok: false,
       error: UNUSABLE_STREAK_PAYMENT[reason],
       status: 409,
@@ -339,15 +352,16 @@ describe("mutual participation", () => {
     });
 
     test.each([
+      ["on the free save day", "2026-10-11T12:00:00.000Z", null],
       ["on the first restore day", "2026-10-12T00:00:00.000Z", ["2026-10-11", "2026-10-13T00:00:00.000Z"]],
       ["in the last minute of the second restore day", "2026-10-13T23:59:00.000Z", ["2026-10-12", "2026-10-14T00:00:00.000Z"]],
-      ["on the day after", "2026-10-14T00:00:00.000Z", "late"],
+      ["on the day after", "2026-10-14T00:00:00.000Z", null],
     ] as const)("a paid restore %s", async (_name, now, restoredFrom) => {
       const { restore, state } = await broken();
       vi.setSystemTime(new Date(now));
       const result = await restore(`restore-${now}`);
-      if (typeof restoredFrom === "string") {
-        expect(result).toEqual(refused(restoredFrom));
+      if (restoredFrom === null) {
+        expect(result).toEqual(refused);
         expect((await state())!.restored_at).toBeUndefined();
         return;
       }
@@ -410,14 +424,14 @@ describe("mutual participation", () => {
       expect((await state())!.evening_reminder_at).toBe("2026-10-16T19:00:00.000Z");
     });
 
-    describe("a payment that arrives late", () => {
+    describe("a payment from an app that can close it, arriving late", () => {
       const paidInTime = "2026-10-12T22:00:00.000Z";
 
       test("restores the streak from the day before it arrives when nobody showed up since", async () => {
-        const { read, restore, state } = await broken();
+        const { read, pay, state } = await broken();
         await read("2026-10-11T00:30:00.000Z");
         vi.setSystemTime(new Date("2026-10-20T09:00:00.000Z"));
-        expect(await restore("late", paidInTime)).toEqual({ ok: true, restoredCount: 3, replayed: false });
+        expect(await pay("late", paidInTime)).toEqual({ ok: true, restoredCount: 3, replayed: false });
         expect(await state()).toMatchObject({ current_count: 3, last_qualified_date: "2026-10-19", restorable_count: 0 });
       });
 
@@ -425,11 +439,11 @@ describe("mutual participation", () => {
         ["began while it could be bought", ["2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16"]],
         ["began after that", ["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17"]],
       ])("adds the old days to a new streak that %s and still goes on", async (_name, dates) => {
-        const { read, both, restore, state } = await broken();
+        const { read, both, pay, state } = await broken();
         await read("2026-10-11T00:30:00.000Z");
         for (const date of dates) await both(date);
         vi.setSystemTime(new Date(`${dates[3]}T20:00:00.000Z`));
-        expect(await restore("late", paidInTime)).toEqual({ ok: true, restoredCount: 7, replayed: false });
+        expect(await pay("late", paidInTime)).toEqual({ ok: true, restoredCount: 7, replayed: false });
         expect(await state()).toMatchObject({ current_count: 7, last_qualified_date: dates[3], restorable_count: 0 });
       });
 
@@ -438,28 +452,28 @@ describe("mutual participation", () => {
         await short.both("2026-10-13");
         // Nobody shows up on 2026-10-14, so the new streak of one day is over.
         vi.setSystemTime(new Date("2026-10-15T09:00:00.000Z"));
-        expect(await short.restore("late", paidInTime)).toEqual(refused("gone"));
+        expect(await short.pay("late", paidInTime)).toEqual(unusable("gone"));
         await short.both("2026-10-16");
-        expect(await short.restore("late", paidInTime)).toEqual(refused("gone"));
+        expect(await short.pay("late", paidInTime)).toEqual(unusable("gone"));
         expect(await short.state()).toMatchObject({ current_count: 1, last_qualified_date: "2026-10-16" });
 
         const long = await broken();
         for (const date of ["2026-10-13", "2026-10-14", "2026-10-15"]) await long.both(date);
         // 2026-10-16 is missed, 2026-10-17 is its free save day, and the new streak can be bought back now.
         expect(await long.read("2026-10-18T09:00:00.000Z")).toMatchObject({ restore_available: true, restorable_count: 3 });
-        expect(await long.restore("late", paidInTime)).toEqual(refused("gone"));
+        expect(await long.pay("late", paidInTime)).toEqual(unusable("gone"));
         expect(await long.read("2026-10-18T09:00:00.000Z")).toMatchObject({ restore_available: true, restorable_count: 3 });
         // A payment for the new one still counts.
-        expect(await long.restore("new", "2026-10-18T09:00:00.000Z")).toMatchObject({ ok: true, restoredCount: 3 });
+        expect(await long.pay("new", "2026-10-18T09:00:00.000Z")).toMatchObject({ ok: true, restoredCount: 3 });
       });
 
       test("made after the deadline restores nothing, also when a new streak goes on", async () => {
-        const { read, both, restore } = await broken();
+        const { read, both, pay } = await broken();
         await read("2026-10-11T00:30:00.000Z");
         vi.setSystemTime(new Date("2026-10-14T09:00:00.000Z"));
-        expect(await restore("late", "2026-10-14T08:00:00.000Z")).toEqual(refused("late"));
+        expect(await pay("late", "2026-10-14T08:00:00.000Z")).toEqual(unusable("late"));
         await both("2026-10-14");
-        expect(await restore("late", "2026-10-14T08:00:00.000Z")).toEqual(refused("late"));
+        expect(await pay("late", "2026-10-14T08:00:00.000Z")).toEqual(unusable("late"));
       });
 
       describe("made on the free save day by a phone whose clock is ahead", () => {
@@ -467,50 +481,50 @@ describe("mutual participation", () => {
         const waits = { ok: false, error: "No streak is available to restore", status: 409 };
 
         test("waits for the restore days", async () => {
-          const { read, restore, state } = await broken();
+          const { read, pay, state } = await broken();
           await read(paidEarly);
-          expect(await restore("early", paidEarly)).toEqual(waits);
+          expect(await pay("early", paidEarly)).toEqual(waits);
           expect((await state())!.restored_at).toBeUndefined();
           vi.setSystemTime(new Date("2026-10-12T00:05:00.000Z"));
-          expect(await restore("early", paidEarly)).toEqual({ ok: true, restoredCount: 3, replayed: false });
+          expect(await pay("early", paidEarly)).toEqual({ ok: true, restoredCount: 3, replayed: false });
         });
 
         test("is not needed when both show up before the day ends", async () => {
-          const { read, both, restore } = await broken();
+          const { read, both, pay } = await broken();
           await read(paidEarly);
-          expect(await restore("early", paidEarly)).toEqual(waits);
+          expect(await pay("early", paidEarly)).toEqual(waits);
           await both("2026-10-11", "23:57");
-          expect(await restore("early", paidEarly)).toEqual(refused("alreadyBack"));
+          expect(await pay("early", paidEarly)).toEqual(unusable("alreadyBack"));
         });
 
         test("a payment from before the streak broke was never for it", async () => {
-          const { read, restore } = await broken();
+          const { read, pay } = await broken();
           await read("2026-10-12T00:05:00.000Z");
-          expect(await restore("before", "2026-10-10T23:55:00.000Z")).toEqual(refused("gone"));
+          expect(await pay("before", "2026-10-10T23:55:00.000Z")).toEqual(unusable("gone"));
         });
       });
 
       test("from the other partner too says the streak is already back, whatever came first", async () => {
-        const { couple, restore, state } = await broken();
+        const { couple, pay, state } = await broken();
         vi.setSystemTime(new Date("2026-10-13T09:00:00.000Z"));
-        expect(await restore("first", "2026-10-13T08:59:00.000Z")).toMatchObject({ ok: true });
-        expect(await restore("second", paidInTime, couple.second.userId)).toEqual(refused("alreadyBack"));
-        expect(await restore("second", "2026-10-13T09:01:00.000Z", couple.second.userId)).toEqual(refused("alreadyBack"));
+        expect(await pay("first", "2026-10-13T08:59:00.000Z")).toMatchObject({ ok: true });
+        expect(await pay("second", paidInTime, couple.second.userId)).toEqual(unusable("alreadyBack"));
+        expect(await pay("second", "2026-10-13T09:01:00.000Z", couple.second.userId)).toEqual(unusable("alreadyBack"));
         // Both arrive much later, and the streak breaks once more before the second one does.
         vi.setSystemTime(new Date("2026-10-16T09:00:00.000Z"));
-        expect(await restore("second", paidInTime, couple.second.userId)).toEqual(refused("alreadyBack"));
+        expect(await pay("second", paidInTime, couple.second.userId)).toEqual(unusable("alreadyBack"));
         expect(await state()).toMatchObject({ restorable_count: 3, restorable_through_date: "2026-10-12" });
       });
 
       test("for a streak that a late day already brought back says so", async () => {
-        const { read, both, restore, state } = await broken();
+        const { read, both, pay, state } = await broken();
         await read("2026-10-12T10:00:00.000Z");
         // The missed day was on a phone that was offline.
         await both("2026-10-10");
         await both("2026-10-11");
         await both("2026-10-12");
         expect(await state()).toMatchObject({ current_count: 6, restorable_count: 0 });
-        expect(await restore("late", "2026-10-12T10:30:00.000Z")).toEqual(refused("alreadyBack"));
+        expect(await pay("late", "2026-10-12T10:30:00.000Z")).toEqual(unusable("alreadyBack"));
       });
     });
   });
@@ -676,7 +690,7 @@ describe("mutual participation", () => {
     expect(await t.run((ctx) => applyStreakRestore(ctx, restore))).toEqual({ ok: true, restoredCount: 9, replayed: true });
     expect(
       await t.run((ctx) => applyStreakRestore(ctx, { ...restore, transaction_id: "another-tx" })),
-    ).toEqual({ ok: false, error: UNUSABLE_STREAK_PAYMENT.alreadyBack, status: 409 });
+    ).toEqual({ ok: false, error: "No streak is available to restore", status: 409 });
   });
 
   test("a restore to a day only one partner contributed on keeps the stored deadline", async () => {

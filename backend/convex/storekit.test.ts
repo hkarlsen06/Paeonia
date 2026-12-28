@@ -222,43 +222,44 @@ describe("record_storekit_server_notification", () => {
 
 });
 
-describe("streak restore recording", () => {
-  async function setup() {
-    const t = newTest();
-    await seedProducts(t);
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    await t.run(async (ctx) => {
-      await ctx.db.insert("streak_states", {
-        couple_id: couple.coupleId,
-        current_count: 0,
-        longest_count: 5,
-        restorable_count: 5,
-        restorable_through_date: "2026-10-08",
-        // The free save day is over, so the paid restore is open.
-        save_deadline: hoursFromNow(-1),
-        restore_deadline: hoursFromNow(24),
-        updated_at: NOW.toISOString(),
-      });
-      for (const member of await ctx.db.query("couple_members").collect()) {
-        await ctx.db.patch(member._id, { joined_at: hoursFromNow(-240) });
-      }
+/** A broken streak of five days that can be bought back now, for a couple of ten days. */
+async function brokenStreakSetup() {
+  const t = newTest();
+  await seedProducts(t);
+  const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("streak_states", {
+      couple_id: couple.coupleId,
+      current_count: 0,
+      longest_count: 5,
+      restorable_count: 5,
+      restorable_through_date: "2026-10-08",
+      // The free save day is over, so the paid restore is open.
+      save_deadline: hoursFromNow(-1),
+      restore_deadline: hoursFromNow(24),
+      updated_at: NOW.toISOString(),
     });
-    return { t, couple, token: await tokenFor(couple.first) };
-  }
-  const restoreArgs = (userId: string | null, token: string | null, transactionId = "restore-1") => ({
-    p_user_id: userId,
-    p_app_account_token: token,
-    p_apple_product_id: "no.paeonia.streak.restore",
-    p_environment: "sandbox",
-    p_original_transaction_id: transactionId,
-    p_transaction_id: transactionId,
-    p_purchased_at: NOW.toISOString(),
-    p_signed_payload: "signed",
-    p_payload_json: { transactionInfo: {} },
+    for (const member of await ctx.db.query("couple_members").collect()) {
+      await ctx.db.patch(member._id, { joined_at: hoursFromNow(-240) });
+    }
   });
+  return { t, couple, token: await tokenFor(couple.first) };
+}
+const restoreArgs = (userId: string | null, token: string | null, transactionId = "restore-1") => ({
+  p_user_id: userId,
+  p_app_account_token: token,
+  p_apple_product_id: "no.paeonia.streak.restore",
+  p_environment: "sandbox",
+  p_original_transaction_id: transactionId,
+  p_transaction_id: transactionId,
+  p_purchased_at: NOW.toISOString(),
+  p_signed_payload: "signed",
+  p_payload_json: { transactionInfo: {} },
+});
 
+describe("streak restore recording", () => {
   test("restores the shared streak once and replays safely", async () => {
-    const { t, couple, token } = await setup();
+    const { t, couple, token } = await brokenStreakSetup();
     const first = await t.mutation(internal.storekit.record_verified_streak_restore, restoreArgs(couple.first.userId, token));
     expect(first).toEqual({ ok: true, restoredCount: 5, replayed: false });
     const again = await t.mutation(internal.storekit.record_verified_streak_restore, restoreArgs(couple.first.userId, token));
@@ -273,7 +274,7 @@ describe("streak restore recording", () => {
   });
 
   test("fails with the Edge Function messages", async () => {
-    const { t, couple, token } = await setup();
+    const { t, couple, token } = await brokenStreakSetup();
     const call = (args: ReturnType<typeof restoreArgs>) => t.mutation(internal.storekit.record_verified_streak_restore, args);
     expect(await call(restoreArgs(null, token))).toEqual({ ok: false, error: "Invalid user", status: 401 });
     expect(await call(restoreArgs(couple.first.userId, null))).toEqual({
@@ -301,7 +302,7 @@ describe("streak restore recording", () => {
   });
 
   test("needs an entitled couple, and a streak that can be restored", async () => {
-    const { t, couple, token } = await setup();
+    const { t, couple, token } = await brokenStreakSetup();
     await t.run(async (ctx) => {
       const grants = await ctx.db.query("entitlement_grants").collect();
       for (const grant of grants) await ctx.db.patch(grant._id, { status: "revoked" });
@@ -315,21 +316,24 @@ describe("streak restore recording", () => {
     await t.run(async (ctx) => {
       const grants = await ctx.db.query("entitlement_grants").collect();
       for (const grant of grants) await ctx.db.patch(grant._id, { status: "active" });
+      const state = await ctx.db.query("streak_states").first();
+      await ctx.db.patch(state!._id, { restore_deadline: hoursFromNow(-1) });
     });
-    // The payment waited while nobody had a subscription. The streak could be bought when it was made.
-    vi.setSystemTime(new Date(hoursFromNow(72)));
     expect(await t.mutation(internal.storekit.record_verified_streak_restore, restoreArgs(couple.first.userId, token))).toEqual({
-      ok: true,
-      restoredCount: 5,
-      replayed: false,
+      ok: false,
+      error: "No streak is available to restore",
+      status: 409,
     });
   });
+});
 
+describe("streak restore recording from an app that closes a payment it can't use", () => {
   test("says why a payment can never be used, also when the couple has no subscription", async () => {
-    const { t, couple, token } = await setup();
+    const { t, couple, token } = await brokenStreakSetup();
     const pay = (transactionId: string, purchasedAt: string) =>
       t.mutation(internal.storekit.record_verified_streak_restore, {
         ...restoreArgs(couple.first.userId, token, transactionId),
+        p_closes_unused: true,
         p_purchased_at: purchasedAt,
       });
     const setGrants = (status: "active" | "revoked") =>
@@ -355,9 +359,10 @@ describe("streak restore recording", () => {
   });
 
   test("a payment is never used on another relationship, and one that was used stays used", async () => {
-    const { t, couple, token } = await setup();
+    const { t, couple, token } = await brokenStreakSetup();
     const pay = (transactionId: string, extra: Record<string, unknown> = {}) =>
-      t.mutation(internal.storekit.record_verified_streak_restore, { ...restoreArgs(couple.first.userId, token, transactionId), ...extra });
+      t.mutation(internal.storekit.record_verified_streak_restore, { ...restoreArgs(couple.first.userId, token, transactionId),
+        p_closes_unused: true, ...extra });
     expect(await pay("used")).toMatchObject({ ok: true, restoredCount: 5 });
 
     // They break up. Their next partner's streak could be bought back at the very time of the payment.
@@ -392,6 +397,71 @@ describe("streak restore recording", () => {
       ok: false,
       error: "Apple refunded this streak restore",
       status: 409,
+    });
+  });
+
+  describe("a couple with one app that closes payments and one that doesn't", () => {
+    async function couplePays() {
+      const { t, couple, token } = await brokenStreakSetup();
+      const pay = (userId: string, payToken: string, transactionId: string, closes: boolean) =>
+        t.mutation(internal.storekit.record_verified_streak_restore, {
+          ...restoreArgs(userId, payToken, transactionId),
+          ...(closes ? { p_closes_unused: true } : {}),
+        });
+      const secondToken = await tokenFor(couple.second);
+      /** The next streak broke, and can be bought back now. */
+      const breakAgain = () =>
+        t.run(async (ctx) => {
+          const state = await ctx.db.query("streak_states").first();
+          await ctx.db.patch(state!._id, {
+            current_count: 0,
+            last_qualified_date: "2026-10-15",
+            restorable_count: 6,
+            restorable_through_date: "2026-10-15",
+            save_deadline: hoursFromNow(167),
+            restore_deadline: hoursFromNow(215),
+            next_activity_deadline_at: hoursFromNow(143),
+          });
+        });
+      return {
+        t,
+        breakAgain,
+        oldApp: (transactionId: string) => pay(couple.first.userId, token, transactionId, false),
+        newApp: (transactionId: string) => pay(couple.second.userId, secondToken, transactionId, true),
+        updatedApp: (transactionId: string) => pay(couple.first.userId, token, transactionId, true),
+      };
+    }
+    const waits = { ok: false, error: "No streak is available to restore", status: 409 };
+    const alreadyBack = { ok: false, error: "This payment's streak was already restored", status: 409 };
+
+    test("both pay for one streak: the first brings it back, and only the new app closes the other", async () => {
+      const oldFirst = await couplePays();
+      expect(await oldFirst.oldApp("old")).toMatchObject({ ok: true, restoredCount: 5 });
+      expect(await oldFirst.newApp("new")).toEqual(alreadyBack);
+
+      const newFirst = await couplePays();
+      expect(await newFirst.newApp("new")).toMatchObject({ ok: true, restoredCount: 5 });
+      expect(await newFirst.oldApp("old")).toEqual(waits);
+    });
+
+    test("the old app's payment that waited brings back the next streak, as it always did", async () => {
+      const { newApp, oldApp, updatedApp, breakAgain } = await couplePays();
+      expect(await newApp("new")).toMatchObject({ ok: true });
+      expect(await oldApp("old")).toEqual(waits);
+      vi.setSystemTime(new Date(hoursFromNow(170)));
+      await breakAgain();
+      expect(await oldApp("old")).toMatchObject({ ok: true, restoredCount: 6, replayed: false });
+      expect(await updatedApp("old")).toEqual({ ok: true, restoredCount: 6, replayed: true });
+    });
+
+    test("someone who updates the app gets the payment that waited closed, and can pay again", async () => {
+      const { t, newApp, oldApp, updatedApp, breakAgain } = await couplePays();
+      expect(await newApp("new")).toMatchObject({ ok: true });
+      expect(await oldApp("old")).toEqual(waits);
+      vi.setSystemTime(new Date(hoursFromNow(170)));
+      await breakAgain();
+      expect(await updatedApp("old")).toMatchObject({ ok: false, status: 409 });
+      expect(await t.run((ctx) => ctx.db.query("streak_states").first())).toMatchObject({ restorable_count: 6 });
     });
   });
 });

@@ -451,6 +451,8 @@ export type VerifiedStreakRestoreInput = {
   p_revoked_at?: string | null;
   p_signed_payload?: string | null;
   p_payload_json?: unknown;
+  /** The app can close a payment that will never be used, so it hears why (`UNUSABLE_STREAK_PAYMENT`). */
+  p_closes_unused?: boolean;
 };
 
 /** Whether the couple `userId` is in now is the one they were in at `at`. */
@@ -483,18 +485,21 @@ export async function recordVerifiedStreakRestore(
     return recordFailure("Apple product is not active in Paeonia", 400);
   }
 
-  // What a payment already did, or that Apple took it back, is final whatever happened to the couple since.
   const environment = assertEnvironment(input.p_environment);
-  const used = await usedStreakPayment(ctx, environment, input.p_transaction_id);
-  if (used) return used as StorekitRecordResult;
-  if (input.p_revoked_at) return unusableStreakPayment("refunded");
   const purchasedAt = optionalTimestampArg(input.p_purchased_at) ?? nowIso();
-  if (!(await isInCoupleSince(ctx, checked.userId, purchasedAt))) return unusableStreakPayment("otherCouple");
+  if (input.p_closes_unused) {
+    // What a payment already did, or that Apple took it back, is final whatever happened to the couple since.
+    const used = await usedStreakPayment(ctx, environment, input.p_transaction_id);
+    if (used) return used as StorekitRecordResult;
+    if (input.p_revoked_at) return unusableStreakPayment("refunded");
+    if (!(await isInCoupleSince(ctx, checked.userId, purchasedAt))) return unusableStreakPayment("otherCouple");
+  }
 
-  // Without a subscription a payment for a streak that can come back waits, and counts if the couple
-  // renews. Any other payment never will, so it says why at once.
   const coupleId = await getEntitledCoupleIdForUser(ctx, checked.userId);
   if (!coupleId) {
+    if (!input.p_closes_unused) return recordFailure("No entitled couple for this user", 403);
+    // Without a subscription a payment for a streak that can come back waits, and counts if the couple
+    // renews. Any other payment never will, so it says why at once.
     const couple = (await findCurrentCouple(ctx, checked.userId))!;
     const refusal = await streakPaymentRefusal(ctx, couple.id, purchasedAt);
     return refusal ?? recordFailure("No entitled couple for this user", 403);
@@ -517,6 +522,8 @@ export async function recordVerifiedStreakRestore(
     transaction_id: input.p_transaction_id,
     original_transaction_id: input.p_original_transaction_id,
     purchased_at: purchasedAt,
+    revoked: Boolean(input.p_revoked_at),
+    goes_by_purchase_time: input.p_closes_unused === true,
     raw_payload_id: payloadId,
   })) as StorekitRecordResult;
 }
