@@ -155,11 +155,13 @@ private extension MemoryMoment {
         )
     }
 
-    /// On an iPad the timeline shows on every side of the form. A picture of it stays until the memory's screen is
-    /// ready below it, and then fades.
+    /// On an iPad the timeline shows on every side of the form, and the camera's picture shows above "Send to". A
+    /// picture of it stays until the memory's screen is ready below it, and then fades.
     func keepWhatIsBehind() -> UIView? {
-        // On an iPhone the form covers it all.
-        guard let app = PaeoniaAppWindow.window, app.traitCollection.horizontalSizeClass == .regular,
+        guard let app = PaeoniaAppWindow.window, let form = Array(PaeoniaAppWindow.presentedControllers).last?.view,
+              // A form as tall as the screen covers it all on an iPhone.
+              app.traitCollection.horizontalSizeClass == .regular
+              || form.convert(form.bounds, to: nil).minY > app.bounds.height * 0.12,
               let root = app.rootViewController?.view, let old = root.snapshotView(afterScreenUpdates: false)
         else { return nil }
         old.frame = root.bounds
