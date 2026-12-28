@@ -11,11 +11,13 @@ struct MemoryMomentWords: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(verbatim: day)
-                    .font(.subheadline.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(color(.paeoniaMemory, .paeoniaPaperInkSecondary))
-                    .fixedSize(horizontal: false, vertical: true)
+                if let dateAndPlace = memory.dateAndPlace {
+                    Text(verbatim: dateAndPlace)
+                        .font(.subheadline.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(color(.paeoniaMemory, .paeoniaPaperInkSecondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 title
             }
             if let note = memory.ownNote?.visibleBody {
@@ -31,11 +33,6 @@ struct MemoryMomentWords: View {
                 }
             }
         }
-    }
-
-    private var day: String {
-        let day = memory.displayDate.formatted(MemoryDateStyle.long)
-        return memory.place.map { "\(day) · \($0.nameAndCity)" } ?? day
     }
 
     private var title: some View {

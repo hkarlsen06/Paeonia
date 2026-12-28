@@ -372,14 +372,8 @@ extension MemoryDetailView {
 
     private func header(for record: MemoryRecord) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            let dateAndPlace = [
-                record.snapshot.isTitledWithItsDate
-                    ? nil
-                    : record.snapshot.displayDate.formatted(MemoryDateStyle.long),
-                record.snapshot.place?.nameAndCity
-            ].compactMap(\.self)
-            if !dateAndPlace.isEmpty {
-                Text(verbatim: dateAndPlace.joined(separator: " · "))
+            if let dateAndPlace = record.snapshot.dateAndPlace {
+                Text(verbatim: dateAndPlace)
                     .font(.subheadline.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(.paeoniaMemory)

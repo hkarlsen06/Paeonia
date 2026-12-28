@@ -22,6 +22,13 @@ nonisolated extension MemorySnapshot {
         return [Locale.current, Locale(identifier: "nb_NO"), Locale(identifier: "en_US"), Locale(identifier: "en_GB")]
             .contains { displayDate.formatted(MemoryDateStyle.long.locale($0)) == title }
     }
+
+    /// The small line above the title on the memory's page. Nil when the title already says it all.
+    var dateAndPlace: String? {
+        let parts = [isTitledWithItsDate ? nil : displayDate.formatted(MemoryDateStyle.long), place?.nameAndCity]
+            .compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 /// Memories and Our places share the same picture column. Long labels can use
