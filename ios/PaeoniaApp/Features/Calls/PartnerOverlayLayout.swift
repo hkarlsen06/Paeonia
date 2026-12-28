@@ -26,6 +26,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     /// Where the screen has the partner's own picture, whichever side the avatar stands on elsewhere.
     var partnerPicture: CGRect? { slots[.partnerPicture] }
     var video: CGRect? { slots[.boardVideo] }
+    /// What the bar has in the middle instead of a title.
+    var title: CGRect? { slots[.title] }
     var videoInSideColumn = false
     var column: CGRect?
     var tools: CGRect?
@@ -122,7 +124,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             if region == .tools { tools = rect }
             occupied.append(rect)
         case .banner: occupied.append(rect)
-        case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar, .partnerPicture: slots[region] = rect
+        case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar, .partnerPicture, .title:
+            slots[region] = rect
         }
     }
 

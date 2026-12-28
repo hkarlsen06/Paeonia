@@ -145,7 +145,7 @@ final class PartnerOverlayScene: PartnerRegionTracking {
             try? await Task.sleep(for: .milliseconds(100))
             guard release == holds else { return }
             isHeld = false
-            markers.allObjects.forEach { $0.setNeedsLayout() }
+            measureMarks()
             refreshCovers()
         }
     }
@@ -202,6 +202,14 @@ final class PartnerOverlayScene: PartnerRegionTracking {
             if push == pushes { heldSlot = nil }
         }
     }
+
+    /// A mark that slid to its place was measured on the way. This asks where each of them is now.
+    func measureMarks() {
+        markers.allObjects.forEach { $0.setNeedsLayout() }
+    }
+
+    /// Where the front screen's bar shows its title now, which a notice beside the avatar keeps clear of.
+    var title: CGRect? { PartnerOverlayCovers(opening: nil, closing: closing).title }
 
     /// The front tab's place for the avatar beside its toolbar buttons.
     var toolbarPlace: CGRect? { marks.first(where: isToolbarPlace)?.value.frame }

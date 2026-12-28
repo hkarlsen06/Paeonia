@@ -94,10 +94,40 @@ struct PartnerOverlayCovers {
 
     /// The front tab's navigation, while it shows a screen pushed on the tab's own.
     static var pushedNavigation: UINavigationController? {
-        guard let tabs = PaeoniaAppWindow.rootViewController.flatMap(tabBarController),
-              let navigation = tabs.selectedViewController.flatMap(navigationController),
-              navigation.viewControllers.count > 1 else { return nil }
-        return navigation
+        tabNavigation.flatMap { $0.viewControllers.count > 1 ? $0 : nil }
+    }
+
+    private static var tabs: UITabBarController? {
+        PaeoniaAppWindow.rootViewController.flatMap(tabBarController)
+    }
+
+    private static var tabNavigation: UINavigationController? {
+        tabs?.selectedViewController.flatMap(navigationController)
+    }
+
+    /// Where the front screen's bar shows its title, in the window. On an iPad the tabs stand there.
+    var title: CGRect? {
+        guard let bar = (front.map(Self.navigationController) ?? Self.tabNavigation)?.navigationBar else { return nil }
+        if front == nil, let tabs = Self.tabTitles(beside: bar) { return tabs }
+        let view = bar.topItem?.titleView ?? bar.topItem?.title.flatMap { title in
+            Self.labels(in: bar).first { $0.text == title }
+        }
+        return view.map { $0.convert($0.bounds, to: nil) }
+    }
+
+    private static func tabTitles(beside bar: UINavigationBar) -> CGRect? {
+        guard let tabs, let screen = tabs.selectedViewController?.viewIfLoaded else { return nil }
+        let titles = Set(tabs.tabs.map(\.title))
+        let row = bar.convert(bar.bounds, to: nil)
+        let frames = labels(in: tabs.view, outside: screen).filter { titles.contains($0.text ?? "") }
+            .map { $0.convert($0.bounds, to: nil) }.filter { $0.midY > row.minY && $0.midY < row.maxY }
+        guard let first = frames.first else { return nil }
+        return frames.reduce(first) { $0.union($1) }.insetBy(dx: -PaeoniaSpacing.space20, dy: 0)
+    }
+
+    private static func labels(in view: UIView, outside screen: UIView? = nil) -> [UILabel] {
+        guard view !== screen, !view.isHidden, view.alpha > 0 else { return [] }
+        return (view as? UILabel).map { [$0] } ?? view.subviews.flatMap { labels(in: $0, outside: screen) }
     }
 
     static func bar(of navigation: UINavigationController) -> Bar? {

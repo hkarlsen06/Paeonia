@@ -120,6 +120,7 @@ struct GuessMySpotScreen: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             GuessMySpotPointsLink(score: viewModel.score, me: viewModel.me, partner: viewModel.partner)
+                .partnerOverlayRegion(.title)
         }
         .sharedBackgroundVisibility(.hidden)
         GameToolbarActions(kind: .guessMySpot) {

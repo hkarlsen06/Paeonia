@@ -62,6 +62,7 @@ struct DrawAndGuessScreen: View {
         if showsScoreInToolbar, let score = viewModel.score {
             ToolbarItem(placement: .topBarTrailing) {
                 DrawAndGuessScoreCapsule(score: score, me: viewModel.me, partner: viewModel.partner)
+                    .partnerOverlayRegion(.title)
             }
             .sharedBackgroundVisibility(.hidden)
         }

@@ -119,10 +119,8 @@ struct PresencePillLayer: View {
         .onChange(of: model.mode.isExpanded) { _, expanded in
             if expanded { PaeoniaHaptics.menuOpened() }
         }
-        // The window's layer stays the same, so VoiceOver hears of a new notice only from here.
         .onChange(of: model.mode.shownNotice) { _, notice in
-            guard let notice else { return }
-            ScreenAnnouncement(notice.callout.accessibilityLabel(partnerName: partnerName)).post()
+            if let notice { didShow(notice) }
         }
     }
 }
@@ -162,16 +160,13 @@ extension PresencePillLayer {
         }
     }
 
-    /// In a toolbar the avatar's floating spot still anchors the layout, for a notice that moves it there.
-    /// The open card grows from the toolbar, so the face stays where it was tapped.
+    /// The open card and a notice grow from the toolbar, so the face stays where it is.
     private func avatarLayout(in standard: CallBubblePlacement) -> AvatarLayout {
         let floating = position(in: standard)
         let normal = AvatarLayout(
             placement: standard, tabPlacement: standard, tabStart: floating.center.y,
             position: floating, anchor: floating)
-        guard let edge = overlay.toolbarAvatarEdge, model.mode.isExpanded || model.status?.callout == nil else {
-            return normal
-        }
+        guard let edge = overlay.toolbarAvatarEdge else { return normal }
         let compact = standard.fittingToolbarAvatar(at: edge)
         guard compact.toolbarAvatar != nil else { return normal }
         let docked = position(in: compact)
@@ -194,12 +189,6 @@ extension PresencePillLayer {
     /// The width of the open card, with the room a toolbar's smaller glass leaves around it.
     private func cardWidth(in layout: AvatarLayout) -> CGFloat {
         min(islandWidth(in: layout), PresenceStatusPanel.width)
-    }
-
-    /// As wide as anything beside the face can get.
-    private func islandWidth(in layout: AvatarLayout) -> CGFloat {
-        let area = layout.placement.area
-        return area.width / 2 + abs(layout.position.center.x - area.midX) + PresenceAvatar.outerSize.width / 2
     }
 
     func position(in placement: CallBubblePlacement) -> PartnerPosition {
@@ -283,9 +272,9 @@ extension PresencePillLayer {
         return PresenceIsland(
             faceEdge: spot.edge, faceRow: downward ? .top : .bottom, faceScale: layout.position.scale,
             showsContent: content != .none, holdsSentence: content == .callout(.partnerSeesYou),
-            coversButtons: content.isPill, expanded: expanded,
+            coversButtons: content.isNotice && placement.toolbarAvatar != nil, expanded: expanded,
             rowDrag: drag(in: placement, holding: .centered)) {
-            islandContent(content, width: islandWidth(in: layout) - rowHeight, in: layout)
+            islandContent(content, in: layout)
         } face: {
             face(status, in: placement, room: room).modifier(PresenceAvailability(
                 partner: status.presence, unreadChats: model.unreadChats.count, showsActions: content.showsActions,
@@ -338,8 +327,12 @@ extension PresencePillLayer {
             if case .actions = self { true } else { false }
         }
 
-        var isPill: Bool {
-            if case .pill = self { true } else { false }
+        /// Words beside the face.
+        var isNotice: Bool {
+            switch self {
+            case .callout, .pill: true
+            case .none, .actions, .name: false
+            }
         }
     }
 
@@ -353,18 +346,22 @@ extension PresencePillLayer {
     }
 
     @ViewBuilder
-    private func islandContent(_ content: IslandContent, width: CGFloat, in layout: AvatarLayout) -> some View {
+    private func islandContent(_ content: IslandContent, in layout: AvatarLayout) -> some View {
         switch content {
         case .none:
             EmptyView()
         case let .callout(callout):
-            WidthCap(width) {
+            noticeWidth(in: layout).callAsFunction {
                 PresenceCalloutContent(
                     callout: callout, partnerName: partnerName,
                     canOpen: !coversHoldUnsavedWork && callout.destination != nil, besideAvatar: true
                 ) {
                     if let destination = callout.destination { open(destination, clearingNotice: true) }
                 }
+                // As far from the end of a bar's smaller glass as anywhere else.
+                .padding(
+                    layout.position.edge == .leading ? .trailing : .leading,
+                    PresenceAvatar.glassInset(scale: layout.position.scale))
             }
         case let .pill(content):
             PresencePlacePill(content: content, open: pillAction(content), isInCapsule: true)

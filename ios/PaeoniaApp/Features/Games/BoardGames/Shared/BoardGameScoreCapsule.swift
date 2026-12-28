@@ -114,6 +114,7 @@ private struct BoardGameScoreToolbar: ViewModifier {
             if let score, !score.isEmpty, !dynamicTypeSize.isAccessibilitySize {
                 ToolbarItem(placement: .topBarTrailing) {
                     BoardGameScoreLink(score: score, me: me, partner: partner, history: history)
+                        .partnerOverlayRegion(.title)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

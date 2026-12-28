@@ -418,8 +418,8 @@ extension CallOverlayModel {
     /// The place pill can be wider than the face. A toolbar button beside the
     /// face must still receive taps in the empty corner above the pill.
     private var avatarTouchArea: TouchArea {
-        if avatarIsInToolbar, presence.viewer.gameChat != nil, presence.status?.hasJustMet == true, let avatarSpot {
-            // "Here with you" lies over the game's buttons and opens nothing, so a tap goes through to them.
+        if avatarIsInToolbar, presence.capsuleOpensNothing, let avatarSpot {
+            // Words that lie over a bar's buttons and open nothing let a tap through to them.
             return .frame(avatarFrame.divided(
                 atDistance: PresenceAvatar.outerSize.width, from: avatarSpot.isLeading ? .minXEdge : .maxXEdge).slice)
         }

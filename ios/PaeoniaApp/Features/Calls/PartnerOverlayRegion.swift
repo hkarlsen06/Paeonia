@@ -10,6 +10,8 @@ package nonisolated enum PartnerOverlayRegion {
     case slidingToolbarAvatar
     /// The partner's own picture on this screen, which the avatar stands in for from either side.
     case partnerPicture
+    /// What a bar has in the middle instead of a title, such as a game's score. Only a notice keeps clear of it.
+    case title
     /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
     case banner
 }

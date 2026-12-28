@@ -29,7 +29,7 @@ struct PiccanteScreen: View {
             .preferredColorScheme(.dark)
             .toolbar {
                 if let score = viewModel.visibleScore, !dynamicTypeSize.isAccessibilitySize {
-                    ToolbarItem(placement: .topBarTrailing) { scoreControl(score) }
+                    ToolbarItem(placement: .topBarTrailing) { scoreControl(score).partnerOverlayRegion(.title) }
                         .sharedBackgroundVisibility(.hidden)
                 }
                 GameToolbarActions(kind: .piccante) { GameMenu(history: nil, showTutorial: { tutorial = true }) }

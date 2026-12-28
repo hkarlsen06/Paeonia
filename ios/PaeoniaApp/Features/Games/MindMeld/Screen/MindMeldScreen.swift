@@ -195,6 +195,7 @@ struct MindMeldScreen: View {
     private var toolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             MindMeldMeldsLink(melds: viewModel.stats?.melds ?? 0, me: viewModel.me, partner: viewModel.partner)
+                .partnerOverlayRegion(.title)
         }
         .sharedBackgroundVisibility(.hidden)
         GameToolbarActions(kind: .mindMeld) {

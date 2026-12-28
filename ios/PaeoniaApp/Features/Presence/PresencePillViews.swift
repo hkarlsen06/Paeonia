@@ -215,7 +215,10 @@ struct PresenceCalloutContent: View {
             }
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space4)
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            // All the width `PresenceNoticeWidth` gives it takes a tap.
+            .frame(
+                maxWidth: besideAvatar ? .infinity : nil, minHeight: PaeoniaSpacing.compactButtonHeight,
+                alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.paeoniaPressableRow)

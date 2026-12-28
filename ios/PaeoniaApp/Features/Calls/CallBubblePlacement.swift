@@ -40,7 +40,7 @@ nonisolated struct CallBubblePlacement {
     let layout: PartnerOverlayLayout
 
     /// Only the presence layer can occupy the space reserved for the face in a toolbar.
-    /// Keep the normal top edge for calls, notices and the status card.
+    /// Keep the normal top edge for calls.
     private(set) var toolbarAvatar: PartnerPosition?
 
     @MainActor

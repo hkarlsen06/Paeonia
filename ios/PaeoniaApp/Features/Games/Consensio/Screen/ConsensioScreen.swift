@@ -98,7 +98,7 @@ struct ConsensioScreen: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            ConsensioPointsLink(points: viewModel.sharedPoints)
+            ConsensioPointsLink(points: viewModel.sharedPoints).partnerOverlayRegion(.title)
         }
         .sharedBackgroundVisibility(.hidden)
         GameToolbarActions(kind: .consensio) {

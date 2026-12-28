@@ -6,7 +6,7 @@
   nonisolated extension DeveloperScenario {
     static let presence: [DeveloperScenario] = [
       presenceUsTab, presenceBusy, presenceLimited, presencePlaying, presenceMessage, presenceTyping,
-      presenceTucked, presenceOverCover,
+      presenceWrites, presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
       presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
       presenceYourTurn, presenceYourTurnBanner,
@@ -43,6 +43,11 @@
     static let presenceTyping = DeveloperScenario(
       "presence-typing", "Presence · Robin types", "Robin types in Just us", .presence
     ) { _ in DeveloperPresenceFlow(partner: .here(PartnerPresence(place: .chat(.couple), typing: .couple))) }
+
+    static let presenceWrites = DeveloperScenario(
+      "presence-writes", "Presence · Robin types and writes",
+      "Robin types, sends two messages and stops, over and over, on whichever screen you open", .presence
+    ) { _ in DeveloperPresenceWriting() }
 
     static let presenceTucked = DeveloperScenario(
       "presence-tucked", "Presence · tucked away",
@@ -218,7 +223,9 @@
     static let message = PresenceNotice.message(
       PresenceMessageNotice(
         messageID: UUID(uuidString: "9e5e9ce0-0000-4000-8000-000000000001") ?? UUID(), chat: .couple,
-        preview: "Are you coming home soon? I made too much pasta 🍝"))
+        preview: longText))
+
+    static let longText = "Are you coming home soon? I made too much pasta 🍝"
 
     /// The push a letter sends, as it arrives while the app is open.
     static let letterPush = PaeoniaForegroundNotice(
@@ -232,9 +239,19 @@
       partner: PartnerState, later: PartnerState? = nil, mode: PresencePillMode = .avatar(notice: nil),
       noticeDuration: Duration = .seconds(3_600), saysPartnerSeesYou: Bool = false
     ) -> PartnerPresenceModel {
+      model(
+        feed: DeveloperPresenceFeed(partner: partner, later: later), mode: mode, noticeDuration: noticeDuration,
+        saysPartnerSeesYou: saysPartnerSeesYou)
+    }
+
+    @MainActor
+    static func model(
+      feed: DeveloperPresenceFeed, mode: PresencePillMode = .avatar(notice: nil), noticeDuration: Duration,
+      saysPartnerSeesYou: Bool = false
+    ) -> PartnerPresenceModel {
       var hasSaidIt = !saysPartnerSeesYou
       return PartnerPresenceModel(
-        gateway: DeveloperPartnerPresenceGateway(feed: DeveloperPresenceFeed(partner: partner, later: later)),
+        gateway: DeveloperPartnerPresenceGateway(feed: feed),
         partnerSeesYouMark: PartnerSeesYouMark(isSet: { hasSaidIt }, set: { hasSaidIt = true }),
         noticeDuration: noticeDuration, mode: mode)
     }
@@ -297,6 +314,45 @@
     }
   }
 
+  /// The partner types in Just us, writes twice and stops, again and again, so each step can be watched on
+  /// every screen that has the avatar.
+  private struct DeveloperPresenceWriting: View {
+    private static let start = PartnerPresence(place: .tab(.us))
+    @State private var feed: DeveloperPresenceFeed
+    @State private var model: PartnerPresenceModel
+
+    init() {
+      let feed = DeveloperPresenceFeed(partner: .here(Self.start))
+      _feed = State(initialValue: feed)
+      _model = State(initialValue: DeveloperPresenceFixture.model(feed: feed, noticeDuration: .seconds(3)))
+    }
+
+    var body: some View {
+      DeveloperLocalFlowHost(
+        seed: .paired, gameConversation: .mindMeldWrite, avatarStories: .noStory, presence: model)
+        .task {
+          while !Task.isCancelled {
+            await pause(2.5)
+            feed.move(to: .here(PartnerPresence(place: .tab(.us), typing: .couple)))
+            await pause(2)
+            feed.move(to: .here(Self.start))
+            write("Hei")
+            await pause(1.5)
+            write(DeveloperPresenceFixture.longText)
+            await pause(3)
+          }
+        }
+    }
+
+    private func write(_ text: String) {
+      model.receive(.message(PresenceMessageNotice(messageID: UUID(), chat: .couple, preview: text)))
+    }
+
+    private func pause(_ seconds: Double) async {
+      try? await Task.sleep(for: .seconds(seconds))
+    }
+  }
+
   /// A memory with two photos open on the first, while Robin has the same memory open on the second.
   private struct DeveloperPresenceMemoryPhoto: View {
     @State private var model = DeveloperPresenceFixture.model(
@@ -344,9 +400,13 @@
       self.later = nil
       Task {
         try? await Task.sleep(for: .seconds(4))
-        partner = later
-        yieldReading()
+        move(to: later)
       }
+    }
+
+    func move(to partner: PartnerState) {
+      self.partner = partner
+      yieldReading()
     }
 
     func remove(id: UUID) {
