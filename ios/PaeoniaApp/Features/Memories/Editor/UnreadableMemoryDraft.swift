@@ -2,6 +2,10 @@ import SwiftUI
 
 /// No change to the saved draft until the person picks and confirms a recovery action.
 struct UnreadableMemoryDraft: View {
+    /// What `delete` removes, as its button and question say it.
+    enum Contents { case draft, cameraPhoto }
+
+    var contents = Contents.draft
     let retry: () -> Void
     let recover: (() -> Void)?
     let delete: () -> Void
@@ -27,14 +31,21 @@ struct UnreadableMemoryDraft: View {
                         Text(.memoriesDraftRecoverMessage)
                     }
             }
-            Button(.memoriesEditorDraftCancelDelete, role: .destructive) { confirmsDeletion = true }
+            Button(deleteLabel, role: .destructive) { confirmsDeletion = true }
                 .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
-                .alert(Text(.memoriesDraftDeleteTitle), isPresented: $confirmsDeletion) {
+                .alert(
+                    Text(contents == .draft ? .memoriesDraftDeleteTitle : .memoriesCameraCopyDeleteTitle),
+                    isPresented: $confirmsDeletion
+                ) {
                     Button(.commonCancel, role: .cancel) {}
-                    Button(.memoriesEditorDraftCancelDelete, role: .destructive, action: delete)
+                    Button(deleteLabel, role: .destructive, action: delete)
                 } message: {
-                    Text(.memoriesDraftDeleteMessage)
+                    Text(contents == .draft ? .memoriesDraftDeleteMessage : .memoriesCameraCopyDeleteMessage)
                 }
         }
+    }
+
+    private var deleteLabel: LocalizedStringResource {
+        contents == .draft ? .memoriesEditorDraftCancelDelete : .memoriesCameraKeepDelete
     }
 }

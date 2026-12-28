@@ -80,6 +80,7 @@ struct NewMemoryEditor: View {
                     ))
                 } else if offersCameraCopy, case let .unreadable(readable) = viewModel.cameraCopy {
                     unreadablePage(UnreadableMemoryDraft(
+                        contents: .cameraPhoto,
                         retry: { viewModel.restoreCameraDraft() },
                         recover: readable == nil ? nil : { viewModel.recoverCameraCopy() },
                         delete: { viewModel.discardCameraCopy() }

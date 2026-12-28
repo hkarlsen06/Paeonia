@@ -42045,6 +42045,42 @@
         }
       }
     },
+    "memories.cameraCopy.delete.message" : {
+      "comment" : "Alert message under Delete the photo?. The photo goes together with the title, description and place the person gave it. Another saved draft is not touched.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo and anything you added to it will be deleted. You can't undo this."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildet og det du la til, blir slettet. Du kan ikke angre."
+          }
+        }
+      }
+    },
+    "memories.cameraCopy.delete.title" : {
+      "comment" : "Alert title on the page for a photo from Paeonia's camera button that waits on the phone but can't be opened, after choosing Delete photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the photo?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slette bildet?"
+          }
+        }
+      }
+    },
     "memories.card.photoCount" : {
       "comment" : "VoiceOver description of a memory card with several photos. The value is the number of photos",
       "extractionState" : "manual",
