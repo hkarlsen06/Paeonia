@@ -33,6 +33,11 @@ nonisolated extension NetworkPathSnapshot {
         return false
     }
 
+    package static func isOnlineNow() async -> Bool {
+        for await path in updates() { return path.isOnline }
+        return true
+    }
+
     package static func updates() -> AsyncStream<NetworkPathSnapshot> {
         AsyncStream { continuation in
             let task = Task {

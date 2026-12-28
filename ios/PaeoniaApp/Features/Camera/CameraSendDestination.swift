@@ -15,6 +15,8 @@ final class CameraSendDestination: StoryComposerDestination {
     var questions: [CameraQuestion]
     var choice = CameraSendChoice()
     private(set) var isPosting = false
+    /// The button that saves in Memories at once has saved.
+    @ObservationIgnored var onRemembered: () -> Void = {}
     @ObservationIgnored private let session: StoryComposerSession?
     @ObservationIgnored private let send: Sender
 
@@ -24,6 +26,15 @@ final class CameraSendDestination: StoryComposerDestination {
         self.people = people
         self.questions = questions
         self.send = send
+    }
+
+    /// The ticked places, by the names and in the order "Send to" lists them.
+    var placeNames: [String] {
+        let fixed: [(CameraPlace, LocalizedStringResource)] = [
+            (.justUs, .chatsCoupleChatTitle), (.story, .chatHeaderYourStory), (.memories, .mainTabMemories),
+        ]
+        return fixed.filter { choice.places.contains($0.0) }.map { String(localized: $0.1) }
+            + questions.filter { choice.places.contains(.question($0.id)) }.map(\.title)
     }
 
     var isCurrent: Bool { session?.isCurrent ?? true }

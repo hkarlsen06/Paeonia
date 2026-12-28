@@ -249,6 +249,7 @@ final class StoryEditorModel {
         camera.choice = .memoriesOnly
         guard await share(to: camera, as: .remembering) else { return }
         rememberedEdits = saved
+        camera.onRemembered()
         PaeoniaHaptics.selection()
     }
 

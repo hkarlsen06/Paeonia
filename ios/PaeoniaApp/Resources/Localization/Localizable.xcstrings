@@ -10927,6 +10927,78 @@
         }
       }
     },
+    "camera.sent.memories" : {
+      "comment" : "Small line in the camera's editor for a moment after a tap on the button that saves the photo or video in Memories at once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving to Memories"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagres i Minner"
+          }
+        }
+      }
+    },
+    "camera.sent.offline" : {
+      "comment" : "Small line over the live camera for a moment after Send while the phone has no internet connection. The photo or video is saved on the phone and sends by itself later.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends when you're online"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendes når du er på nett"
+          }
+        }
+      }
+    },
+    "camera.sent.places" : {
+      "comment" : "Small line over the live camera for a moment after Send. %lld is how many places were ticked in Send to, always three or more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending to %lld places"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendes til %lld steder"
+          }
+        }
+      }
+    },
+    "camera.sent.sending" : {
+      "comment" : "Small line over the live camera for a moment after Send. %@ is the one or two places ticked in Send to, such as Just us and Memories.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendes til %@"
+          }
+        }
+      }
+    },
     "camera.zoom" : {
       "comment" : "VoiceOver label of the slider that zooms the camera, on the call screen during a video call and in the story camera.",
       "extractionState" : "manual",

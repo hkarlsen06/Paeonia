@@ -32,6 +32,7 @@ struct CameraTabView: View {
                 }
             }
         }
+        .modifier(CameraNoteLayer(note: model.note))
         // The words being typed make room for the keyboard themselves, and the picture stays put.
         .ignoresSafeArea(.keyboard)
         .toolbarVisibility(model.isEditing ? .hidden : .automatic, for: .tabBar)

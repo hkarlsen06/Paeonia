@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 
@@ -20,6 +21,9 @@ final class CameraTabModel {
     private(set) var earlierQuestions: [DailyChallengeQuestion] = []
     /// The phone couldn't save the last send, and the photo or video is still in the editor.
     private(set) var hasSendFailed = false
+    /// Where the last photo or video went, for a moment after it left.
+    private(set) var note: CameraNote?
+    @ObservationIgnored private var noteTimer: Task<Void, Never>?
     @ObservationIgnored private let stories: StoriesViewModel
     @ObservationIgnored private let sending: CameraSending?
     @ObservationIgnored private var isShowing = false
@@ -82,13 +86,17 @@ final class CameraTabModel {
         #if DEBUG
         if DeveloperCameraPicture.sending == "fails" { send = nil }
         #endif
-        return CameraSendDestination(session: session, people: people, questions: questions) { [weak self, send] in
+        let destination = CameraSendDestination(
+            session: session, people: people, questions: questions
+        ) { [weak self, send] in
             self?.hasSendFailed = false
             if await send?($0, $1, $2, $3) == true { return true }
             // After a breakup or a sign-out there is nothing to try again.
             self?.hasSendFailed = session.isCurrent
             return false
         }
+        destination.onRemembered = { [weak self] in self?.say(.savingToMemories) }
+        return destination
     }
 
     /// The photo or video that couldn't be sent is gone, or a new one is here.
@@ -106,6 +114,8 @@ final class CameraTabModel {
         composer = nil
         hasPosted = false
         hasSent = false
+        noteTimer?.cancel()
+        note = nil
     }
 
     /// What "Send to" lists, as the app knows it now.
@@ -125,8 +135,36 @@ final class CameraTabModel {
 
     func posted() {
         hasSent = true
+        let places = destination?.placeNames ?? []
+        Task {
+            let isOnline = await isOnline()
+            if session?.isCurrent != false { say(isOnline ? .sending(to: places) : .offline) }
+        }
         if destination?.choice.places.contains(.story) == true { hasPosted = true }
         PaeoniaHaptics.storyShared()
+    }
+
+    private func isOnline() async -> Bool {
+        #if DEBUG
+        // A simulator keeps the Mac's connection.
+        if DeveloperCameraPicture.sending == "offline" { return false }
+        #endif
+        return await NetworkPathSnapshot.isOnlineNow()
+    }
+
+    private func say(_ note: CameraNote) {
+        self.note = note
+        noteTimer?.cancel()
+        noteTimer = Task {
+            // The buttons just changed, and VoiceOver reads the first of them. The line comes after that.
+            var words = AttributedString(localized: note.text)
+            words.accessibilitySpeechAnnouncementPriority = .high
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            ScreenAnnouncement(words).post()
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { self.note = nil }
+        }
     }
 
     /// True once after a story was posted, for the wave from the person's own picture on Us.
