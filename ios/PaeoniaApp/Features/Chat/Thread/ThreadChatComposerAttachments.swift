@@ -296,7 +296,7 @@ struct ThreadChatAttachmentDrawer: View {
             .photosPickerDisabledCapabilities(.selectionActions)
             .photosPickerAccessoryVisibility(.hidden)
             .frame(height: pickerHeight)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
 
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
@@ -315,7 +315,7 @@ struct ThreadChatAttachmentDrawer: View {
             }
         }
         .padding(PaeoniaSpacing.space8)
-        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
     }
 
     private func tile(
@@ -338,7 +338,7 @@ struct ThreadChatAttachmentDrawer: View {
             .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
             .background(
                 Color.paeoniaTextPrimary.paeoniaShade(.faint),
-                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                in: RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
             )
         }
         .buttonStyle(.paeoniaPressableRow)
@@ -428,10 +428,7 @@ struct ThreadChatStagedAttachmentsRow: View {
         ThreadChatAttachmentCard(
             attachment: item.attachment,
             size: CGSize(width: side, height: side),
-            shape: UnevenRoundedRectangle(cornerRadii: .init(
-                topLeading: PaeoniaRadius.radius16, bottomLeading: PaeoniaRadius.radius16,
-                bottomTrailing: PaeoniaRadius.radius16, topTrailing: PaeoniaRadius.radius16
-            ), style: .continuous),
+            shape: UnevenRoundedRectangle(cornerRadii: .init(uniform: PaeoniaRadius.inside), style: .continuous),
             showsVideoLength: false
         )
         .overlay(alignment: .topTrailing) {

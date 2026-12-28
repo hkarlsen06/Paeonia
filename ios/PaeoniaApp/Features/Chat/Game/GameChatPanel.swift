@@ -401,7 +401,7 @@ private struct GameChatPeekStrip: View {
         .padding(.horizontal, PaeoniaSpacing.space24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.paeoniaBackgroundPrimary)
-        .clipShape(.rect(topLeadingRadius: PaeoniaRadius.radius28, topTrailingRadius: PaeoniaRadius.radius28))
+        .clipShape(.rect(topLeadingRadius: PaeoniaRadius.panel, topTrailingRadius: PaeoniaRadius.panel))
         .accessibilityHidden(true)
     }
 }
@@ -422,7 +422,7 @@ struct ChatPanelSurface: View {
     var body: some View {
         ThreadChatScreen(viewModel: viewModel, presentation: .panel, onClose: close)
             .background(.paeoniaBackgroundPrimary)
-            .clipShape(.rect(topLeadingRadius: PaeoniaRadius.radius28, topTrailingRadius: PaeoniaRadius.radius28))
+            .clipShape(.rect(topLeadingRadius: PaeoniaRadius.panel, topTrailingRadius: PaeoniaRadius.panel))
             .background {
                 GameChatPanelDrag { offset in
                     dragOffset = offset

@@ -57,7 +57,7 @@ struct GameConversationSpot: View {
                     accessibilityValue: .guessMySpotMapPinDropped
                 )
                 .frame(height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card))
                 .onAppear { camera = GuessMySpotCamera.framing(guess, spot) }
             }
             if let distance = round.knownDistance {

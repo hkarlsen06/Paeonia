@@ -35,7 +35,7 @@ struct VoiceRecordingBar: View {
     }
 
     static let controlHeight = PaeoniaSpacing.buttonHeight
-    static let cornerRadius = PaeoniaRadius.radius24
+    static let cornerRadius = PaeoniaRadius.composer
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {

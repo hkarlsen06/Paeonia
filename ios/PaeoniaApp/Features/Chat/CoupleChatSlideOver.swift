@@ -410,7 +410,7 @@ private struct CoupleChatPeekStrip: View {
 
     var body: some View {
         Color.paeoniaBackgroundPrimary
-            .clipShape(.rect(topLeadingRadius: PaeoniaRadius.radius28, bottomLeadingRadius: PaeoniaRadius.radius28))
+            .clipShape(.rect(topLeadingRadius: PaeoniaRadius.panel, bottomLeadingRadius: PaeoniaRadius.panel))
             .overlay(alignment: .leading) {
                 PaeoniaCoupleAvatar(
                     mediaAssetID: participants.partnerProfilePhotoAssetID,

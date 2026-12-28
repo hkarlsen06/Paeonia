@@ -120,8 +120,11 @@ struct ThreadChatMenuView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 11)
                     .frame(width: Self.actionWidth)
-                    .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(
+                        .paeoniaSurfacePrimary,
+                        in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }

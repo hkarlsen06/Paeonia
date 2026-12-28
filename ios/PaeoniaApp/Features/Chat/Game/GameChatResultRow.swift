@@ -29,7 +29,7 @@ struct GameChatResultRow: View {
     }
 
     private var shape: UnevenRoundedRectangle {
-        let radius = PaeoniaRadius.radius16
+        let radius = PaeoniaRadius.card
         return part == .heading
             ? UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
             : UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius)
@@ -116,7 +116,7 @@ struct GameChatResultLine<Title: View, Time: View>: View {
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space4)
         .background {
-            if isFilled { RoundedRectangle(cornerRadius: PaeoniaRadius.standard).fill(.paeoniaSurfaceSecondary) }
+            if isFilled { RoundedRectangle(cornerRadius: PaeoniaRadius.chip).fill(.paeoniaSurfaceSecondary) }
         }
         .padding(.vertical, PaeoniaSpacing.space4)
         .frame(minHeight: 44)

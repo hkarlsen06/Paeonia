@@ -24,7 +24,7 @@ enum ThreadChatBubbleMetrics {
 enum ThreadChatBubbleShape {
     /// The corner of a bubble that joins nothing. A zoom source can clip only to a plain rounded
     /// rectangle, so it rounds all four corners to this one.
-    static let radius = PaeoniaRadius.radius20
+    static let radius = PaeoniaRadius.card
     private static let joinedRadius: CGFloat = 6
 
     static func shape(for context: ThreadChatGroupContext) -> UnevenRoundedRectangle {
@@ -83,7 +83,7 @@ struct ThreadChatQuotedMessage: View {
             .padding(.vertical, PaeoniaSpacing.space4 + 2)
             .fixedSize(horizontal: false, vertical: true)
             .background {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                     .fill(.paeoniaSurfaceSecondary)
                     .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }

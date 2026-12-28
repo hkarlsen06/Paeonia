@@ -56,7 +56,7 @@ struct ThreadChatComposer: View {
     @Namespace private var glassNamespace
 
     static let controlHeight = PaeoniaSpacing.buttonHeight
-    static let cornerRadius = PaeoniaRadius.radius24
+    static let cornerRadius = PaeoniaRadius.composer
 
     /// A tall draft and its attachments must share the space left by the keyboard, even
     /// in a chat that occupies only the lower part of the screen.
@@ -463,7 +463,7 @@ extension ThreadChatComposer {
         .fixedSize(horizontal: false, vertical: true)
         // A quoted line beside its avatar is lower than the button that closes the banner.
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .overlay(alignment: .topTrailing) {
             ThreadChatBannerCloseButton(label: .dailyChatReplyCancel, action: onCancelReply)
         }

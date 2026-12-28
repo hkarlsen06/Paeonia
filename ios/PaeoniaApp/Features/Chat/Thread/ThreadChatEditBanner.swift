@@ -20,7 +20,7 @@ struct ThreadChatEditBanner: View {
         .padding(.vertical, PaeoniaSpacing.space8)
         .padding(.trailing, PaeoniaSpacing.space32)
         .frame(minHeight: 44)
-        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .overlay(alignment: .trailing) {
             ThreadChatBannerCloseButton(label: .dailyChatComposerCancelEdit, action: onCancel)
         }

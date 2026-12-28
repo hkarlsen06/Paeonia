@@ -319,15 +319,15 @@ struct ThreadChatAttachmentThumbnails: View {
                 ThreadChatAttachmentCard(
                     attachment: attachment,
                     size: CGSize(width: side, height: side),
-                    shape: UnevenRoundedRectangle(cornerRadii: .init(
-                        topLeading: 8, bottomLeading: 8, bottomTrailing: 8, topTrailing: 8
-                    ), style: .continuous),
+                    shape: UnevenRoundedRectangle(
+                        cornerRadii: .init(uniform: PaeoniaRadius.inside), style: .continuous
+                    ),
                     showsVideoLength: false
                 )
                 .id(ThreadChatAttachmentLayout.cacheKey(for: attachment))
                 .overlay {
                     if overflow > 0, index == shown.count - 1 {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                             .fill(Color.black.opacity(0.65))
                             .overlay {
                                 Text(verbatim: "+\(overflow)")

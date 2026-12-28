@@ -60,7 +60,7 @@ struct ThreadChatCallRow: View {
         .padding(.vertical, PaeoniaSpacing.space12)
         .frame(maxWidth: 320)
         .paeoniaCardSurface(
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous),
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous),
             fill: .paeoniaSurfacePrimary
         )
         .accessibilityIdentifier("chat.callCard")
@@ -93,12 +93,12 @@ struct ThreadChatCallRow: View {
                     media: .photo(assetID), context: .init(.memory),
                     provider: attachmentImageProvider ?? MemoryMediaImageService.shared,
                     height: Self.thumbnailSize,
-                    cornerRadius: PaeoniaRadius.radius12,
+                    cornerRadius: PaeoniaRadius.inside,
                     allowsViewing: false
                 )
                 .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
                 .overlay {
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                         .strokeBorder(.paeoniaSurfacePrimary, lineWidth: 2)
                 }
                 .rotationEffect(.degrees(thumbnailAngle(index: index, count: shown.count)))
@@ -176,7 +176,7 @@ struct ThreadChatCallRow: View {
     }
 
     private func chipLabel(symbol: String, text: Text) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
         return HStack(spacing: PaeoniaSpacing.space4) {
             Image(systemName: symbol)
                 .foregroundStyle(.paeoniaAccentPrimary)

@@ -57,7 +57,7 @@ struct ThreadChatHeaderCard: View {
                 MemoryMediaImageView(
                     media: media.withoutDuration, context: header.mediaContext,
                     height: Self.photoSize,
-                    cornerRadius: PaeoniaRadius.radius12,
+                    cornerRadius: PaeoniaRadius.inside,
                     allowsViewing: false
                 )
                 .frame(width: Self.photoSize)
@@ -86,10 +86,10 @@ struct ThreadChatHeaderCard: View {
         .padding(PaeoniaSpacing.space12)
         .frame(maxWidth: Self.maximumWidth)
         .background(
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                 .fill(.paeoniaSurfaceSecondary)
         )
-        .contentShape(.rect(cornerRadius: PaeoniaRadius.radius16))
+        .contentShape(.rect(cornerRadius: PaeoniaRadius.card))
         .accessibilityElement(children: .combine)
     }
 }

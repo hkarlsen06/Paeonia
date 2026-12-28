@@ -12,7 +12,7 @@ struct GameChatThumbnail: View {
                 .scaleEffect(geometry.size.width / GameChatPreview.side, anchor: .topLeading)
         }
         .background(.paeoniaBackgroundPrimary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         // The task starts again each time Chats comes back on screen. The last preview stays
