@@ -51,7 +51,9 @@ Found on 28 December 2026 while fixing "turning sharing off always wins". They w
 
 ## Small leftovers in memories
 
-Found on 28 December 2026 while fixing edits that never got sent. Both wait.
+Found on 28 December 2026 while fixing edits and photos that never got sent. All of them wait.
 
 - An old title can come back. The person changes a memory's date twice without internet, while their partner changes the title and picks the same date as the first change. The first edit then has nothing left to send, the second one has the revision the server expects, and it carries the old title. 1.0.2 and 1.1 do the same. It comes from the phone guessing the next revision (`MemoryDataServiceCommands.swift`).
 - A change the server refused in 1.0 or 1.1 never gets the mark "Ikke sendt" after the update, and disappears after seven days. In practice only a memory with more than 500 photos causes it.
+- A visit memory can look saved without being sent. It takes a lost answer after the server put the memory into the partner's, a photo removed before that try and another one after it, and a partner who then deletes the shared memory. The person's own copy stays on their phone, but it never goes anywhere. In 1.0.2 and 1.1 it doesn't get through either (`discardRemovedCreate`).
+- After a lost key, a removed photo that never reached the server makes the phone ask about it every 1 to 5 minutes while the app is open. That costs little.
