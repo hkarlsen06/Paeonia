@@ -142,6 +142,32 @@ extension MemoryDeletionAfterLapseTests {
         #expect(try await phone.isIdle())
     }
 
+    /// The server fails at the first photo that the deletion takes back. Nothing else remembers the photos, so the
+    /// deletion has to stay.
+    @Test(arguments: [true, false])
+    func aServerErrorDoesNotEndTheDeletion(isJoined: Bool) async throws {
+        let phone = try await DeletingPhone()
+        let (visitID, partnersPhoto) = (UUID(), UUID())
+        let partners = await phone.server.addPartnersMemory(of: visitID, photo: partnersPhoto)
+        let memoryID = try await phone.phone.saveMemory(photos: 2, of: isJoined ? visitID : UUID())
+        try await phone.first(.thatArrived)
+        let deleted = try await phone.delete(.memory, of: memoryID)
+        try await phone.first(.inVain)
+        try await phone.pass(days: 40)
+        try await phone.start()
+
+        await phone.server.crashAtNextPhoto()
+        try await phone.drain()
+        #expect(try await phone.queued(.hideMemory).count == 1)
+        #expect(try await phone.shows(deleted) == false)
+
+        try await phone.drain()
+        #expect(await phone.server.memories[partners]?.photos == [partnersPhoto: partnersPhoto])
+        #expect(await !phone.server.has(deleted))
+        #expect(try await phone.shows(deleted) == false)
+        #expect(try await phone.isIdle())
+    }
+
     /// The person took the memory out of the queue under "Unconfirmed changes", and still has it on the phone. Then
     /// they removed a photo, which the server never got, or put into the partner's memory of the same visit.
     @Test(arguments: [nil, .stillThere, .deletedByThePartner] as [Joined?])

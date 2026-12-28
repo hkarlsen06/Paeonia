@@ -87,8 +87,8 @@ extension MemoryPendingOperationRefresh {
                     RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: photo),
                     operation: VisitMemoryJoin.stableOperation("photo:\(photo)", after: deletion.operation, order: 0)
                 )
-            } catch where isServerRejection(error) {
-                // No memory has the photo, or only one that is deleted.
+            } catch where isMissingPhoto(error) {
+                // Any other answer keeps the deletion, because nothing else remembers the photo.
                 continue
             }
         }

@@ -37,6 +37,7 @@ actor MemoryKeepingServer: MemoryGateway {
     private var losesAnswers = false
     private var isPaid = true
     private var takesNotes = true
+    private var crashesAtNextPhoto = false
 
     init(owner: UUID, couple: UUID) { (self.owner, self.couple) = (owner, couple) }
 
@@ -44,6 +45,8 @@ actor MemoryKeepingServer: MemoryGateway {
     func loseAnswers(_ loses: Bool) { losesAnswers = loses }
     func pay(_ pays: Bool) { isPaid = pays }
     func takeNotes(_ takes: Bool) { takesNotes = takes }
+    /// Convex answers without a code when a function fails by itself.
+    func crashAtNextPhoto() { crashesAtNextPhoto = true }
 
     func pass(days: Int) {
         let time = Double(days) * 86_400
@@ -207,6 +210,10 @@ actor MemoryKeepingServer: MemoryGateway {
         _ payload: RemoveMemoryMediaOperationPayload, operation: SyncClientOperation
     ) throws -> UUID {
         deletions += 1
+        if crashesAtNextPhoto {
+            crashesAtNextPhoto = false
+            throw PaeoniaConvexError.server(code: nil, message: "Server Error")
+        }
         return try once(operation) {
             guard let having = memories.values.first(where: { $0.photos[payload.memoryMediaID] != nil }) else {
                 throw Self.refusal("memory media is not removable")
