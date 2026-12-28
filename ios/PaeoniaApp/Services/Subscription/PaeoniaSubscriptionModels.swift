@@ -123,6 +123,9 @@ nonisolated struct PaeoniaStreakRestoreUploadRequest: Encodable, Equatable {
     let originalTransactionId: String
     let productId: String
     let environment: String
+    /// This app closes a payment that can never be used once the buyer has read why (`UnusedStreakPayment`), so
+    /// the server gives the payment only to the streak it was made for.
+    let closesUnusedPayments = true
 }
 
 nonisolated struct PaeoniaStreakRestoreUploadResponse: Decodable, Equatable {
