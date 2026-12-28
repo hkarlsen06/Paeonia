@@ -357,7 +357,7 @@ extension HomeStoriesStrip {
                 .overlay {
                     YouOutline(
                         isShown: youPage?.isButtonOutlined == true,
-                        cornerRadius: PaeoniaRadius.radius16 + PaeoniaSpacing.space4
+                        cornerRadius: PaeoniaRadius.chip + PaeoniaSpacing.space4
                     )
                     .padding(-PaeoniaSpacing.space4)
                 }

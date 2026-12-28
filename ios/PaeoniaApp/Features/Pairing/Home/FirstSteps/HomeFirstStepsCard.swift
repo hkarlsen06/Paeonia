@@ -111,7 +111,7 @@ struct HomeFirstStepsCard: View {
         // Over the card's own frame, so the card keeps its height until Us removes it.
         .overlay { finishedMark }
         .overlay {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                 .strokeBorder(Color.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
                 .opacity(showsOutline ? 1 : 0)
                 .allowsHitTesting(false)

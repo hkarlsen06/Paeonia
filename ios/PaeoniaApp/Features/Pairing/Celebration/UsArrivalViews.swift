@@ -57,7 +57,7 @@ struct UsArrivalCover: View {
                 .opacity(isOpen ? 1 : 0)
                 .animation(PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow), value: isOpen)
                 .blendMode(.destinationOut)
-            RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                 .frame(width: light.width, height: light.height)
                 .position(x: light.midX, y: light.midY)
                 .blur(radius: Self.feather)
@@ -231,6 +231,6 @@ private extension UsArrival {
 
     var ringRadius: CGFloat {
         opensOntoCard
-            ? PaeoniaRadius.standard : PairingCelebrationProfilesView.Metrics.connectorCircleDiameter / 2
+            ? PaeoniaRadius.card : PairingCelebrationProfilesView.Metrics.connectorCircleDiameter / 2
     }
 }
