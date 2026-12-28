@@ -5,6 +5,7 @@ Each partner hides one chili in a shared chocolate box, and partners take turns 
 - While the box size is open, nobody owes a move, so there is no turn badge, wait or reminder.
 - Your Move on the Lock Screen counts a hide or a bite that waits for the person, and nothing while a bite is still unopened.
 - Hiding can carry a note about what the partner owes if they lose. Each person sees only the note their partner wrote: the loser reads the winner's as the one that counts, and the winner reads the loser's as what they escaped.
+- **A refused chili waits out a lapse of premium.** The shared game leaves the phone, and the tile and note stay for the same couple (`hideSharedGame`), as in Story Chain.
 - **A sniff is invisible to the partner**, who sees only the pick, like any other (2026-11-26, the developer's decision).
 - **The sniff's answer card shows only until the bite that ends that turn** (2026-11-30, the developer's call). A card that stayed all game was in the way.
 - Hiding and every bite count toward the streak.

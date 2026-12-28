@@ -21,6 +21,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let consensioCache: any ConsensioCaching
     private let guessMySpotCache: any GuessMySpotCaching
     private let guessMySpotPhotos: any GuessMySpotPhotoStoring
+    private let piccanteCache: PiccanteCache
     private let lookBackCache: any LookBackCaching
     private let heartsCache: any HeartsCaching
     private let coupleDatesCache: any CoupleDatesCaching
@@ -62,6 +63,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         consensioCache: any ConsensioCaching = FileConsensioCache.shared,
         guessMySpotCache: any GuessMySpotCaching = FileGuessMySpotCache.shared,
         guessMySpotPhotos: any GuessMySpotPhotoStoring = FileGuessMySpotPhotoStore.shared,
+        piccanteCache: PiccanteCache = .shared,
         lookBackCache: any LookBackCaching = FileLookBackCache.shared,
         heartsCache: any HeartsCaching = FileHeartsCache.shared,
         coupleDatesCache: any CoupleDatesCaching = FileCoupleDatesCache.shared,
@@ -102,6 +104,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.consensioCache = consensioCache
         self.guessMySpotCache = guessMySpotCache
         self.guessMySpotPhotos = guessMySpotPhotos
+        self.piccanteCache = piccanteCache
         self.lookBackCache = lookBackCache
         self.heartsCache = heartsCache
         self.coupleDatesCache = coupleDatesCache
@@ -298,13 +301,14 @@ extension LiveLocalPrivateContentPurger {
             await mindMeldCache.hideSharedGame()
             await consensioCache.hideSharedGame()
             await guessMySpotCache.hideSharedGame()
+            await piccanteCache.hideSharedGame()
         } else {
             await storyChainCache.clearAll()
             await mindMeldCache.clearAll()
             await consensioCache.clearAll()
             await guessMySpotCache.clearAll()
+            await piccanteCache.clearAll()
         }
-        await PiccanteCache.shared.clearAll()
         // These are owned unsent photos and drafts, not a shared-media cache.
         // A temporary access hide must allow the same send to resume later.
         if scope != .relationshipAccessHidden { guessMySpotPhotos.clearAll() }

@@ -130,4 +130,46 @@ extension LocalPrivacyPurgeTests {
         await after.saveState(game.state(game: nil), ownerUserID: me)
         #expect(await after.document(ownerUserID: me).refusedMoves.isEmpty)
     }
+
+    /// A chili and note the server refused, not back on the box yet when a purge runs.
+    @Test(arguments: LocalPrivacyPurgeTests.everyPurgeScope)
+    func refusedPiccanteMovesWaitOutALapseButNotTheEndOfTheCouple(scope: LocalPrivacyPurgeScope) async throws {
+        let directory = URL.temporaryDirectory.appending(path: "GamePurge-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = directory.appending(path: "game")
+        let shared = await DeveloperPiccanteFixture.state(for: .piccanteBiting)
+        let me = shared.userID
+        let game = try #require(shared.game)
+        let anotherCouple = RemotePiccanteState(
+            userID: me, coupleID: UUID(), partnerUserID: shared.partnerUserID, dataEpoch: ""
+        )
+        let refused = PiccanteMove(
+            action: .hide, gameID: game.id, gameNumber: game.gameNumber, expectedVersion: game.version,
+            tile: 5, note: "Breakfast in bed"
+        )
+        let before = PiccanteCache(directoryURL: files)
+        await before.saveState(shared, ownerUserID: me)
+        await before.refuse(refused, ownerUserID: me)
+
+        // A launch that finds the lapse has read nothing of the game yet.
+        let fixture = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(),
+            memoryMediaURL: directory.appending(path: "memory"),
+            piccante: PiccanteCache(directoryURL: files)
+        )
+        #expect(await fixture.purger.purge(ownerUserID: me, scope: scope) == .completed)
+
+        let after = PiccanteCache(directoryURL: files)
+        #expect(await after.document(ownerUserID: me).state == nil)
+        // A screen that opens before the game is back has nowhere to put it.
+        #expect(await after.takeRefused(ownerUserID: me).isEmpty)
+        await after.saveState(shared, ownerUserID: me)
+        #expect(await after.takeRefused(ownerUserID: me) == (scope == .relationshipAccessHidden ? [refused] : []))
+
+        // Another couple never gets it.
+        await after.refuse(refused, ownerUserID: me)
+        await after.hideSharedGame()
+        await after.saveState(anotherCouple, ownerUserID: me)
+        #expect(await after.document(ownerUserID: me).refusedMoves.isEmpty)
+    }
 }

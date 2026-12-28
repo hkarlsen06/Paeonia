@@ -10,6 +10,8 @@ nonisolated struct PiccanteDocument: GamesPersistedDocument {
     var lastFinished: RemotePiccanteGame?
     var refusedMoves: [PiccanteMove] = []
     var refusals: [UUID] = []
+    /// The couple the refused moves were for, while `hideSharedGame` has taken the rest.
+    var movesCoupleID: UUID?
 }
 protocol PiccanteCaching: Actor {
     func document(ownerUserID: UUID) -> PiccanteDocument
@@ -26,6 +28,8 @@ protocol PiccanteCaching: Actor {
     func saveShown(_ shown: PiccanteShownPosition, ownerUserID: UUID)
     func recordRefusal(operationID: UUID, ownerUserID: UUID) -> Int
     func refuse(_ move: PiccanteMove, ownerUserID: UUID)
+    /// Returns the refused moves and forgets them. While the game is hidden they stay, because no screen
+    /// can put them back.
     func takeRefused(ownerUserID: UUID) -> [PiccanteMove]
 }
 extension PiccanteCaching {
@@ -44,10 +48,18 @@ nonisolated extension PiccanteDocument {
     /// Takes a state from the server unless it is older than the one kept.
     mutating func accept(_ newState: RemotePiccanteState) -> Bool {
         if let state, newState.isOlder(than: state) { return false }
+        if let movesCoupleID, movesCoupleID != newState.coupleID { self = Self() }
+        movesCoupleID = nil
         state = newState
         if let result = newState.unseenResult { lastFinished = result }
         if let game = newState.game, game.phase == .finished { lastFinished = game }
         return true
+    }
+
+    /// Only what the server refused, which this person hasn't seen come back yet.
+    var ownMoves: Self {
+        guard !refusedMoves.isEmpty else { return Self() }
+        return Self(refusedMoves: refusedMoves, movesCoupleID: state?.coupleID ?? movesCoupleID)
     }
 }
 actor PiccanteCache: PiccanteCaching {
@@ -105,6 +117,7 @@ actor PiccanteCache: PiccanteCaching {
     }
     func takeRefused(ownerUserID: UUID) -> [PiccanteMove] {
         store.update(ownerUserID: ownerUserID) {
+            guard $0.movesCoupleID == nil else { return [] }
             let moves = $0.refusedMoves
             $0.refusedMoves = []
             return moves
@@ -113,6 +126,12 @@ actor PiccanteCache: PiccanteCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
+    }
+    /// Called when premium lapses. The shared game leaves the phone, as with `clearAll`, and
+    /// this person's refused moves wait here for the same couple.
+    func hideSharedGame() {
+        order.overrideFetches()
+        store.reduceAll(to: \.ownMoves)
     }
 }
 
