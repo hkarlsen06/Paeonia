@@ -12,7 +12,7 @@ A sound marks something that happened: a move landed, the partner did something,
 
 ## Switches
 
-The You tab's Settings, Sounds has two switches, kept on the phone (`SoundGroup`). Game sounds covers everything in `ios/PaeoniaApp/Features/Games`. Sound effects covers every other `GameSound` and the pairing celebration. Call sounds have no switch, because a call needs its ringback and its connected and ended cues.
+The You page's Settings, Sounds has two switches, kept on the phone (`SoundGroup`). Game sounds covers everything in `ios/PaeoniaApp/Features/Games`. Sound effects covers every other `GameSound` and the pairing celebration. Call sounds have no switch, because a call needs its ringback and its connected and ended cues.
 
 ## Files
 
