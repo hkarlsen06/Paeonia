@@ -137,6 +137,19 @@ struct StoryEditorIdleControls: View {
         }
     }
 
+    private func shareLabel(_ text: some View) -> some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            text
+            sharePlane
+        }
+    }
+
+    private var sharePlane: some View {
+        Image(systemName: "paperplane.fill")
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityHidden(true)
+    }
+
     private var shareButton: some View {
         let isSharing = editor.work == .sharing || destination.isPosting
         return Button {
@@ -150,18 +163,20 @@ struct StoryEditorIdleControls: View {
                 if await editor.share(to: destination) { onPosted() }
             }
         } label: {
-            HStack(spacing: PaeoniaSpacing.space8) {
-                ViewThatFits(in: .horizontal) {
-                    Text(destination.shareLabel(partnerName: partnerName)).fixedSize()
-                    if isInCameraTab {
-                        Text(destination.compactShareLabel).lineLimit(1).minimumScaleFactor(0.5)
+            ViewThatFits(in: .horizontal) {
+                shareLabel(Text(destination.shareLabel(partnerName: partnerName)).fixedSize())
+                let compact = Text(destination.compactShareLabel)
+                if isInCameraTab {
+                    shareLabel(compact.lineLimit(1).minimumScaleFactor(0.5))
+                } else {
+                    shareLabel(compact.fixedSize())
+                    if dynamicTypeSize.isAccessibilitySize {
+                        shareLabel(compact.fixedSize(horizontal: false, vertical: true))
                     } else {
-                        Text(destination.compactShareLabel).fixedSize(horizontal: false, vertical: true)
+                        // Beside the chat's picker on a small screen there is no room for the word.
+                        sharePlane
                     }
                 }
-                Image(systemName: "paperplane.fill")
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .accessibilityHidden(true)
             }
             .font(PaeoniaTypography.button)
             .foregroundStyle(.paeoniaTextInverse)
