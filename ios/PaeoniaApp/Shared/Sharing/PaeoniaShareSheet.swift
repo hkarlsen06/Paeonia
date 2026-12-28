@@ -71,9 +71,9 @@ struct PaeoniaShareSheet: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                         .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
                 }
                 .accessibilityLabel(Text(.sharePreviewAccessibility(model.shareable.title)))

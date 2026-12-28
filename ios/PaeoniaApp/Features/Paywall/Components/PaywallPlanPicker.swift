@@ -41,7 +41,7 @@ private struct PaywallPlanCard: View {
     private var metrics = PaywallRowMetrics()
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
     }
 
     var body: some View {
@@ -147,6 +147,6 @@ private struct PaywallPlanCard: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, PaeoniaSpacing.space8)
             .padding(.vertical, PaeoniaSpacing.space4)
-            .background(.paeoniaAccentWell, in: .rect(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            .background(.paeoniaAccentWell, in: .rect(cornerRadius: PaeoniaRadius.chip, style: .continuous))
     }
 }

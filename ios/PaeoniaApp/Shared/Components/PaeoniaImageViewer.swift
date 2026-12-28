@@ -134,7 +134,7 @@ struct PaeoniaImageViewerOverlay: View {
             if showsControls {
                 controls(maxHeight: maxHeight)
                     .background(
-                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16)
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.card)
                             .fill(PaeoniaViewerStyle.controlBackground)
                     )
                     .padding(.horizontal, PaeoniaSpacing.space12)

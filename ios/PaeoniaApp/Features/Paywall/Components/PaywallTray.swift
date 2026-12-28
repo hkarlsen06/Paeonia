@@ -20,7 +20,7 @@ private struct PaywallTray: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { sideMargin = $0 }
             .background {
                 let shape = UnevenRoundedRectangle(
-                    topLeadingRadius: PaeoniaRadius.standard, topTrailingRadius: PaeoniaRadius.standard,
+                    topLeadingRadius: PaeoniaRadius.panel, topTrailingRadius: PaeoniaRadius.panel,
                     style: .continuous
                 )
                 shape

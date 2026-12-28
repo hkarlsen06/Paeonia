@@ -110,7 +110,7 @@ struct ReactionPickerRow: View {
 
         func body(content: Content) -> some View {
             if isFramed, dynamicTypeSize.isAccessibilitySize {
-                content.paeoniaGlassEffect(.regular, in: .rect(cornerRadius: PaeoniaRadius.standard))
+                content.paeoniaGlassEffect(.regular, in: .rect(cornerRadius: PaeoniaRadius.panel))
             } else if isFramed {
                 content.paeoniaGlassEffect(.regular, in: Capsule())
             } else {

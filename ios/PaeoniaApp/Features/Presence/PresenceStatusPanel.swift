@@ -132,7 +132,7 @@ struct PresenceStatusPanel: View {
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space8)
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .background(.paeoniaAccentWell, in: .rect(cornerRadius: PaeoniaRadius.radius12))
+            .background(.paeoniaAccentWell, in: .rect(cornerRadius: PaeoniaRadius.inside))
             .contentShape(.rect)
         }
         .buttonStyle(.paeoniaPressableRow)
