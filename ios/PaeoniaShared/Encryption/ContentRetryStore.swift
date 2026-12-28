@@ -149,16 +149,19 @@ package nonisolated struct ContentRetryStore: Sendable {
         if saved.commitment == commitment { try FileManager.default.removeItem(at: url) }
     }
 
-    /// Called only for the confirmed removal of a stopped draft. A different
-    /// account, a newer location, and other queued writes must survive.
-    func removeStopped(_ operation: UUID, author: UUID) throws {
+    /// Called only for drafts nobody sends any more. A different account, a newer
+    /// location, and other queued writes must survive. An upload is sealed under an
+    /// operation of its own inside its write's, so `kept` names those another write took over.
+    func removeStopped(_ operations: Set<UUID>, keeping kept: Set<UUID>, author: UUID) throws {
         let folder = directory.appending(path: author.encryptionID, directoryHint: .isDirectory)
         let files = FileManager.default
         guard files.fileExists(atPath: folder.path) else { return }
         for url in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
-            guard let saved = try? JSONDecoder().decode(Entry.self, from: Data(contentsOf: url)),
-                  saved.operation == operation else { continue }
-            try files.removeItem(at: url)
+            guard let saved = try? JSONDecoder().decode(Entry.self, from: Data(contentsOf: url)) else { continue }
+            let revision = (try? ContentCipher(saved.wire))?.header.binding.revision ?? ""
+            func isSealed(for ids: Set<UUID>) -> Bool { ids.contains { revision.hasPrefix($0.encryptionID) } }
+            let isStopped = saved.operation.map(operations.contains) == true || isSealed(for: operations)
+            if isStopped, !isSealed(for: kept) { try files.removeItem(at: url) }
         }
     }
 

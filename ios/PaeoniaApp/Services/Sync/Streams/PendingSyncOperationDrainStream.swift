@@ -246,8 +246,11 @@ nonisolated extension PendingSyncOperationDrainStream {
         try Task.checkCancellation()
         try access?.validate(identity)
         try await record(result, for: operation, handler: handler, context: context)
-        if case .retry = result { return }
-        ContentRetryBatch.current?.finish()
+        switch result {
+        // The next try repeats what this one sealed. The person can ask for one after a refusal.
+        case .retry, .refused: return
+        case .succeeded, .terminalFailure: ContentRetryBatch.current?.finish()
+        }
     }
 
     private func recoverUnconfirmed(

@@ -153,10 +153,12 @@ extension PaeoniaEncryption {
         }
     }
 
-    package func forgetStopped(_ operation: UUID, for identity: EncryptionIdentity) throws {
+    package func forgetStopped(
+        _ operations: Set<UUID>, keeping kept: Set<UUID> = [], for identity: EncryptionIdentity
+    ) throws {
         try retryLock.withLock { _ in
             guard try requireIdentity() == identity else { throw ContentProtectionError.revoked }
-            try retries?.removeStopped(operation, author: identity.userID)
+            try retries?.removeStopped(operations, keeping: kept, author: identity.userID)
         }
     }
 

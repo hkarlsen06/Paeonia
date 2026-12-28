@@ -63,6 +63,8 @@ nonisolated struct SyncContext: Sendable {
     let session: SyncSession
     let reason: SyncRequestReason
     let pendingOperationStore: any PendingSyncOperationPersisting
+    /// Keeps the sealed copies that a retry repeats.
+    var encryption: PaeoniaEncryption = .shared
 }
 
 nonisolated enum SyncScopeKind: String, Codable, CaseIterable, Sendable {

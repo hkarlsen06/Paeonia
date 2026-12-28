@@ -195,9 +195,9 @@ extension ContentRotationTests {
         service.install(alice)
         _ = try attempt(id, first)
         let pending = try attempt(keep, next)
-        #expect(throws: ContentProtectionError.revoked) { try service.forgetStopped(id, for: bob.identity) }
-        try service.forgetStopped(id, for: alice.identity)
-        try service.forgetStopped(id, for: alice.identity)
+        #expect(throws: ContentProtectionError.revoked) { try service.forgetStopped([id], for: bob.identity) }
+        try service.forgetStopped([id], for: alice.identity)
+        try service.forgetStopped([id], for: alice.identity)
         let owner = directory.appending(path: pair.alice.id.encryptionID)
         let files = try FileManager.default.contentsOfDirectory(atPath: owner.path)
         #expect(files.count == 1)

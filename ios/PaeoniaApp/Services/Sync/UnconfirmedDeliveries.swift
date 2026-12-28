@@ -68,7 +68,7 @@ actor UnconfirmedDeliveryStore {
         }
         try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
             try validate(identity)
-            try encryption.forgetStopped(id, for: identity)
+            try encryption.forgetStopped([id], for: identity)
             context.delete(operation)
             try context.save()
             PendingSyncOperationCache.shared.invalidate(container: local.container, ownerUserID: owner)
