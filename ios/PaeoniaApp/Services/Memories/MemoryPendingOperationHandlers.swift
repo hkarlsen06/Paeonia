@@ -426,8 +426,10 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
     }
 }
 
-/// A removal waits for the write that sends the photo, and never for a new memory the server refused. An
-/// earlier try, whose answer was lost, can have put the photo into the partner's memory of the same visit.
+/// A removal waits for the first try of the write that sends the photo, and never for a new memory the
+/// server refused. A try whose answer was lost can have put the photo into the partner's memory of the same
+/// visit, and the partner sees it there however long that write waits. The server finds the photo by its own
+/// ID, so the removal also goes when this phone can't open the memory, such as after a lost key.
 nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .removeMemoryMedia
 
@@ -448,15 +450,15 @@ nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperatio
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(RemoveMemoryMediaOperationPayload.self, from: requestData)
-        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
+        let adding = try await refresh.pendingAdd(of: payload.memoryMediaID, operation, context: context)
         // The server doesn't have the photo yet, so it would refuse this, and the photo would arrive later.
-        if let adding = try await refresh.pendingAdd(of: payload.memoryMediaID, operation, context: context) {
-            return .retry(after: refresh.retryDate(after: adding))
-        }
+        if let adding, !adding.hasBeenAttempted { return .retry(after: refresh.retryDate(after: adding)) }
         do {
             _ = try await gateway.removeMemoryMedia(payload, operation: operation.operation)
         } catch {
+            // The photo isn't there, and a try that is still on its way could bring it.
+            if let adding, refresh.isServerRejection(error) { return .retry(after: adding.nextRetryAt) }
             guard try await isGone(payload, error) else {
                 return try await refresh.settleRejectedWrite(
                     error, memoryID: payload.memoryID, operation, gateway: gateway, memoryStore: memoryStore,
