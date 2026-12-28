@@ -3,12 +3,12 @@ import Foundation
 nonisolated struct CreateMemoryOperationPayload: Codable, Equatable, Sendable {
     let memoryID: UUID
     let coupleID: UUID
-    let title: String
-    let memoryDate: String
-    let noteBody: String?
-    let mediaAssetIDs: [UUID]
-    let optimisticMedia: [MemoryMediaSnapshot]
-    let place: MemoryPlace?
+    var title: String
+    var memoryDate: String
+    var noteBody: String?
+    var mediaAssetIDs: [UUID]
+    var optimisticMedia: [MemoryMediaSnapshot]
+    var place: MemoryPlace?
     /// The visit the memory is for. The server may add it to the memory the partner already
     /// made for that visit, and then answers with that memory's id.
     var visitID: UUID?
@@ -84,8 +84,8 @@ nonisolated struct DeleteMemoryNoteOperationPayload: Codable, Equatable, Sendabl
 
 nonisolated struct AttachMemoryMediaOperationPayload: Codable, Equatable, Sendable {
     let memoryID: UUID
-    let mediaAssetIDs: [UUID]
-    let optimisticMedia: [MemoryMediaSnapshot]
+    var mediaAssetIDs: [UUID]
+    var optimisticMedia: [MemoryMediaSnapshot]
     /// The call during which these photos were taken, if any.
     var callID: UUID?
     /// The photos and videos saved on this phone, sent before they are attached.

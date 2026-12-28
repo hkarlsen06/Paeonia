@@ -135,7 +135,8 @@ extension MemoryDataService {
             throw MemoryDataServiceError.staleRevision
         }
         let resolvedRevision = existing.snapshot.revision
-        let payload = UpdateMemoryOperationPayload(
+        let refused = try await refusedChanges([.updateMemory], on: memoryID, ownerUserID: ownerUserID)
+        let payload = try UpdateMemoryOperationPayload(
             memoryID: memoryID,
             expectedRevision: resolvedRevision,
             title: normalizedTitle,
@@ -143,7 +144,9 @@ extension MemoryDataService {
             baseTitle: existing.snapshot.title,
             baseMemoryDate: existing.snapshot.memoryDate,
             photoDescriptions: photoDescriptions
-        )
+        ).including(refused.map {
+            try JSONDecoder().decodeQueuedPayload(UpdateMemoryOperationPayload.self, from: $0.requestData ?? Data())
+        })
         let next = record(
             from: existing,
             operation: operation,
@@ -160,7 +163,8 @@ extension MemoryDataService {
             operation: operation,
             kind: .updateMemory,
             scope: "memory:\(memoryID.uuidString.lowercased())",
-            payload: payload
+            payload: payload,
+            replacing: refused
         )
         try await cacheQueuedRecord(next)
         return next
@@ -192,7 +196,8 @@ extension MemoryDataService {
             operation: operation,
             kind: .setMemoryPlace,
             scope: "memory-place:\(memoryID.uuidString.lowercased())",
-            payload: payload
+            payload: payload,
+            replacing: refusedChanges([.setMemoryPlace], on: memoryID, ownerUserID: ownerUserID)
         )
         try await cacheQueuedRecord(next)
         return next
@@ -272,7 +277,8 @@ extension MemoryDataService {
             operation: operation,
             kind: .upsertMemoryNote,
             scope: "memory-note:\(memoryID.uuidString.lowercased())",
-            payload: payload
+            payload: payload,
+            replacing: refusedChanges([.upsertMemoryNote, .deleteMemoryNote], on: memoryID, ownerUserID: ownerUserID)
         )
         try await cacheQueuedRecord(next)
         return next

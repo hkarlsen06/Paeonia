@@ -266,23 +266,35 @@
   actor DeveloperScenarioMemoryDataService: MemoryDataServicing {
     private let repository: InMemoryMemoryRecordRepository
     private let service: MemoryDataService
+    private let pendingOperations = InMemoryPendingSyncOperationRepository()
     private let records: [MemoryRecord]
+    private let refusedMemoryID: UUID?
     private var didSeed = false
 
-    init(records: [MemoryRecord]) {
+    /// The server has refused a change to `refusedMemoryID`.
+    init(records: [MemoryRecord], refusedMemoryID: UUID? = nil) {
       let repository = InMemoryMemoryRecordRepository()
       self.repository = repository
       self.records = records
-      service = MemoryDataService(
-        memoryStore: repository,
-        pendingOperationStore: InMemoryPendingSyncOperationRepository()
-      )
+      self.refusedMemoryID = refusedMemoryID
+      service = MemoryDataService(memoryStore: repository, pendingOperationStore: pendingOperations)
     }
 
     private func seedIfNeeded() async throws {
       guard !didSeed else { return }
       didSeed = true
       for record in records { try await repository.saveLocal(record) }
+      guard let refused = records.first(where: { $0.snapshot.memoryID == refusedMemoryID })?.snapshot else { return }
+      let operation = SyncClientOperation(
+        clientID: UUID(), clientSequence: 1, localCreatedAt: DeveloperScenarioFixture.now)
+      let payload = SetMemoryPlaceOperationPayload(memoryID: refused.memoryID, place: refused.place)
+      try await pendingOperations.enqueue(
+        PendingSyncOperationRequest(
+          ownerUserID: refused.ownerUserID, operation: operation, operationKind: .setMemoryPlace,
+          idempotencyScope: "scenario", requestData: try JSONEncoder().encode(payload)))
+      try await pendingOperations.markRefused(
+        clientOperationID: operation.id, errorDescription: MemoryRefusal.check.rawValue,
+        at: DeveloperScenarioFixture.now)
     }
 
     func repairQueuedCacheWrite(_ record: MemoryRecord) async throws {
@@ -362,6 +374,16 @@
     }
     func deleteOwnNote(ownerUserID: UUID, memoryID: UUID, operation: SyncClientOperation) async throws -> MemoryRecord {
       try await service.deleteOwnNote(ownerUserID: ownerUserID, memoryID: memoryID, operation: operation)
+    }
+    func memoriesNotSent(ownerUserID: UUID) async throws -> Set<UUID> {
+      try await service.memoriesNotSent(ownerUserID: ownerUserID)
+    }
+    func sendAgain(
+      ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
+      caching cache: MemoryUploadCaching
+    ) async throws {
+      try await service.sendAgain(
+        ownerUserID: ownerUserID, memoryID: memoryID, privacyToken: privacyToken, caching: cache)
     }
   }
 

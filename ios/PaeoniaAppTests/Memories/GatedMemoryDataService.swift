@@ -216,6 +216,19 @@ actor GatedMemoryDataService {
         -> MemoryRecord {
         try await base.deleteOwnNote(ownerUserID: ownerUserID, memoryID: memoryID, operation: operation)
     }
+
+    func memoriesNotSent(ownerUserID: UUID) async throws -> Set<UUID> {
+        try await base.memoriesNotSent(ownerUserID: ownerUserID)
+    }
+
+    func sendAgain(
+        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
+        caching cache: MemoryUploadCaching
+    ) async throws {
+        try await base.sendAgain(
+            ownerUserID: ownerUserID, memoryID: memoryID, privacyToken: privacyToken, caching: cache
+        )
+    }
 }
 
 extension GatedMemoryDataService: MemoryDataServicing {}

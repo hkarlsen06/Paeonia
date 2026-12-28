@@ -44,16 +44,22 @@ extension MemoryRecordPersisting {
     }
 
     /// For a store and a queue that don't share a database. The request goes last, because only it
-    /// leaves the phone, and the memory goes again when the queue refuses it.
+    /// leaves the phone, and the memory is as it was again when the queue refuses it.
     func saveInTurn(
         _ record: MemoryRecord, sending request: PendingSyncOperationRequest,
         in queue: any PendingSyncOperationPersisting
     ) async throws {
+        let (owner, memoryID) = (record.snapshot.ownerUserID, record.snapshot.memoryID)
+        let before = try await load(ownerUserID: owner, memoryID: memoryID)
         try await saveLocal(record)
         do {
             try await queue.enqueue(request)
         } catch {
-            try await remove(ownerUserID: record.snapshot.ownerUserID, memoryID: record.snapshot.memoryID)
+            if let before {
+                try await saveLocal(before)
+            } else {
+                try await remove(ownerUserID: owner, memoryID: memoryID)
+            }
             throw error
         }
     }

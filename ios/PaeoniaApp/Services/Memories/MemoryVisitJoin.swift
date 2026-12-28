@@ -203,6 +203,8 @@ extension MemoryDataService {
         }
         let write = VisitMemoryJoin.Write.deleteNote(expectedRevision: revision)
         try await enqueue(write, on: existing.snapshot, operation: operation)
+        let refused = try await refusedChanges([.upsertMemoryNote], on: memoryID, ownerUserID: ownerUserID)
+        try await pendingOperationStore.discard(Set(refused.map(\.operation.id)))
         let next = applying(write, to: existing, operation: operation)
         try await cacheQueuedRecord(next)
         return next

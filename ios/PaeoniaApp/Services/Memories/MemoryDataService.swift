@@ -72,6 +72,11 @@ nonisolated protocol MemoryDataServicing: Actor {
     ) async throws -> MemoryRecord
     func deleteOwnNote(ownerUserID: UUID, memoryID: UUID, operation: SyncClientOperation) async throws
         -> MemoryRecord
+    func memoriesNotSent(ownerUserID: UUID) async throws -> Set<UUID>
+    func sendAgain(
+        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
+        caching cache: MemoryUploadCaching
+    ) async throws
 }
 // swiftlint:enable function_parameter_count
 
@@ -169,12 +174,15 @@ actor MemoryDataService: MemoryDataServicing {
         kind: SyncPendingOperationKind,
         scope: String,
         payload: Payload,
+        replacing refused: [PendingSyncOperationSnapshot] = [],
         privacyToken: LocalPrivacyWriteGuard.Token? = nil
     ) async throws {
-        try await pendingOperationStore.enqueue(try request(
+        var request = try request(
             ownerUserID: ownerUserID, operation: operation, kind: kind, scope: scope, payload: payload,
             privacyToken: privacyToken
-        ))
+        )
+        request.replacing = Set(refused.map(\.operation.id))
+        try await pendingOperationStore.enqueue(request)
     }
 
     func request<Payload: Encodable>(
