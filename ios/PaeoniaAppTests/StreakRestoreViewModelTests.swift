@@ -55,23 +55,6 @@ struct StreakRestoreViewModelTests {
         #expect(viewModel.error == nil)
     }
 
-    @Test func windowClosingAfterPaymentStopsFurtherPurchases() async {
-        let service = FakeStreakRestoreStoreKit(result: .failure(.streakNotRestorable))
-        let viewModel = StreakRestoreViewModel(
-            streak: .restorable(count: 30),
-            userID: "user",
-            storeKitService: service
-        )
-
-        _ = await viewModel.purchase()
-        let secondAttempt = await viewModel.purchase()
-
-        #expect(!secondAttempt)
-        #expect(service.redeemCallCount == 1)
-        #expect(viewModel.blockingError == .streakNotRestorable)
-        #expect(viewModel.error == .streakNotRestorable)
-    }
-
     /// The notice says why, so the offer shows no error of its own, and nothing more is bought before it is read.
     @Test func anUnusedPaymentIsReadBeforeAnythingElseIsBought() async {
         let service = FakeStreakRestoreStoreKit(result: .failure(.streakPaymentUnused(.streakGone)))

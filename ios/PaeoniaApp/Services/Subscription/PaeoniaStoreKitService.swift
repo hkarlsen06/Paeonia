@@ -14,7 +14,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
     private(set) var products: [Product] = []
     private(set) var unusedStreakPayments: [UnusedStreakPayment] = []
-    /// When the server last said that a streak payment waits for a subscription. Nil when none does.
+    /// When a streak payment that can still count was last tried. Nil when none waits.
     @ObservationIgnored private var streakPaymentWaitedAt: Date?
 
     private let clientProvider: PaeoniaConvexClientProvider
@@ -278,7 +278,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     /// account, does not hold up this person's purchase.
     static func pendingRestoreCount(_ count: Int?, afterFailure error: any Error) -> Int? {
         switch error as? PaeoniaPurchaseError {
-        case .streakNotRestorable, .streakPaymentUnused, .purchaseLinkedToAnotherAccount: count
+        case .streakPaymentUnused, .purchaseLinkedToAnotherAccount: count
         default: count ?? 0
         }
     }
@@ -309,8 +309,8 @@ extension PaeoniaStoreKitService {
         defaults.stringArray(forKey: Self.waitingPaymentsReadKey) ?? []
     }
 
-    /// Sends a payment again that waited for a subscription. `accessReturned` sends it at once. Without it,
-    /// the last answer must be ten minutes old, because the server counts these with the subscription purchases.
+    /// Sends a payment again that can still count. `accessReturned` sends it at once. Without it, the last try
+    /// must be ten minutes old, because the server counts these with the subscription purchases.
     func resendWaitingStreakPayment(accessReturned: Bool) async {
         guard let streakPaymentWaitedAt,
               accessReturned || streakPaymentWaitedAt < .now.addingTimeInterval(-600) else { return }
@@ -318,7 +318,6 @@ extension PaeoniaStoreKitService {
     }
 
     private func tellBuyer(about payment: UnusedStreakPayment) {
-        streakPaymentWaitedAt = payment.reason.isFinal ? nil : .now
         unusedStreakPayments.removeAll { $0.id == payment.id }
         guard payment.reason.isFinal || !waitingPaymentsRead.contains(String(payment.id)) else { return }
         unusedStreakPayments.append(payment)
@@ -531,11 +530,19 @@ extension PaeoniaStoreKitService {
             streakPaymentWaitedAt = nil
             return response.restoredCount
         } catch {
-            // It stays unfinished until the notice is closed. Someone who signed in meanwhile never reads it.
-            if let reason = Self.reasonPaymentWasUnused(error), userID == buyer {
+            let failure = Self.streakRestoreConfirmationError(from: error)
+            // Someone who signed in meanwhile never reads it, and never sends it.
+            guard userID == buyer else { throw failure }
+            if case .serverConfirmationFailed = failure {
+                streakPaymentWaitedAt = .now
+            } else {
+                streakPaymentWaitedAt = nil
+            }
+            // It stays unfinished until the notice is closed.
+            if let reason = Self.reasonPaymentWasUnused(error) {
                 tellBuyer(about: UnusedStreakPayment(id: transaction.id, reason: reason))
             }
-            throw Self.streakRestoreConfirmationError(from: error)
+            throw failure
         }
     }
 
@@ -551,12 +558,10 @@ extension PaeoniaStoreKitService {
         return streakRestoreError(from: error)
     }
 
-    /// A payment that waits for a subscription counts as `.serverConfirmationFailed`, so nobody sells a second one.
+    /// A payment that waits, for a subscription or for the end of the free save day, counts as
+    /// `.serverConfirmationFailed`, so nobody sells a second one.
     private static func streakRestoreError(from error: PaeoniaConvexError) -> PaeoniaPurchaseError {
-        if case let .server(code, _) = error, code == ErrorCode.noStreakToRestore {
-            return reasonPaymentWasUnused(error).map { .streakPaymentUnused($0) } ?? .streakNotRestorable
-        }
-
+        if let reason = reasonPaymentWasUnused(error), reason.isFinal { return .streakPaymentUnused(reason) }
         return purchaseError(from: error)
     }
 

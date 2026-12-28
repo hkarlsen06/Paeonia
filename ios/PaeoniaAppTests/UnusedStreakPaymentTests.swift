@@ -40,15 +40,16 @@ extension PurchaseWithoutAccountTests {
         #expect(next.unusedStreakPayments.isEmpty)
     }
 
-    /// The server before 1.2.0 says no in other words, and it can still use the payment later.
-    @Test func aPaymentRefusedInOtherWordsWaits() async throws {
+    /// A phone whose clock is ahead sells the restore on the free save day. The payment counts when the day is over,
+    /// and until then no second one is sold.
+    @Test func aPaymentOnTheFreeDayWaits() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
         shop.server.refuseStreakPayment("No streak is available to restore")
         try await shop.buyStreak()
         shop.service.configure(userID: shop.server.account.uuidString)
         #expect(await waitUntil { shop.server.asks(Self.redeem) == 1 })
-        #expect(await shop.service.recoverPendingStreakRestores() == nil)
+        #expect(await shop.service.recoverPendingStreakRestores() == 0)
         #expect(shop.service.unusedStreakPayments.isEmpty)
         #expect(await shop.unfinished() == 1)
 

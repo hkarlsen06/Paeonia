@@ -13,8 +13,10 @@ extension StreakRestoreViewModelTests {
 
         #expect(mapped == .serverConfirmationFailed(nil, failure: .offline))
         #expect(
-            PaeoniaStoreKitService.streakRestoreConfirmationError(from: PaeoniaPurchaseError.streakNotRestorable)
-                == .streakNotRestorable
+            PaeoniaStoreKitService.streakRestoreConfirmationError(
+                from: PaeoniaPurchaseError.streakPaymentUnused(.tooLate)
+            )
+                == .streakPaymentUnused(.tooLate)
         )
         #expect(
             PaeoniaStoreKitService.streakRestoreConfirmationError(
@@ -22,7 +24,7 @@ extension StreakRestoreViewModelTests {
                     code: "no_streak_to_restore",
                     message: "No streak is available to restore"
                 )
-            ) == .streakNotRestorable
+            ) == .serverConfirmationFailed("No streak is available to restore")
         )
         #expect(
             PaeoniaStoreKitService.streakRestoreConfirmationError(
@@ -46,7 +48,9 @@ extension StreakRestoreViewModelTests {
         #expect(pending == 0)
         #expect(PaeoniaStoreKitService.pendingRestoreCount(21, afterFailure: URLError(.timedOut)) == 21)
         #expect(
-            PaeoniaStoreKitService.pendingRestoreCount(nil, afterFailure: PaeoniaPurchaseError.streakNotRestorable)
+            PaeoniaStoreKitService.pendingRestoreCount(
+                nil, afterFailure: PaeoniaPurchaseError.streakPaymentUnused(.tooLate)
+            )
                 == nil
         )
 

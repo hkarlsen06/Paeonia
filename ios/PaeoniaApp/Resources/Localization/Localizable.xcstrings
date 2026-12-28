@@ -68018,24 +68018,6 @@
         }
       }
     },
-    "streakRestore.error.notRestorable" : {
-      "comment" : "Error shown when a streak can no longer be restored. You is the page in Us, and Support is the row's name there.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Payment went through, but this streak can no longer be restored. Contact us under You in Us, in Support."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Betalingen gikk gjennom, men rekken kan ikke lenger hentes tilbake. Kontakt oss under Deg i Oss, i Hjelp."
-          }
-        }
-      }
-    },
     "streakRestore.error.paidNotConfirmed" : {
       "comment" : "Inline message when the App Store charged the person but the streak has not come back yet. You is the page in Us, and Support is the row's name there.",
       "extractionState" : "manual",

@@ -225,8 +225,7 @@ final class StreakRestoreViewModel {
         switch restoreError {
         case .paidNotConfirmed:
             isAwaitingConfirmation = true
-        case .streakNotRestorable, .purchaseLinkedToAnotherAccount, .streakAlreadyBack, .streakExpired,
-             .waitingForApproval:
+        case .purchaseLinkedToAnotherAccount, .streakAlreadyBack, .streakExpired, .waitingForApproval:
             // A purchase waiting for approval would only send a second request.
             blockingError = restoreError
         case .productsUnavailable, .purchaseNotConfirmed:
@@ -238,8 +237,6 @@ final class StreakRestoreViewModel {
         switch error {
         case .purchaseLinkedToAnotherAccount:
             .purchaseLinkedToAnotherAccount
-        case .streakNotRestorable:
-            .streakNotRestorable
         case .productUnavailable:
             .productsUnavailable(.other)
         case .serverConfirmationFailed:
@@ -259,8 +256,6 @@ enum StreakRestoreError: Equatable {
     /// The purchase did not go through and nothing was charged.
     case purchaseNotConfirmed
     case purchaseLinkedToAnotherAccount
-    /// Apple charged, but the server could not bring the streak back in time.
-    case streakNotRestorable
     /// Apple charged, but the server has not confirmed the restore yet.
     case paidNotConfirmed
     /// Found before buying: the partner already brought the streak back.
@@ -279,8 +274,6 @@ enum StreakRestoreError: Equatable {
             String(localized: .streakRestoreErrorPurchaseNotCompleted)
         case .purchaseLinkedToAnotherAccount:
             String(localized: .paywallErrorPurchaseLinkedToAnotherAccount)
-        case .streakNotRestorable:
-            String(localized: .streakRestoreErrorNotRestorable)
         case .paidNotConfirmed:
             String(localized: .streakRestoreErrorPaidNotConfirmed)
         case .streakAlreadyBack:

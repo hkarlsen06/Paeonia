@@ -177,7 +177,7 @@ extension RootView {
         }
     }
 
-    /// A streak payment that waited for a subscription counts once the couple has one again.
+    /// A streak payment that waits is sent again, at once when the subscription it waited for is back.
     func resendWaitingStreakPayment(accessReturned: Bool = false) {
         guard allowsSystemIntegrations, viewModel.state == .paired else { return }
         Task { await PaeoniaStoreKitService.shared.resendWaitingStreakPayment(accessReturned: accessReturned) }
