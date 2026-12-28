@@ -64419,19 +64419,19 @@
       }
     },
     "stories.editor.photo" : {
-      "comment" : "VoiceOver label of the photo in a new story's editor, before it is shared.",
+      "comment" : "VoiceOver label of the photo in the editor, before it is sent.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your story photo"
+            "value" : "Your photo"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bildet til storyen din"
+            "value" : "Bildet ditt"
           }
         }
       }
@@ -64509,19 +64509,19 @@
       }
     },
     "stories.editor.textField" : {
-      "comment" : "VoiceOver label of the field where you type words that go on top of a new story's photo or video.",
+      "comment" : "Placeholder and VoiceOver label of the field where you type words that go on top of a photo or video, before you choose where to send it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text on your story"
+            "value" : "Write something"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tekst på storyen din"
+            "value" : "Skriv noe"
           }
         }
       }
@@ -64635,19 +64635,19 @@
       }
     },
     "stories.editor.video" : {
-      "comment" : "VoiceOver label of the video in a new story's editor, before it is shared.",
+      "comment" : "VoiceOver label of the video in the editor, before it is sent.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your story video"
+            "value" : "Your video"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Videoen til storyen din"
+            "value" : "Videoen din"
           }
         }
       }
