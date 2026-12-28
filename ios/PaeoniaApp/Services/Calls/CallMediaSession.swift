@@ -732,14 +732,15 @@ extension CallMediaSession {
     /// partner's phone still has the address the direct path uses. Call it again to try again.
     func hideAddress(newServers: () async throws -> CallIceServers) async -> Bool {
         servers = servers.throughRelayOnly
-        guard hasDirectConnection else { return true }
+        guard hasDirectConnection || !servers.hasRelay else { return true }
         // A path it runs on stays, also one that comes up while this waits below. No other path but the relay can come.
         peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
         if !hasConnected, servers.hasRelay {
             work.yield(.moveToRelay)
         }
         if !servers.hasRelay, let new = try? await newServers() {
-            servers = new.throughRelayOnly
+            // They can have shared again meanwhile. The credentials are kept, because the server gives out few.
+            servers = CallIceServers(iceServers: new.iceServers, relayOnly: servers.relayOnly)
         }
         let answers = servers.hasRelay ? await CallRelayCheck.answers(servers) : false
         guard !Task.isCancelled else { return false }

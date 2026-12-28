@@ -55,8 +55,10 @@ final class CallRun {
     var ringWatch: Task<Void, Never>?
     /// Follows whether this person pauses their location (`CallEngine.followOwnPause`).
     var pauseWatch: Task<Void, Never>?
-    /// Looks again when the pause runs out.
+    /// Looks again when the pause runs out, or sooner when no relay answered.
     var pauseLook: Task<Void, Never>?
+    /// Set while the person is paused and no relay answers.
+    var relayTry: CallRelayTry?
     /// The call has said that it can still show this person's address, once for each pause.
     var saidAddressShows = false
     /// Tells the server the call ended here.

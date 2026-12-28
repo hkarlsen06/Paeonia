@@ -67,6 +67,20 @@ struct CallHideAddressTests {
         #expect(direct.configuration.iceTransportPolicy == .relay && call.caller.servers.relayOnly)
     }
 
+    @Test func aCallThatMovedWithoutARelayAsksForOneAgain() async throws {
+        let call = try await LoopbackCall(hasRelay: false)
+        defer { call.close() }
+        let direct = call.caller.peerConnection
+        var asked = 0
+        _ = await call.caller.hideAddress { asked += 1; return call.silentRelay }
+        try await callWaitFor("the move") { call.caller.peerConnection !== direct }
+        _ = await call.caller.hideAddress { asked += 1; return call.silentRelay }
+        #expect(asked == 2)
+        // Sharing again never opens a connection that was made to hide the address.
+        call.caller.stopHidingAddress()
+        #expect(call.caller.peerConnection.configuration.iceTransportPolicy == .relay && call.caller.servers.relayOnly)
+    }
+
     @Test func onlySharingAgainShowsTheAddress() {
         let pause = Date(timeIntervalSince1970: 60)
         func sharing(isOn: Bool, until: Date?, at now: TimeInterval) -> CallOwnSharing {

@@ -6,6 +6,13 @@ extension CallEngine {
     /// Follows this person's pause for as long as the call runs, made on this phone or on another of theirs. Called
     /// again when the phone joins another network, where a relay that was silent may answer.
     func followOwnPause(in run: CallRun) {
+        // The server gives out few relay credentials for a call, and this phone's network has no say in whether it
+        // gets any. So a phone without them keeps to its waits.
+        if run.media?.servers.hasRelay == true { run.relayTry = nil }
+        watchOwnPause(in: run)
+    }
+
+    private func watchOwnPause(in run: CallRun) {
         run.pauseWatch?.cancel()
         run.pauseWatch = Task { [weak self, weak run] in
             let changes = LocalStoreChanges.changes(in: .locationVisibility)
@@ -19,12 +26,14 @@ extension CallEngine {
 
     private func followOwnPauseNow(in run: CallRun?) async {
         guard let run, let media = run.media, let until = await hiddenUntil(in: run, media) else { return }
+        if let next = run.relayTry?.next, next > .now { return look(again: min(until, next), in: run) }
         let callID = run.callID
         let isHidden = await media.hideAddress { [backend] in try await backend.iceServers(callID: callID) }
         guard isCurrent(run), run.media === media else { return }
         run.machine.isRelaySilent = media.isRelaySilent
-        // Nothing in the store changes when a pause runs out.
-        look(again: until, in: run)
+        run.relayTry = media.isRelaySilent ? CallRelayTry(after: run.relayTry) : nil
+        // Nothing in the store changes when a pause runs out, or when a silent relay is back.
+        look(again: min(until, run.relayTry?.next ?? until), in: run)
         // They can share again before a silent relay has had its time to answer.
         guard await Self.ownSharing() != .on, isCurrent(run), run.media === media else { return }
         if isHidden {
@@ -62,7 +71,7 @@ extension CallEngine {
         run.pauseLook = Task { [weak self, weak run] in
             try? await Task.sleep(for: .seconds(min(max(1, moment.timeIntervalSinceNow), 300)))
             guard !Task.isCancelled, let self, let run, isCurrent(run) else { return }
-            followOwnPause(in: run)
+            watchOwnPause(in: run)
         }
     }
 
@@ -83,12 +92,25 @@ extension CallEngine {
     func forgetSilentRelay(in run: CallRun) {
         run.media?.isRelaySilent = false
         run.machine.isRelaySilent = false
+        run.relayTry = nil
         dismissAddressNotice()
     }
 
     func dismissAddressNotice() {
         guard center?.session?.stillShowsAddress == true else { return }
         center?.session?.stillShowsAddress = false
+    }
+}
+
+/// When a call asks a silent relay again. Each wait is twice the one before, because the server gives a person only a
+/// few sets of relay credentials for one call (`MAX_TURN_MINTS_PER_MEMBER`).
+nonisolated struct CallRelayTry {
+    let next: Date
+    private let wait: TimeInterval
+
+    init(after last: CallRelayTry?) {
+        wait = min(last.map { $0.wait * 2 } ?? 30, 480)
+        next = .now + wait
     }
 }
 
