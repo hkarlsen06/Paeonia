@@ -2,23 +2,28 @@ import Foundation
 import SwiftData
 
 extension SwiftDataMemoryRecordRepository {
-    /// Fills the new memories that `redactHistory` emptied before they were sent. Their words and photos are
-    /// the person's own and still in the queue, which sends nothing of a memory that is empty here. Returns
-    /// false when there was none. The caller clears `MemoryRecordCache` and the queue's cache after it saves.
-    nonisolated static func refillWaiting(owner: UUID, couple: UUID, in context: ModelContext) throws -> Bool {
+    /// Gives every new memory that waits a fresh try, and fills the ones that `redactHistory` emptied before
+    /// they were sent. Their words and photos are the person's own and still in the queue, which sends nothing
+    /// of a memory that is empty here. Returns whether it filled one. Sending has to stand still meanwhile, and
+    /// the caller clears `MemoryRecordCache` and the queue's cache after it saves.
+    nonisolated static func prepareWaiting(owner: UUID, couple: UUID, in context: ModelContext) throws -> Bool {
         let emptied = try context.fetch(FetchDescriptor<LocalMemoryRecord>(predicate: #Predicate {
             $0.ownerUserID == owner && $0.coupleID == couple && $0.createdByUserID == owner && $0.title == nil
         })).filter(\.isUnavailable)
-        guard !emptied.isEmpty else { return false }
-        let queue = Dictionary(grouping: try unfinishedWrites(owner: owner, in: context)) { write in
+        let unfinished = try unfinishedWrites(owner: owner, in: context)
+        guard !emptied.isEmpty || unfinished.contains(where: \.lacksReceipt) else { return false }
+        let queue = Dictionary(grouping: unfinished) { write in
             write.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:))
         }
         var hasFilled = false
-        for row in emptied {
-            let writes = queue[row.memoryID] ?? []
+        for (memoryID, writes) in queue {
             guard let memory = WaitingMemory(writes, owner: owner, couple: couple) else { continue }
+            // A memory the person deleted while it waited must not reach the partner now.
+            if !writes.contains(where: { $0.operationKind == .hideMemory }) {
+                writes.filter(\.lacksReceipt).forEach { $0.forgetTries() }
+            }
+            guard let row = emptied.first(where: { $0.memoryID == memoryID }) else { continue }
             try memory.fill(row)
-            writes.forEach { $0.forgetTriesWithoutReceipt() }
             hasFilled = true
         }
         return hasFilled
@@ -131,12 +136,16 @@ private nonisolated struct WaitingMemory {
 }
 
 private extension LocalPendingSyncOperation {
-    /// The server keeps receipts for 30 days, so the app stops an older write that was tried
-    /// (`mustConfirmDelivery`). Up to 1.1 the tries of an emptied memory never left the phone. The server also
-    /// takes a memory and each of its photos only once, so trying again can't make a second one.
-    nonisolated func forgetTriesWithoutReceipt() {
-        guard operationEnvelope.outsideReceiptWindow, !operationEnvelope.isFutureDated,
-              status != .sending, status != .refused else { return }
+    /// Whether the app stops the write at its next try, or has done so (`mustConfirmDelivery`). The server keeps
+    /// receipts for 30 days, so the phone can't ask what came of an older try. A new memory needs no answer,
+    /// because the server takes its ID and each of its photos only once. Trying again can't make a second one.
+    nonisolated var lacksReceipt: Bool {
+        guard operationEnvelope.outsideReceiptWindow, !operationEnvelope.isFutureDated, status != .refused
+        else { return false }
+        return status != .queued || attemptCount > 0
+    }
+
+    nonisolated func forgetTries() {
         status = .queued
         attemptCount = 0
         timedOutAttempts = 0

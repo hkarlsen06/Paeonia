@@ -73,21 +73,23 @@ actor HistoryRefresh {
         }
         // An earlier build can have emptied the memories under these same keys. A full phone must not keep the
         // keys shut, and the next launch tries again.
-        try? refillWaitingMemories(owner: owner, couple: couple, token: token)
+        try? prepareWaitingMemories(owner: owner, couple: couple, token: token)
         return hasChanged
     }
 
-    private func refillWaitingMemories(owner: UUID, couple: UUID, token: LocalPrivacyWriteGuard.Token) throws {
+    private func prepareWaitingMemories(owner: UUID, couple: UUID, token: LocalPrivacyWriteGuard.Token) throws {
         let hasFilled = try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
             let context = ModelContext(container)
             context.autosaveEnabled = false
-            guard try SwiftDataMemoryRecordRepository.refillWaiting(owner: owner, couple: couple, in: context)
-            else { return false }
+            let hasFilled = try SwiftDataMemoryRecordRepository.prepareWaiting(
+                owner: owner, couple: couple, in: context
+            )
+            guard context.hasChanges else { return false }
             try context.save()
             // After the save, so a read that overlapped it can't put the old rows back.
-            MemoryRecordCache.shared.clear(ownerUserID: owner)
+            if hasFilled { MemoryRecordCache.shared.clear(ownerUserID: owner) }
             PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
-            return true
+            return hasFilled
         }
         if hasFilled { LocalStoreChanges.post(.memories, ownerUserID: owner) }
     }

@@ -240,6 +240,9 @@ actor RefusingMemoryServer: MemoryGateway {
     /// Takes the next photos or new memory, and the phone never hears about it.
     func loseNextAnswer() { losesAnswer = true }
 
+    /// The server keeps what it answered for 30 days.
+    func forgetReceipts() { taken = [:] }
+
     /// Does the work of a request once. A repeat only gets the answer again, and the same operation with
     /// another request is refused.
     private func once(_ operation: SyncClientOperation, _ request: some Encodable, work: () throws -> Void) throws {
@@ -296,6 +299,11 @@ actor RefusingMemoryServer: MemoryGateway {
             throw PaeoniaConvexError.server(code: "23514", message: "memory must include a note or media")
         }
         try once(operation, CreateMemoryRequest(payload: payload, operation: operation)) {
+            guard memories[payload.memoryID] == nil else {
+                throw PaeoniaConvexError.server(
+                    code: "23505", message: #"duplicate key value violates unique constraint "memories_pkey""#
+                )
+            }
             add(payload.optimisticMedia, to: payload.memoryID)
             keep(payload.memoryID, title: payload.title, media: payload.optimisticMedia.map(\.memoryMediaID))
         }
@@ -374,6 +382,8 @@ actor RefusingUploads {
     private var meanwhile: (@Sendable () async -> Void)?
     private var sealed: [UUID: String] = [:]
     private var deleted: Set<UUID> = []
+    /// The uploads whose receipts are gone.
+    private var forgotten: Set<UUID> = []
     private(set) var tries = 0
     /// The photo of every try, refused ones too, by its memory media id.
     private(set) var tried: [UUID] = []
@@ -386,6 +396,9 @@ actor RefusingUploads {
     func refuse(_ error: (any Error)?, meanwhile: (@Sendable () async -> Void)? = nil) {
         (refusal, self.meanwhile) = (error, meanwhile)
     }
+
+    /// The server keeps what it answered for 30 days, and the photos for good.
+    func forgetReceipts() { forgotten.formUnion(sealed.keys) }
 
     /// What the server does with uploads that nothing has used for a week.
     func deleteUnused() { deleted.formUnion(sealed.keys) }
@@ -401,6 +414,11 @@ actor RefusingUploads {
         tried.append(memoryMediaID)
         await meanwhile?()
         if let refusal { throw refusal }
+        guard !forgotten.contains(reserveOperation.id) else {
+            throw PaeoniaConvexError.server(
+                code: "23505", message: #"duplicate key value violates unique constraint "media_assets_id_unique_idx""#
+            )
+        }
         let id = media.mediaAssetID ?? UUID()
         let intent = try encryption.sealText("1", for: ContentBinding(
             "media_reserve_memory_photo", object: id.encryptionID, revision: reserveOperation.id.encryptionID

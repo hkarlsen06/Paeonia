@@ -271,7 +271,7 @@ extension MemoryAfterLapseTests {
     }
 }
 
-private extension RefusalPhone {
+extension RefusalPhone {
     /// The keys open, which happens at every launch.
     @discardableResult
     func open(
