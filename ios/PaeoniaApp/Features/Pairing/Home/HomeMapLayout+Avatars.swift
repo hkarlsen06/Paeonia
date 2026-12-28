@@ -9,7 +9,7 @@ extension HomeMapLayout {
             HomeMapShowBothButton(
                 explorer: explorer,
                 onDetails: { isShowingMapDetails = true },
-                mapBottom: metrics.framedBottom
+                mapBottom: metrics.framedBottom - (couple.isNear ? questionLift(metrics) : 0)
             )
         }
     }

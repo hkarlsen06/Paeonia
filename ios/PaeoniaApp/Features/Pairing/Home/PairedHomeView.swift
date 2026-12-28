@@ -251,6 +251,7 @@ extension PairedHomeView {
             onRefresh: onRefresh,
             cardsColumnWidth: mapCardsColumnWidth,
             gameLeft: gameLeft,
+            cardsInset: lead?.leadsDailyQuestion == true ? 0 : HomeMapMetrics.questionInset,
             dismissedNotice: $dismissedMapNotice,
             locationAsk: locationAskOffer,
             onAskForLocation: askForLocation,
@@ -266,7 +267,11 @@ extension PairedHomeView {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                     dailyPromptCard
                         .padding(.top, remaining)
+                        .fixedSize(horizontal: false, vertical: true)
+                        // While the two are together, the page leaves room under it (`HomeMapPageLayout`).
+                        .frame(maxHeight: .infinity, alignment: .top)
                     leadPopUp(lead, beforeQuestion: false)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .geometryGroup()
             }

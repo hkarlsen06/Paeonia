@@ -23,6 +23,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
     /// map fills the screen. Nil puts the cards under the map, as on the phone.
     var cardsColumnWidth: CGFloat?
     let gameLeft: Bool
+    /// What the first card keeps clear above its content.
+    var cardsInset: CGFloat = 0
     /// The kind of notice the person said "Not now" to (`HomeMapNotice.id`).
     @Binding var dismissedNotice: String
     /// "Ask for location" on the notice that the partner has sharing off.
@@ -203,7 +205,12 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
 
     /// The top and the cards, in the one scroll view.
     private func page(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
-        HomeMapPageLayout(fillHeight: screen.fillHeight, hasMap: reservesMapSpace) {
+        HomeMapPageLayout(
+            fillHeight: screen.fillHeight, hasMap: reservesMapSpace,
+            facesEnd: couple?.isNear == true
+                ? HomeMapMetrics.facesEnd(screen, markerMeasurements, avatarSize: avatarSize) : nil,
+            cardsInset: cardsInset
+        ) {
             top(couple, screen)
                 .onScrollVisibilityChange(threshold: 0.01) { visible in
                     if scrollingBarHeight != nil { scrollingBarHeight = topBarHeight }
@@ -235,6 +242,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                 .geometryGroup()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.tiles = $0 }
         }
+        .animation(reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.homeLayoutChange, value: couple?.isNear)
         .coordinateSpace(.named(homeMapPageSpace))
         // ScrollView also asks for an ideal width. Keep that probe at the viewport width,
         // so the square tiles never start narrow and animate out of their first positions.

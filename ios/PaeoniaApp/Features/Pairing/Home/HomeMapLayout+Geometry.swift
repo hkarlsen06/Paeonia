@@ -309,6 +309,22 @@ struct HomeMapMetrics {
         }
     }
 
+    /// How far down faces that sit at the top of the open map reach, with what is written around them.
+    static func facesEnd(_ screen: HomeMapScreen, _ markers: StoryMarkerMeasurements, avatarSize: CGFloat) -> CGFloat {
+        screen.barBottom + PaeoniaSpacing.space8
+            + max(avatarSize / 2, markers.above) + max(avatarSize / 2, markers.below)
+    }
+
+    /// What today's question keeps clear above its first line, which looks like part of the map.
+    nonisolated static let questionInset: CGFloat = 24
+
+    /// How far up today's question moves while the faces sit together, so there is as much room over it as
+    /// under it. The faces keep their place in the middle of the open map, so half the room they leave is
+    /// under them. `inset` is what the first card keeps clear above its content.
+    nonisolated static func questionLift(framedBottom: CGFloat, facesEnd: CGFloat, inset: CGFloat) -> CGFloat {
+        (max(0, framedBottom - facesEnd) / 2 + inset) / 2
+    }
+
     /// 1 while an avatar centered at `point` is on the open map, down to 0 as it leaves.
     func avatarOpacity(at point: CGPoint) -> Double {
         let outside = max(
@@ -320,6 +336,15 @@ struct HomeMapMetrics {
 }
 
 extension HomeMapLayout {
+    func questionLift(_ metrics: HomeMapMetrics) -> CGFloat {
+        guard cardsColumnWidth == nil else { return 0 }
+        return HomeMapMetrics.questionLift(
+            framedBottom: metrics.framedBottom,
+            facesEnd: HomeMapMetrics.facesEnd(metrics.screen, metrics.markers, avatarSize: avatarSize),
+            inset: cardsInset
+        )
+    }
+
     func places(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Places {
         HomeMapLibreView.Places(
             locations: couple.locations,

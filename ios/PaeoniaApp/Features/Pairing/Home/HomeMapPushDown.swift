@@ -19,11 +19,16 @@ struct HomeMapPageLayout: Layout {
 
     let fillHeight: CGFloat
     let hasMap: Bool
+    /// The faces sit together in the middle of the open map (`HomeMapMetrics.facesEnd`), so the question
+    /// moves up into the empty map under them. Nil while they are apart.
+    var facesEnd: CGFloat?
+    /// What the first card keeps clear above its content (`HomeMapMetrics.questionInset`).
+    var cardsInset: CGFloat = 0
 
     private struct Rows {
         var topHeight: CGFloat
         let noticeHeight: CGFloat
-        let cardsHeight: CGFloat
+        var cardsHeight: CGFloat
         var cardsGap: CGFloat = 0
         var tilesGap = HomeMapPageLayout.tilesGap
         let tilesHeight: CGFloat
@@ -49,7 +54,7 @@ struct HomeMapPageLayout: Layout {
         }
         place(0, at: 0, ProposedViewSize(width: bounds.width, height: rows.topHeight))
         place(1, at: rows.topHeight, column)
-        place(2, at: rows.cardsTop, column)
+        place(2, at: rows.cardsTop, ProposedViewSize(width: bounds.width, height: rows.cardsHeight))
         place(3, at: rows.tilesTop, column)
     }
 
@@ -67,6 +72,15 @@ struct HomeMapPageLayout: Layout {
             // The cards start just under the map's last full row, and the map fades on behind them.
             rows.cardsGap = -HomeMapMetrics.cardsOverlap
             rows.topHeight += max(0, fillHeight + pushDown(cards) - rows.height)
+            if let facesEnd {
+                // The question takes the height as room under it, so the cards after it stay put.
+                let framedBottom = rows.topHeight - HomeMapMetrics.fadeHeight
+                let lift = HomeMapMetrics.questionLift(
+                    framedBottom: framedBottom, facesEnd: facesEnd, inset: cardsInset
+                )
+                rows.cardsGap -= lift
+                rows.cardsHeight += lift
+            }
         } else {
             // The room the last pill's button keeps below it looks like part of the gap to the cards.
             let belowPills = rows.noticeHeight > 0 ? 0 : top.height - (top[explicit: .storyPillsBottom] ?? top.height)
