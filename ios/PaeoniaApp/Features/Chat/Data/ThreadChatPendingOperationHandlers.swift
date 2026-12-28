@@ -96,6 +96,10 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
         await ThreadChatSendAttachments.isTakenBack(operation, context: context)
     }
 
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        try await operation.isCommentOnRefusedMemory(in: context)
+    }
+
     /// A comment on a memory this phone saved but has not sent yet. The server does not have the
     /// memory, so the comment waits for it, and moves with it if it joins the partner's memory.
     private func isWaitingForItsMemory(
@@ -231,6 +235,10 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
 
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
         await ThreadChatSendAttachments.isTakenBack(operation, context: context)
+    }
+
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        try await operation.isCommentOnRefusedMemory(in: context)
     }
 }
 

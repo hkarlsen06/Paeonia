@@ -71,13 +71,17 @@ enum MemoryPendingOperationRefresh {
     ) async throws {
         guard let memoryID = operation.requestData.flatMap(memoryID(in:)),
               let row = try await gateway.loadMemory(id: memoryID) else { return }
-        // Read right before saving, so a write queued meanwhile counts too.
+        // Read right before saving, so a write queued meanwhile counts too. A refused change shows until the
+        // person sends it again or replaces it.
+        let refused = try await refusedWrites(on: memoryID, owner: ownerUserID, in: pendingStore)
         let isStillWriting = try await hasOtherWrites(to: memoryID, than: operation, in: pendingStore)
+            || (row.isVisibleMemory && !refused.isEmpty)
         try await memoryStore.saveRemote(
             [row],
             ownerUserID: ownerUserID,
             mergePolicy: isStillWriting ? .preserveLocalChanges : .overwriteLocalChanges
         )
+        if !row.isVisibleMemory { try await discard(refused, in: pendingStore) }
     }
 
     /// Every kind of queued memory write. Each payload names its memory as `memoryID`.
@@ -128,11 +132,8 @@ enum MemoryPendingOperationRefresh {
         )
         let current = operation.operation
         return pending.first { other in
-            let order = other.operation
-            let isOlder = order.localCreatedAt == current.localCreatedAt
-                ? order.clientSequence < current.clientSequence
-                : order.localCreatedAt < current.localCreatedAt
-            return order.id != current.id && isOlder && other.requestData.flatMap(memoryIDIn) == memoryID
+            other.operation.id != current.id && other.isOlder(than: operation)
+                && other.requestData.flatMap(memoryIDIn) == memoryID
         }
     }
 
@@ -187,12 +188,11 @@ enum MemoryPendingOperationRefresh {
 
     // swiftlint:disable function_parameter_count
     /// After the server refused a write: when the memory is gone there, show that on
-    /// this device and stop retrying. When a check refused it (`23514`, such as a
-    /// title or note over the length limit), stop retrying too, so newer edits to the
-    /// memory stop waiting behind it. The text stays on this phone, so the person can
-    /// open the memory, shorten it, and save again. Otherwise (no access right now, or
-    /// the memory's create hasn't reached the server yet) the error is thrown so the
-    /// write retries.
+    /// this device and stop retrying. When it will never take the write as it is
+    /// (`MemoryRefusal`), stop retrying too, so newer edits to the memory stop waiting
+    /// behind it. The memory then shows as not sent, and the person can change it or try
+    /// again. Otherwise (no access right now, or the memory's create hasn't reached the
+    /// server yet) the error is thrown so the write retries.
     nonisolated static func settleRejectedWrite(
         _ error: any Error,
         memoryID: UUID,
@@ -210,23 +210,29 @@ enum MemoryPendingOperationRefresh {
             throw error
         }
         guard row.isVisibleMemory else {
-            return try await acceptRemoval(row, operation, memoryStore: memoryStore)
+            return try await acceptRemoval(row, operation, memoryStore: memoryStore, context: context)
         }
-        guard case let PaeoniaConvexError.server(code, _) = error, code == "23514" else {
-            throw error
+        guard let refusal = MemoryRefusal(error) else { throw error }
+        if try await isReplaced(operation, on: memoryID, context: context) {
+            return .terminalFailure("A newer change took the place of a refused one")
         }
-        return .terminalFailure("Memory change refused: \(error.logDescription)")
+        return .refused(refusal.rawValue)
     }
 
     nonisolated static func acceptRemoval(
         _ row: MemoryRemoteRow,
         _ operation: PendingSyncOperationSnapshot,
-        memoryStore: any MemoryRecordPersisting
+        memoryStore: any MemoryRecordPersisting,
+        context: SyncContext
     ) async throws -> PendingSyncOperationSendResult {
         try await memoryStore.saveRemote(
             [row],
             ownerUserID: operation.ownerUserID,
             mergePolicy: .overwriteLocalChanges
+        )
+        let store = context.pendingOperationStore
+        try await discard(
+            refusedWrites(on: row.memoryID, owner: operation.ownerUserID, in: store), in: store
         )
         return .terminalFailure("Memory no longer exists")
     }

@@ -159,10 +159,7 @@ struct MemoryPendingOperationHandlerTests {
             context: context()
         )
 
-        guard case .terminalFailure = result else {
-            Issue.record("Expected the write to stop retrying, got \(result)")
-            return
-        }
+        #expect(result == .refused(MemoryRefusal.check.rawValue))
         let local = try #require(await store.load(ownerUserID: ownerUserID, memoryID: memoryID))
         #expect(local.snapshot.title == "Edited title")
     }

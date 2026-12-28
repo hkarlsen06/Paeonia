@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct UpsertMemoryNotePendingOperationHandler: MemoryChangeHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .upsertMemoryNote
 
     private static func canAppend(
@@ -52,7 +52,7 @@ nonisolated struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperation
                 throw error
             }
             guard row.isVisibleMemory else {
-                return try await refresh.acceptRemoval(row, operation, memoryStore: memoryStore)
+                return try await refresh.acceptRemoval(row, operation, memoryStore: memoryStore, context: context)
             }
             try await reconcile(payload, on: row, operation: operation, context: context)
         } catch {
@@ -94,7 +94,7 @@ nonisolated struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperation
     }
 }
 
-nonisolated struct DeleteMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct DeleteMemoryNotePendingOperationHandler: MemoryChangeHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .deleteMemoryNote
 
     private let gateway: any MemoryGateway

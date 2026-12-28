@@ -7,8 +7,8 @@ import Foundation
 //   write didn't touch.
 // - The server refused it because the memory is gone (the partner deleted it): show
 //   the server copy on this device and stop retrying.
-// - A server check refused it (`23514`, such as a title that is too long): stop
-//   retrying and keep the text on this phone, so newer edits are not held up.
+// - The server will never take it as it is (`MemoryRefusal`, such as too many photos):
+//   stop retrying and show the memory as not sent, so newer edits are not held up.
 // Any other failure is thrown, so the outbox retries later. Nothing is marked as a
 // conflict, because a conflicted record would never take server updates again.
 
@@ -45,11 +45,23 @@ nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHand
         }
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
-        var kept = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-        try await MemoryQueuedUploads.send(kept.uploads, with: uploader)
-        // An upload can take minutes, and the person may have removed a photo meanwhile.
-        kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-        let storedID = try await create(kept, queued: payload, operation)
+        let storedID: UUID
+        do {
+            var kept = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            try await MemoryQueuedUploads.send(kept.uploads, with: uploader)
+            // An upload can take minutes, and the person may have removed a photo meanwhile.
+            kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            storedID = try await create(kept, queued: payload, operation)
+        } catch {
+            guard let refusal = MemoryRefusal(error) else { throw error }
+            // An earlier try whose answer was lost can have made the memory. Both partners' phones pick the
+            // same id for the memory of a call, so there it proves nothing.
+            guard payload.callID == nil,
+                  try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) != nil else {
+                return try await refresh.refuseNewMemory(payload.memoryID, refusal, operation, context: context)
+            }
+            storedID = payload.memoryID
+        }
         return try await reconcile(
             OperationAcknowledgment(committed: true, memoryID: storedID), for: operation, context: context
         )
@@ -137,7 +149,7 @@ nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHand
     }
 }
 
-nonisolated struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct UpdateMemoryPendingOperationHandler: MemoryChangeHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .updateMemory
 
     private let gateway: any MemoryGateway
@@ -175,7 +187,7 @@ nonisolated struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHand
                 throw error
             }
             guard row.isVisibleMemory else {
-                return try await refresh.acceptRemoval(row, operation, memoryStore: memoryStore)
+                return try await refresh.acceptRemoval(row, operation, memoryStore: memoryStore, context: context)
             }
             try await resend(payload, onto: row, operation, context: context)
         } catch {
@@ -244,7 +256,7 @@ nonisolated struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHand
     }
 }
 
-nonisolated struct SetMemoryPlacePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct SetMemoryPlacePendingOperationHandler: MemoryChangeHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .setMemoryPlace
 
     private let gateway: any MemoryGateway
@@ -315,16 +327,22 @@ nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandli
         let payload = try JSONDecoder().decodeQueuedPayload(HideMemoryOperationPayload.self, from: requestData)
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
+        if try await refresh.discardRefusedMemory(
+            payload.memoryID, owner: operation.ownerUserID, memoryStore: memoryStore,
+            pendingStore: context.pendingOperationStore
+        ) { return .succeeded }
 
         do {
             _ = try await gateway.hideMemory(payload, operation: operation.operation)
         } catch {
             // The person confirmed the delete, so it wins over an edit the partner made
             // in the meantime. If the memory is already gone, the delete is done.
-            guard refresh.isServerRejection(error),
-                  let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway)
-            else {
-                throw error
+            guard refresh.isServerRejection(error) else { throw error }
+            guard let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) else {
+                // This phone has no copy either when an earlier try discarded a refused memory.
+                guard try await memoryStore.load(ownerUserID: operation.ownerUserID, memoryID: payload.memoryID) == nil
+                else { throw error }
+                return .succeeded
             }
             guard row.isVisibleMemory else {
                 try await memoryStore.saveRemote(
@@ -345,7 +363,7 @@ nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandli
     }
 }
 
-nonisolated struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .attachMemoryMedia
 
     private let gateway: any MemoryGateway
@@ -373,12 +391,12 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperatio
         let refresh = MemoryPendingOperationRefresh.self
         var payload = try JSONDecoder().decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData)
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
-        payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-        try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
-        // An upload can take minutes, and the person may have removed a photo meanwhile.
-        payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-        guard !payload.optimisticMedia.isEmpty else { return .succeeded }
         do {
+            payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
+            // An upload can take minutes, and the person may have removed a photo meanwhile.
+            payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            guard !payload.optimisticMedia.isEmpty else { return .succeeded }
             _ = try await gateway.attachMemoryMedia(payload, operation: operation.operation)
         } catch {
             return try await MemoryPendingOperationRefresh.settleRejectedWrite(
@@ -408,7 +426,7 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperatio
     }
 }
 
-nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct RemoveMemoryMediaPendingOperationHandler: MemoryChangeHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .removeMemoryMedia
 
     private let gateway: any MemoryGateway

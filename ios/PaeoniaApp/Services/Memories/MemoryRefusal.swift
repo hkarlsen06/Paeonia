@@ -1,0 +1,183 @@
+import Foundation
+
+/// Why the server will never take a queued memory write as it is. The queue keeps it as the
+/// write's `lastError`, and "Try again" reads it (`MemoryDataService.sendAgain`).
+nonisolated enum MemoryRefusal: String, Sendable {
+    /// A check on the server, such as too many photos in one memory.
+    case check = "The server refused the memory"
+    /// An upload the server did not take, or no longer has. It deletes one that nothing has used for a week.
+    case upload = "The server does not have an upload of the memory"
+
+    /// Nil when the same write may still get through, such as after a lost connection, too many
+    /// requests, a missing key or a subscription that ended.
+    init?(_ error: any Error) {
+        guard case let PaeoniaConvexError.server(code, message) = error else { return nil }
+        let uploadIsGone = ["media upload reservation is not available", "media asset is not available"]
+        if uploadIsGone.contains(message) {
+            self = .upload
+        } else if code == "23514" {
+            let isUpload = ["asset", "upload", "byte size", "mime type"].contains(where: message.contains)
+            self = isUpload ? .upload : .check
+        } else {
+            return nil
+        }
+    }
+}
+
+/// A change to a memory. While the server refuses the memory itself, there is nothing to change yet,
+/// so the change stays in line behind it.
+nonisolated protocol MemoryChangeHandling: PendingSyncOperationHandling {}
+
+nonisolated extension MemoryChangeHandling {
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        guard let memoryID = operation.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:)) else {
+            return false
+        }
+        return try await MemoryPendingOperationRefresh.isRefused(
+            memoryID, owner: operation.ownerUserID, in: context.pendingOperationStore
+        )
+    }
+}
+
+extension MemoryPendingOperationRefresh {
+    /// The writes to a memory that the server refused, in the order the person made them.
+    nonisolated static func refusedWrites(
+        on memoryID: UUID, owner: UUID, kinds: [SyncPendingOperationKind] = memoryWriteKinds,
+        in pendingStore: any PendingSyncOperationPersisting
+    ) async throws -> [PendingSyncOperationSnapshot] {
+        var refused: [PendingSyncOperationSnapshot] = []
+        for kind in kinds {
+            refused += try await pendingStore.refusedOperations(ownerUserID: owner, kind: kind)
+                .filter { $0.requestData.flatMap(self.memoryID(in:)) == memoryID }
+        }
+        return refused.sorted { $0.isOlder(than: $1) }
+    }
+
+    /// Whether the server refused the new memory itself, so it has no memory to change or comment on.
+    nonisolated static func isRefused(
+        _ memoryID: UUID, owner: UUID, in pendingStore: any PendingSyncOperationPersisting
+    ) async throws -> Bool {
+        try await !refusedWrites(on: memoryID, owner: owner, kinds: [.createMemory], in: pendingStore).isEmpty
+    }
+
+    /// The changes and comments in line behind a new memory.
+    nonisolated static func writesBehind(
+        _ memoryID: UUID, owner: UUID, in pendingStore: any PendingSyncOperationPersisting
+    ) async throws -> [PendingSyncOperationSnapshot] {
+        var behind: [PendingSyncOperationSnapshot] = []
+        for kind in memoryWriteKinds where kind != .createMemory {
+            behind += try await pendingStore.inFlightOperations(ownerUserID: owner, kind: kind)
+                .filter { $0.requestData.flatMap(self.memoryID(in:)) == memoryID }
+        }
+        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
+            behind += try await pendingStore.inFlightOperations(ownerUserID: owner, kind: kind)
+                .filter { $0.commentedMemoryID == memoryID }
+        }
+        return behind
+    }
+
+    /// Ends the tries of a new memory the server refused. What waits behind it goes back in line, because
+    /// a retry date that has passed would start one empty run after another while it waits.
+    nonisolated static func refuseNewMemory(
+        _ memoryID: UUID, _ refusal: MemoryRefusal, _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        let store = context.pendingOperationStore
+        let behind = try await writesBehind(memoryID, owner: operation.ownerUserID, in: store)
+        try await store.requeue(Set(behind.map(\.operation.id)))
+        return .refused(refusal.rawValue)
+    }
+
+    /// The person deleted a memory the server refused. The server never had it, so this phone's copy, its
+    /// queued changes and its files go without asking the server. Returns false for any other memory.
+    nonisolated static func discardRefusedMemory(
+        _ memoryID: UUID, owner: UUID, memoryStore: any MemoryRecordPersisting,
+        pendingStore: any PendingSyncOperationPersisting
+    ) async throws -> Bool {
+        await MemoryWriteLock.shared.take([memoryID])
+        defer { MemoryWriteLock.shared.release([memoryID]) }
+        guard try await isRefused(memoryID, owner: owner, in: pendingStore) else { return false }
+        let writes = try await refusedWrites(on: memoryID, owner: owner, in: pendingStore)
+            + writesBehind(memoryID, owner: owner, in: pendingStore).filter { $0.commentedMemoryID == nil }
+        // The refused memory leaves the queue last, so a crash before that runs this again.
+        try await memoryStore.remove(ownerUserID: owner, memoryID: memoryID)
+        try await discard(writes, in: pendingStore)
+        return true
+    }
+
+    /// Drops refused writes nobody can send any more, with their files.
+    nonisolated static func discard(
+        _ writes: [PendingSyncOperationSnapshot], in pendingStore: any PendingSyncOperationPersisting
+    ) async throws {
+        guard !writes.isEmpty else { return }
+        try await pendingStore.discard(Set(writes.map(\.operation.id)))
+        MemoryQueuedUploads.deleteFiles(of: writes.flatMap(MemoryQueuedUploads.uploads(in:)))
+    }
+
+    /// Whether a newer change that is still in line says everything a refused one did, so nothing of the
+    /// refused one is left to send.
+    nonisolated static func isReplaced(
+        _ operation: PendingSyncOperationSnapshot, on memoryID: UUID, context: SyncContext
+    ) async throws -> Bool {
+        guard let kind = operation.operationKind else { return false }
+        let notes: [SyncPendingOperationKind] = [.upsertMemoryNote, .deleteMemoryNote]
+        var newer: [PendingSyncOperationSnapshot] = []
+        for kind in notes.contains(kind) ? notes : [kind] {
+            newer += try await context.pendingOperationStore
+                .inFlightOperations(ownerUserID: operation.ownerUserID, kind: kind)
+                .filter { $0.requestData.flatMap(self.memoryID(in:)) == memoryID && operation.isOlder(than: $0) }
+        }
+        guard !newer.isEmpty else { return false }
+        switch kind {
+        case .setMemoryPlace, .upsertMemoryNote, .deleteMemoryNote:
+            return true
+        case .updateMemory:
+            let edits = ([operation] + newer).compactMap { write in
+                write.requestData.flatMap { try? JSONDecoder().decode(UpdateMemoryOperationPayload.self, from: $0) }
+            }
+            return edits.first?.isReplaced(by: Array(edits.dropFirst())) == true
+        default:
+            return false
+        }
+    }
+}
+
+extension UpdateMemoryOperationPayload {
+    fileprivate nonisolated func isReplaced(by newer: [Self]) -> Bool {
+        guard let latest = newer.last else { return false }
+        let titleStands = title != baseTitle && latest.title == title
+        let dateStands = memoryDate != baseMemoryDate && latest.memoryDate == memoryDate
+        let described = Set(newer.flatMap(\.photoDescriptions).map(\.mediaAssetID))
+        return !titleStands && !dateStands && photoDescriptions.allSatisfy { described.contains($0.mediaAssetID) }
+    }
+}
+
+extension PendingSyncOperationSnapshot {
+    nonisolated func isOlder(than other: Self) -> Bool {
+        let (mine, theirs) = (operation, other.operation)
+        return mine.localCreatedAt == theirs.localCreatedAt
+            ? mine.clientSequence < theirs.clientSequence
+            : mine.localCreatedAt < theirs.localCreatedAt
+    }
+
+    /// The memory whose chat this queued message goes to.
+    nonisolated var commentedMemoryID: UUID? {
+        guard let requestData else { return nil }
+        let subject: ThreadChatSubject? = switch operationKind {
+        case .createChatThreadWithMessage:
+            try? JSONDecoder().decode(CreateChatThreadPayload.self, from: requestData).subject
+        case .sendThreadMessage:
+            try? JSONDecoder().decode(SendChatMessagePayload.self, from: requestData).subject
+        default: nil
+        }
+        guard case let .memory(memoryID)? = subject else { return nil }
+        return memoryID
+    }
+
+    /// A comment on a memory the server refused has no chat to go to, so it stays in line behind it.
+    nonisolated func isCommentOnRefusedMemory(in context: SyncContext) async throws -> Bool {
+        let store = context.pendingOperationStore
+        guard try await !store.refusedOperations(ownerUserID: ownerUserID, kind: .createMemory).isEmpty,
+              let commentedMemoryID else { return false }
+        return try await MemoryPendingOperationRefresh.isRefused(commentedMemoryID, owner: ownerUserID, in: store)
+    }
+}
