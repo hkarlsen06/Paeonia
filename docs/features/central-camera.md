@@ -20,7 +20,7 @@ The camera is the middle tab. The person takes a picture first and chooses where
 - iOS turns the light off when the microphone joins the camera. `StoryCamera` turns it on again, and the button follows the light's real state. With the light on, the microphone isn't made ready in advance, so a video can start a little later.
 - The partner's avatar has a place in the top right corner (`StoryTopRow`), also in the editor and in a chat's camera. The buttons move only while nothing is being drawn, moved or recorded.
 - Done in the drawing tool is marked `.finishButton`, and no notice from the partner covers it. Beside it the avatar shows only the face and its marks. From the other side a notice stops before it.
-- The Lock Screen button (`CameraControl`) opens `paeonia://camera`, so App Lock, sign-in and the paywall come first.
+- The Lock Screen button (`CameraControl`) opens `paeonia://camera`, so App Lock, sign-in and the paywall come first. Its symbol, `PaeoniaCamera`, has a heart for a lens so it isn't taken for the phone's own camera button.
 
 ## Finding You
 
