@@ -578,8 +578,8 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
     }
 }
 
-private extension LocalMemoryRecord {
-    var isUnavailable: Bool {
+extension LocalMemoryRecord {
+    nonisolated var isUnavailable: Bool {
         deletedAt == nil && moderationStatusRawValue == MemoryModerationStatus.visible.rawValue && title == nil
     }
 }

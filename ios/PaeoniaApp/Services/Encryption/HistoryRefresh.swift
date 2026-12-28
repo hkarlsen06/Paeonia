@@ -55,23 +55,41 @@ actor HistoryRefresh {
         try Task.checkCancellation()
         let scope = SyncStreamScope(kind: .couple, id: couple)
         let revision = Self.revision(access)
-        guard try state(.historyRefresh, owner, scope, in: ModelContext(container))?.lastTieID != revision else {
-            return false
-        }
-        try await rewind(owner: owner, couple: couple, scope: scope, access: access, token: token)
-        // File writes are idempotent. A failure before this commit leaves the refresh retryable.
-        try Task.checkCancellation()
-        try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
-            let context = ModelContext(container)
-            if let memory = try state(.memories, owner, scope, in: context) {
-                memory.lastUpdatedAt = nil
-                memory.lastTieID = nil
+        let hasChanged = try state(.historyRefresh, owner, scope, in: ModelContext(container))?.lastTieID != revision
+        if hasChanged {
+            try await rewind(owner: owner, couple: couple, scope: scope, access: access, token: token)
+            // File writes are idempotent. A failure before this commit leaves the refresh retryable.
+            try Task.checkCancellation()
+            try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+                let context = ModelContext(container)
+                if let memory = try state(.memories, owner, scope, in: context) {
+                    memory.lastUpdatedAt = nil
+                    memory.lastTieID = nil
+                }
+                try stamp(.historyRefresh, owner, scope, revision, in: context)
+                try stamp(.approvedArchive, owner, scope, access.archive, in: context)
+                try context.save()
             }
-            try stamp(.historyRefresh, owner, scope, revision, in: context)
-            try stamp(.approvedArchive, owner, scope, access.archive, in: context)
-            try context.save()
         }
-        return true
+        // An earlier build can have emptied the memories under these same keys. A full phone must not keep the
+        // keys shut, and the next launch tries again.
+        try? refillWaitingMemories(owner: owner, couple: couple, token: token)
+        return hasChanged
+    }
+
+    private func refillWaitingMemories(owner: UUID, couple: UUID, token: LocalPrivacyWriteGuard.Token) throws {
+        let hasFilled = try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            guard try SwiftDataMemoryRecordRepository.refillWaiting(owner: owner, couple: couple, in: context)
+            else { return false }
+            try context.save()
+            // After the save, so a read that overlapped it can't put the old rows back.
+            MemoryRecordCache.shared.clear(ownerUserID: owner)
+            PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
+            return true
+        }
+        if hasFilled { LocalStoreChanges.post(.memories, ownerUserID: owner) }
     }
 
     private func rewind(

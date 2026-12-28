@@ -21,7 +21,7 @@ struct RefusalPhone {
     let records: SwiftDataMemoryRecordRepository
     let service: MemoryDataService
     let model: MemoriesViewModel
-    private let container: ModelContainer
+    let container: ModelContainer
 
     init() async throws {
         container = try PaeoniaLocalStore(inMemory: true).container
@@ -48,15 +48,17 @@ struct RefusalPhone {
         _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil
     ) -> SyncContext {
         SyncContext(
-            session: SyncSession(userID: owner), reason: reason, pendingOperationStore: store ?? queue,
+            session: SyncSession(userID: owner, activeCoupleID: couple), reason: reason,
+            pendingOperationStore: store ?? queue,
             encryption: encryption
         )
     }
 
     /// One run of the queue, and what the screen shows after it. `partners` has a memory the partner made.
+    /// With `receipts` the run checks whose each write is, like the app does, and asks them about old writes.
     func drain(
         _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil,
-        to partners: VisitJoinServer? = nil
+        to partners: VisitJoinServer? = nil, receipts: OperationReceiptLookup? = nil
     ) async throws {
         let server: any MemoryGateway = partners ?? self.server
         let uploads: any MemoryMediaUploading = partners ?? self.uploads
@@ -79,7 +81,8 @@ struct RefusalPhone {
                     gateway: chat, cache: FileThreadChatCache(directoryURL: folder)
                 ),
             ],
-            beginBackgroundTime: { {} }, reloadWidgets: { _ in }
+            access: receipts.map { _ in PendingSyncAccess { [encryption] in try encryption.requireIdentity() } },
+            receiptLookup: receipts, beginBackgroundTime: { {} }, reloadWidgets: { _ in }
         ).push(context: context(reason, through: store))
         await model.load()
     }
