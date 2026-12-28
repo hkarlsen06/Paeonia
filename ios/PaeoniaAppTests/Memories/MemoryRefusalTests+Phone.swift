@@ -334,6 +334,7 @@ actor RefusingMemoryServer: MemoryGateway {
     ) throws -> MemoryRevisionResponse? {
         hides += 1
         try change(payload.memoryID)
+        keep(payload.memoryID, title: memories[payload.memoryID]?.title, deletedAt: Date())
         return nil
     }
 

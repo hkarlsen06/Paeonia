@@ -2,10 +2,10 @@ import Foundation
 import SwiftData
 
 extension SwiftDataMemoryRecordRepository {
-    /// Gives every new memory that waits a fresh try, and fills the ones that `redactHistory` emptied before
-    /// they were sent. Their words and photos are the person's own and still in the queue, which sends nothing
-    /// of a memory that is empty here. Returns whether it filled one. Sending has to stand still meanwhile, and
-    /// the caller clears `MemoryRecordCache` and the queue's cache after it saves.
+    /// Gives every new memory and added photo that waits a fresh try, and fills the new memories that
+    /// `redactHistory` emptied before they were sent. Their words and photos are the person's own and still in
+    /// the queue, which sends nothing of a memory that is empty here. Returns whether it filled one. Sending has
+    /// to stand still meanwhile, and the caller clears `MemoryRecordCache` and the queue's cache after it saves.
     nonisolated static func prepareWaiting(owner: UUID, couple: UUID, in context: ModelContext) throws -> Bool {
         let emptied = try context.fetch(FetchDescriptor<LocalMemoryRecord>(predicate: #Predicate {
             $0.ownerUserID == owner && $0.coupleID == couple && $0.createdByUserID == owner && $0.title == nil
@@ -15,14 +15,20 @@ extension SwiftDataMemoryRecordRepository {
         let queue = Dictionary(grouping: unfinished) { write in
             write.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:))
         }
+        let memoryIDs = queue.keys.compactMap(\.self)
+        let rows = try context.fetch(FetchDescriptor<LocalMemoryRecord>(predicate: #Predicate {
+            $0.ownerUserID == owner && $0.coupleID == couple && memoryIDs.contains($0.memoryID)
+        }))
         var hasFilled = false
         for (memoryID, writes) in queue {
             guard let memory = WaitingMemory(writes, owner: owner, couple: couple) else { continue }
-            // A memory the person deleted while it waited must not reach the partner now.
-            if !writes.contains(where: { $0.operationKind == .hideMemory }) {
-                writes.filter(\.lacksReceipt).forEach { $0.forgetTries() }
+            let row = rows.first { $0.memoryID == memoryID }
+            // One memory that can't be read must not hold back the others.
+            if memory.isNew || row != nil, (try? memory.isDeleted(writes, in: row)) == false {
+                writes.filter { $0.lacksReceipt && (memory.isNew || $0.operationKind == .attachMemoryMedia) }
+                    .forEach { $0.forgetTries() }
             }
-            guard let row = emptied.first(where: { $0.memoryID == memoryID }) else { continue }
+            guard memory.isNew, let row = emptied.first(where: { $0.memoryID == memoryID }) else { continue }
             try memory.fill(row)
             hasFilled = true
         }
@@ -47,23 +53,44 @@ extension SwiftDataMemoryRecordRepository {
     }
 }
 
-/// A memory the server doesn't have yet, put together again from the writes that wait to send it.
+/// What the writes that wait make of a memory. That is all of it when the server doesn't have it yet, and
+/// otherwise only what they change.
 private nonisolated struct WaitingMemory {
-    private var title: String
+    /// Whether the server doesn't have the memory yet.
+    let isNew: Bool
+    private var title = ""
     private var place: MemoryPlace?
     private var note: MemoryNoteSnapshot?
-    private var media: [MemoryMediaSnapshot]
+    private var media: [MemoryMediaSnapshot] = []
     private let owner: UUID
 
-    /// Nil when the server already has the memory, or when its write can't be read and so can't be sent.
+    /// Nil when the write of a new memory can't be read and so can't be sent.
     init?(_ writes: [LocalPendingSyncOperation], owner: UUID, couple: UUID) {
-        guard let create = writes.first(where: { $0.operationKind == .createMemory }),
-              let memory = Self.read(CreateMemoryOperationPayload.self, from: create),
-              memory.coupleID == couple else { return nil }
         self.owner = owner
-        (title, place, media) = (memory.title, memory.place, memory.optimisticMedia)
-        note = memory.noteBody.map { Self.note($0, revision: 1, owner: owner, at: create.localCreatedAt) }
+        let create = writes.first { $0.operationKind == .createMemory }
+        isNew = create != nil
+        if let create {
+            guard let memory = Self.read(CreateMemoryOperationPayload.self, from: create),
+                  memory.coupleID == couple else { return nil }
+            (title, place, media) = (memory.title, memory.place, memory.optimisticMedia)
+            note = memory.noteBody.map { Self.note($0, revision: 1, owner: owner, at: create.localCreatedAt) }
+        }
         for write in writes { replay(write) }
+    }
+
+    /// Whether the person deleted the memory, or something the writes would still send, so none of it may
+    /// reach the partner now. They can take a deletion that stopped out of the queue in the encryption
+    /// settings, and then only the memory on the phone knows of it.
+    func isDeleted(_ writes: [LocalPendingSyncOperation], in row: LocalMemoryRecord?) throws -> Bool {
+        if writes.contains(where: { $0.operationKind == .hideMemory }) { return true }
+        guard let row else { return false }
+        let decoder = JSONDecoder()
+        let gone = Set(try decoder.decode([MemoryMediaSnapshot].self, from: row.mediaData)
+            .filter { $0.deletedAt != nil }.map(\.memoryMediaID))
+        let ownNote = try row.ownNoteData.map { try decoder.decode(MemoryNoteSnapshot.self, from: $0) }
+        return row.deletedAt != nil
+            || media.contains { $0.isVisible && gone.contains($0.memoryMediaID) }
+            || (isNew && note?.visibleBody != nil && ownNote?.deletedAt != nil)
     }
 
     /// Does to the memory what `MemoryDataService` did to it when the person made the change.
@@ -137,8 +164,8 @@ private nonisolated struct WaitingMemory {
 
 private extension LocalPendingSyncOperation {
     /// Whether the app stops the write at its next try, or has done so (`mustConfirmDelivery`). The server keeps
-    /// receipts for 30 days, so the phone can't ask what came of an older try. A new memory needs no answer,
-    /// because the server takes its ID and each of its photos only once. Trying again can't make a second one.
+    /// receipts for 30 days, so the phone can't ask what came of an older try. A new memory or an added photo
+    /// needs no answer, because the server takes each ID only once. Trying again can't make a second one.
     nonisolated var lacksReceipt: Bool {
         guard operationEnvelope.outsideReceiptWindow, !operationEnvelope.isFutureDated, status != .refused
         else { return false }
