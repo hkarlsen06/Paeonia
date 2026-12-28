@@ -34,7 +34,7 @@ struct GuessMySpotPhotoDescriptionReader: View {
                         MediaAlternativeReadout(text: text, isVoice: false, editingTarget: editingTarget,
                                                 alwaysVisible: true)
                     }
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    .paeoniaRowBackground()
                 }
                 .paeoniaGroupedList()
                 .closesOnSwipeRight { isPresented = false }

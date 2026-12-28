@@ -20,7 +20,7 @@ struct GuessMySpotPlacePicker: View {
                     searchSection
                     coordinateSection
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
             .paeoniaGroupedList()
             .navigationTitle(Text(.guessMySpotChoosePlace))

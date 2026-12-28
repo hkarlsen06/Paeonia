@@ -30,7 +30,7 @@ struct NotificationSettingsView: View {
                     lockScreenSection
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         // The time picker row glides in and out with the switch. The switch saves in
         // a task, so the animation sits here instead of around the binding's setter.

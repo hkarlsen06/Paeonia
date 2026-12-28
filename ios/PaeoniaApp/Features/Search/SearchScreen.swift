@@ -88,7 +88,7 @@ struct SearchScreen: View {
                 Button { select(result) } label: {
                     SearchResultRow(result: result, people: people)
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
             if all.count > section.collapsedCount {
                 Button {
@@ -100,7 +100,7 @@ struct SearchScreen: View {
                         .monospacedDigit()
                         .foregroundStyle(.paeoniaAccentPrimary)
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
         } header: {
             Text(section.heading.title)
@@ -145,7 +145,7 @@ struct SearchScreen: View {
                     Button { select(result) } label: {
                         SearchResultRow(result: result, people: people)
                     }
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    .paeoniaRowBackground()
                     .task {
                         if result.id == results.last?.id { await starred.loadMore() }
                     }

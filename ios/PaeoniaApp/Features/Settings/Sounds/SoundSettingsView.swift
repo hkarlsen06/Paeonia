@@ -29,7 +29,7 @@ struct SoundSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.sounds.game")
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .paeoniaGroupedList()
         .toggleStyle(.described)

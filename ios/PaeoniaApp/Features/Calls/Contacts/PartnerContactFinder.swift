@@ -30,7 +30,7 @@ struct PartnerContactFinder: View {
                 } footer: {
                     Text(.callsContactFinderFooter(partnerName))
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
             .paeoniaGroupedList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))

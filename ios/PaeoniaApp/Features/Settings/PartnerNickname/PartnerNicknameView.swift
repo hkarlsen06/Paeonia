@@ -81,7 +81,7 @@ struct PartnerNicknameView: View {
                 Text(.settingsPartnerNicknameFooter)
             }
         }
-        .listRowBackground(Color.paeoniaSurfacePrimary)
+        .paeoniaRowBackground()
     }
 
     private var removeSection: some View {
@@ -100,7 +100,7 @@ struct PartnerNicknameView: View {
             .disabled(editor.isSaving)
             .accessibilityIdentifier("settings.partnerNickname.remove")
         }
-        .listRowBackground(Color.paeoniaSurfacePrimary)
+        .paeoniaRowBackground()
     }
 
     private var holdsUnsavedEdits: Bool {

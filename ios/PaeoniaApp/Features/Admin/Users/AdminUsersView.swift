@@ -46,7 +46,7 @@ struct AdminUsersView: View {
                     Text(.adminUsersSearchTooShort)
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()

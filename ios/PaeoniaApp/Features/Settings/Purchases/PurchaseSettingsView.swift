@@ -17,7 +17,7 @@ struct PurchaseSettingsView: View {
     var body: some View {
         Form {
             detailsSection
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
 
             Section {
                 // Apple's own sheet, so changing or cancelling never leaves the app.
@@ -44,7 +44,7 @@ struct PurchaseSettingsView: View {
             } footer: {
                 Text(.paywallOneSubscription)
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         // The details replace the placeholder with a crossfade, and the rows below glide.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.subscriptionDetailsState)

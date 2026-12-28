@@ -16,7 +16,7 @@ package struct AdminHubView: View {
                 peopleSection
                 logSection
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()

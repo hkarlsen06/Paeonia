@@ -157,6 +157,6 @@ private struct GameDrawingDescriptionSheet: View {
                 }
             }
         }
-        .listRowBackground(Color.paeoniaSurfacePrimary)
+        .paeoniaRowBackground()
     }
 }

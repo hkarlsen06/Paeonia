@@ -16,7 +16,7 @@ struct GuessMySpotSpotSheet: View {
                 } label: {
                     row(round)
                 }
-                .listRowBackground(Color.paeoniaSurfaceSecondary)
+                .paeoniaRowBackground(.paeoniaSurfaceSecondary)
             }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)

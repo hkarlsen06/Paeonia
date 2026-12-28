@@ -36,7 +36,7 @@ struct AdminUserDetailView: View {
                     actionsSection(user)
                     historySection
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
         }
         .listStyle(.insetGrouped)

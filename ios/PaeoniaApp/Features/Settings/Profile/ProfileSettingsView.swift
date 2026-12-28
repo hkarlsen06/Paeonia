@@ -28,11 +28,11 @@ struct ProfileSettingsView: View {
 
             if let signInMethods {
                 SettingsSignInMethodsSection(viewModel: signInMethods)
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    .paeoniaRowBackground()
             }
 
             accountSection
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
         }
         .paeoniaGroupedList()
         .navigationTitle(Text(.settingsProfileSectionTitle))

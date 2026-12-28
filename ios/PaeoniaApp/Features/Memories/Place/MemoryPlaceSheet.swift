@@ -75,7 +75,7 @@ struct MemoryPlaceSheet: View {
                 }
             }
             .foregroundStyle(.paeoniaAccentPrimary)
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
     }
 
@@ -117,7 +117,7 @@ struct MemoryPlaceSheet: View {
                 } label: {
                     row(title: completion.title, subtitle: completion.subtitle, icon: "mappin")
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
         }
     }
@@ -128,7 +128,7 @@ struct MemoryPlaceSheet: View {
         } label: {
             row(title: place.name, subtitle: place.cityAndCountry ?? "", icon: icon)
         }
-        .listRowBackground(Color.paeoniaSurfacePrimary)
+        .paeoniaRowBackground()
     }
 
     private func row(title: String, subtitle: String, icon: String) -> some View {
@@ -157,7 +157,7 @@ struct MemoryPlaceSheet: View {
         Text(message)
             .font(PaeoniaTypography.body)
             .foregroundStyle(.paeoniaTextSecondary)
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
     }
 
     private func pick(_ place: MemoryPlace) {

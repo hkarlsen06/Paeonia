@@ -144,7 +144,7 @@ struct MediaAlternativeEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form { editorContents.listRowBackground(Color.paeoniaSurfacePrimary) }
+            Form { editorContents.paeoniaRowBackground() }
             .paeoniaGroupedList()
             .scrollDismissesKeyboard(.interactively)
             .keyboardDoneBar(isFocused: isEditingText)

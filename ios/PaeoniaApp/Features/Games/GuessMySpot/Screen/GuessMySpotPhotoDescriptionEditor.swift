@@ -28,7 +28,7 @@ struct GuessMySpotPhotoDescriptionEditor: View {
                                 .foregroundStyle(.paeoniaTextSecondary)
                         }
                     }
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    .paeoniaRowBackground()
                 }
                 .paeoniaGroupedList()
                 .navigationTitle(Text(.mediaAccessibilityPhotoDescription))

@@ -23,7 +23,7 @@ struct LicencesView: View {
                 Text(.settingsLicencesMapTitle)
                     .textCase(nil)
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
 
             Section {
                 ForEach(packages) { package in
@@ -39,7 +39,7 @@ struct LicencesView: View {
                 Text(.settingsLicencesIntro)
                     .textCase(nil)
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .paeoniaGroupedList()
         .navigationTitle(Text(.settingsLicencesTitle))

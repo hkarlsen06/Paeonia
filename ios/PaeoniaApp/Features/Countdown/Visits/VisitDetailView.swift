@@ -45,7 +45,7 @@ struct VisitDetailView: View {
                             planningHeader
                         }
                     }
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    .paeoniaRowBackground()
                     listSection
                 }
                 .paeoniaGroupedList()
@@ -126,7 +126,7 @@ struct VisitDetailView: View {
                 Text(.visitListEmpty)
             }
         }
-        .listRowBackground(Color.paeoniaSurfacePrimary)
+        .paeoniaRowBackground()
     }
 
     private func visitHeader(_ visit: Visit, today: LockScreenCalendarDate) -> some View {

@@ -25,7 +25,7 @@ struct PaywallPrivacySheet: View {
         NavigationStack {
             Form {
                 sections
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    .paeoniaRowBackground()
             }
             .paeoniaGroupedList()
             .toggleStyle(.described)

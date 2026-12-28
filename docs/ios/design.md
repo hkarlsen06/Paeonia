@@ -19,7 +19,7 @@ Each color has one job:
 
 Every corner is a role in `PaeoniaRadius`, never a number:
 
-- A card has one corner (`card`, 20), whether it is tall, a tile or a single row. So does a text field or a photo that stands on its own.
+- A card has one corner (`card`, 20), whether it is tall, a tile or a single row. So does a text field or a photo that stands on its own. The rows of a grouped list get it from `paeoniaRowBackground()`, because iOS rounds them with 26.
 - What sits inside a card is sharper (`inside`, 8).
 - Only buttons and small labels are pills (`button`, `chip`). One line of text makes the pill, and a longer text keeps the same ends.
 - Paper that someone writes on has `paper` (12), and a panel that slides in has `panel` (28).

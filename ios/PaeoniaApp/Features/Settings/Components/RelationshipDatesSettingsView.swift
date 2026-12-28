@@ -23,7 +23,7 @@ struct RelationshipDatesSettingsView: View {
                     partnerBirthdayRow
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .paeoniaGroupedList()
         .navigationTitle(Text(.settingsRelationshipDatesTitle))

@@ -325,7 +325,7 @@ extension PiccanteScreen {
                     if game.phase == .biting { nativeBiteButtons }
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
     }
     @ViewBuilder private func nativeTileButton(_ tile: Int, in game: RemotePiccanteGame) -> some View {

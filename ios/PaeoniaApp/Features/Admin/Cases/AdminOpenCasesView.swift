@@ -31,7 +31,7 @@ package struct AdminOpenCasesView: View {
                     problemReportsSection
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()

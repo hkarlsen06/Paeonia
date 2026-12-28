@@ -17,7 +17,7 @@ struct AdminAuditLogView: View {
                     AdminAuditRow(entry: entry)
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()

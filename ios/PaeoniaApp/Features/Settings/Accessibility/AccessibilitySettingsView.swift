@@ -37,7 +37,7 @@ struct AccessibilitySettingsView: View {
             } footer: {
                 Text(.settingsAccessibilityAutomaticFooter)
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .paeoniaGroupedList()
         .toggleStyle(.described)

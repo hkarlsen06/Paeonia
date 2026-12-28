@@ -118,7 +118,7 @@ struct CallPlanEditor: View {
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
     }
 

@@ -31,7 +31,7 @@ struct LocationMapDetails: View {
                     }
                     Button(.homeMapOpenLocations, action: openMaps)
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
+                .paeoniaRowBackground()
             }
             .paeoniaGroupedList()
             .closesOnSwipeRight { dismiss() }

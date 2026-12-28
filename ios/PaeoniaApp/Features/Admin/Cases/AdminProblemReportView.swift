@@ -48,7 +48,7 @@ struct AdminProblemReportView: View {
                 statusSection
                 replySection
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()

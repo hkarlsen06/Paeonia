@@ -50,7 +50,7 @@ struct PartnerStatusSheet: View {
                     status: status, partnerName: partnerName, summary: summary, now: now,
                     locationCapturedAt: locationCapturedAt)
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
+            .paeoniaRowBackground()
         }
         .listSectionSpacing(PaeoniaSpacing.space12)
     }
