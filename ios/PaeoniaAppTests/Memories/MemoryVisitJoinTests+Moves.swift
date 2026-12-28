@@ -53,6 +53,9 @@ extension MemoryVisitJoinTests {
             _ = try await phone.service.attachMemoryMedia(
                 ownerUserID: me, memoryID: waitingID, optimisticMedia: [right], operation: phone.nextOperation()
             )
+            // The app quits right after the memory got the new photo, so it goes before the removal.
+            let emptied = try #require(try await phone.queued(.createMemory).first)
+            _ = try await phone.createHandler.send(emptied, context: phone.context)
         }
         try await phone.drain()
 

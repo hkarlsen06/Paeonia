@@ -202,17 +202,20 @@ struct MemoryRemovedPhotoTests {
 
     /// The server deleted the uploads, which nothing used for a week, so the phone sends new ones by itself.
     @Test(arguments: [Memory.new, .shared])
-    func aRenewalLeavesTheRemovedPhotoOut(memory: Memory) async throws {
+    func aRenewalLeavesTheRemovedVideoOut(memory: Memory) async throws {
         let phone = try await RefusalPhone()
-        let memoryID = try await phone.saveMemory(photos: memory == .new ? 2 : 0)
+        let video = try phone.makeVideo()
+        let memoryID = try await phone.saveMemory(photos: memory == .new ? 1 : 0, video: memory == .new ? video : nil)
         if memory != .new {
             try await phone.drain()
-            #expect(await phone.add(phone.twoPhotos(), to: memoryID))
+            let media = Array(phone.twoPhotos().prefix(1)) + [MemoryDraftMedia(content: .video(video))]
+            #expect(await phone.add(media, to: memoryID))
         }
-        let photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+        let media = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+        let (kept, removed) = (media[0], media[1])
         await phone.server.refuse(Self.internalError)
         try await phone.drain()
-        try await phone.remove(photos[0], from: memoryID)
+        try await phone.remove(removed, from: memoryID)
         await phone.uploads.deleteUnused()
         await phone.server.refuse(nil)
         if memory != .new { try await phone.loseHistory(of: memoryID) }
@@ -220,11 +223,76 @@ struct MemoryRemovedPhotoTests {
         try await phone.drain(.manualRefresh)
 
         // The kept photo went up, was gone, and went up again.
-        #expect(await phone.uploads.tried == [photos[0], photos[1], photos[1], photos[1]])
-        #expect(await phone.server.everShown == [photos[1]])
+        #expect(await phone.uploads.tried == [kept, removed, kept, kept])
+        #expect(await phone.server.everShown == [kept])
+        #expect(!FileManager.default.fileExists(atPath: video.fileURL.path))
         #expect(phone.model.notSentMemoryIDs.isEmpty)
         #expect(try await phone.isIdle())
         #expect(phone.sealedCopies.isEmpty)
+    }
+}
+
+/// What is left when the removal itself is gone, or came from an earlier build.
+extension MemoryRemovedPhotoTests {
+    /// The queue gave up on the removal, such as after tries that ran out of time. The write remembers alone.
+    @Test(arguments: [false, true])
+    func aPhotoStaysOutWhenItsRemovalWasGivenUp(isRefused: Bool) async throws {
+        let phone = try await RefusalPhone()
+        let memoryID = try await phone.saveMemory()
+        try await phone.drain()
+        #expect(await phone.add(phone.twoPhotos(), to: memoryID))
+        let photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+        await phone.server.refuse(URLError(.timedOut))
+        if isRefused {
+            await phone.uploads.refuse(MemoryRefusalTests.tooMany) { [phone] in
+                try? await phone.remove(photos[0], from: memoryID)
+            }
+            try await phone.drain()
+        } else {
+            try await phone.drain()
+            try await phone.remove(photos[0], from: memoryID)
+        }
+        let removal = try #require(try await phone.queue.inFlightOperations(
+            ownerUserID: phone.owner, kind: .removeMemoryMedia
+        ).first)
+        try await phone.queue.markTerminalFailure(
+            clientOperationID: removal.operation.id, errorDescription: "Timed out", at: Date()
+        )
+        await phone.uploads.refuse(nil)
+        await phone.server.refuse(nil)
+        try await phone.loseHistory(of: memoryID)
+        #expect((phone.model.notSentMemoryIDs == [memoryID]) == isRefused)
+        await phone.model.sendAgain(memoryID)
+        try await phone.drain(.manualRefresh)
+
+        #expect(await phone.server.everShown == [photos[1]])
+        #expect(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs == [photos[1]])
+        #expect(try await phone.isIdle())
+        #expect(phone.sealedCopies.isEmpty)
+    }
+
+    /// The build before this one finished the removal and left the photo in the refused write. Only the memory
+    /// on the phone still knows.
+    @Test func aRemovalThatAnEarlierBuildFinishedStillCounts() async throws {
+        let phone = try await RefusalPhone()
+        let memoryID = try await phone.saveMemory()
+        try await phone.drain()
+        #expect(await phone.add(phone.twoPhotos(), to: memoryID))
+        let photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+        await phone.server.refuseMorePhotos(MemoryRefusalTests.tooMany)
+        try await phone.drain()
+        let refused = try #require(try await phone.queue.refusedOperations(
+            ownerUserID: phone.owner, kind: .attachMemoryMedia
+        ).first)
+        try await phone.remove(photos[0], from: memoryID)
+        try await phone.drain()
+        try await phone.queue.rewrite([refused.operation.id: #require(refused.requestData)], discarding: [])
+        await phone.server.refuseMorePhotos(nil)
+        await phone.model.sendAgain(memoryID)
+        try await phone.drain(.manualRefresh)
+
+        #expect(await phone.server.everShown == [photos[1]])
+        #expect(try await phone.isIdle())
     }
 
     /// How a removal from an earlier build left the queue, or didn't.
