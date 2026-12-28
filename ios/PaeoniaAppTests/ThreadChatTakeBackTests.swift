@@ -181,10 +181,12 @@ struct ThreadChatTakeBackTests {
         #expect(await fixture.gateway.lastMediaAssetIDs == nil)
     }
 
-    @Test func aDeleteBehindASendThatNeverReachedTheServerHasNothingToDelete() async throws {
+    /// The send can have ended without its answer, and the paywall empties the chat. So the server decides, which
+    /// answers the same to a message it never had.
+    @Test func aDeleteBehindASendThatLeftTheQueueStillGoesToTheServer() async throws {
         let fixture = ChatTestFixture()
         let service = fixture.makeService()
-        let (send, _) = try await takeBackATriedMessage(fixture, service: service, body: "Never arrived")
+        let (send, _) = try await takeBackATriedMessage(fixture, service: service, body: "Never answered")
         try await fixture.pendingStore.markTerminalFailure(
             clientOperationID: send.id,
             errorDescription: "Refused",
@@ -199,7 +201,7 @@ struct ThreadChatTakeBackTests {
         )
 
         #expect(result == .succeeded)
-        #expect(await fixture.gateway.deletedMessageIDs.isEmpty)
+        #expect(await fixture.gateway.deletedMessageIDs == [send.id])
     }
 
     // MARK: - A message the partner took back

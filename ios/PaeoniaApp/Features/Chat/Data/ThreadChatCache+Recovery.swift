@@ -23,18 +23,18 @@ extension PendingSyncOperationHandling {
         )
         LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
         if isSaved || PaeoniaEncryption.pendingIdentity == nil { return true }
-        // The person deleted it, so it must not come back.
-        if await isTakenBack(operation, context: context) { return true }
         return await recoverChatMessage(
             operation, neverArrived: !operation.hasBeenAttempted, context: context, in: cache
         )
     }
 
-    /// `neverArrived` says that the server took no try of it.
+    /// `neverArrived` says that the server took no try of it. Returns true without putting it back when the person
+    /// deleted it, because then there is nothing to show, and the deletion goes to the server on its own.
     func recoverChatMessage(
         _ operation: PendingSyncOperationSnapshot, neverArrived: Bool = false, context: SyncContext,
         in cache: any ThreadChatCaching
     ) async -> Bool {
+        if await isTakenBack(operation, context: context) { return true }
         let owner = operation.ownerUserID
         let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
         let generation = await cache.recoveryGeneration()

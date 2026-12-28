@@ -61,7 +61,10 @@ extension ThreadChatViewModel {
     /// An attempted send may not have a server row to show the pending delete on yet.
     var hasPendingDeleteWithoutRow: Bool {
         pendingDeletions.bySendOperationID.keys.contains { operationID in
-            !messages.contains { $0.clientOperationID == operationID && $0.isDeleted }
+            let messageID = pendingDeletions.messageIDs[operationID]
+            return !messages.contains {
+                ($0.clientOperationID == operationID || $0.id == messageID) && $0.isDeleted
+            }
         }
     }
 

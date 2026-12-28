@@ -35,31 +35,8 @@ extension ThreadChatService {
         return result
     }
 
-    /// The messages the user took back whose delete the server has not confirmed. A server
-    /// result that still shows one must not bring it back.
     func pendingDeletions(ownerUserID: UUID, subjectID: UUID? = nil) async -> ThreadChatPendingDeletions {
-        let operations = (try? await pendingOperationStore.inFlightOperations(
-            ownerUserID: ownerUserID,
-            kind: .deleteThreadMessage
-        )) ?? []
-        var deletions = ThreadChatPendingDeletions()
-        for operation in operations {
-            guard let data = operation.requestData,
-                  let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data)
-            else { continue }
-            if let subjectID, payload.subjectID != subjectID { continue }
-            let takenBackAt = operation.operation.localCreatedAt
-            switch payload.target {
-            case let .message(messageID):
-                deletions.byMessageID[messageID] = min(deletions.byMessageID[messageID] ?? takenBackAt, takenBackAt)
-            case let .sentBy(operationID):
-                deletions.bySendOperationID[operationID] = min(
-                    deletions.bySendOperationID[operationID] ?? takenBackAt,
-                    takenBackAt
-                )
-            }
-        }
-        return deletions
+        await pendingOperationStore.chatDeletions(ownerUserID: ownerUserID, subjectID: subjectID)
     }
 
     /// The partner took a message back, and this phone heard it in a silent push. The cached
@@ -155,7 +132,10 @@ extension ThreadChatService {
             } else {
                 result = .awaitingConfirmation
                 try await enqueueDeletion(
-                    DeleteChatMessagePayload(subjectID: message.subjectID, target: .sentBy(operationID: operationID)),
+                    DeleteChatMessagePayload(
+                        subjectID: message.subjectID, target: .sentBy(operationID: operationID),
+                        sentMessageID: message.id
+                    ),
                     ownerUserID: ownerUserID,
                     operation: operation
                 )
@@ -200,4 +180,30 @@ extension ThreadChatService {
             return payload.subject.id == subjectID && payload.threadID == nil
         }
     }
+}
+
+extension PendingSyncOperationPersisting {
+    /// The messages the user took back whose delete the server has not confirmed. A server
+    /// result that still shows one must not bring it back.
+    func chatDeletions(ownerUserID: UUID, subjectID: UUID? = nil) async -> ThreadChatPendingDeletions {
+        let operations = (try? await inFlightOperations(ownerUserID: ownerUserID, kind: .deleteThreadMessage)) ?? []
+        var deletions = ThreadChatPendingDeletions()
+        for operation in operations {
+            guard let data = operation.requestData,
+                  let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data)
+            else { continue }
+            if let subjectID, payload.subjectID != subjectID { continue }
+            let takenBackAt = operation.operation.localCreatedAt
+            deletions.byMessageID[payload.messageID, default: takenBackAt].keepEarliest(takenBackAt)
+            if case let .sentBy(operationID) = payload.target {
+                deletions.bySendOperationID[operationID, default: takenBackAt].keepEarliest(takenBackAt)
+                deletions.messageIDs[operationID] = payload.messageID
+            }
+        }
+        return deletions
+    }
+}
+
+private extension Date {
+    nonisolated mutating func keepEarliest(_ other: Date) { self = min(self, other) }
 }

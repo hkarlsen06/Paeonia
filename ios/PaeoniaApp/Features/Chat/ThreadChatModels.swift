@@ -547,22 +547,33 @@ nonisolated struct DeleteChatMessagePayload: Codable, Equatable, Sendable {
     enum Target: Codable, Equatable, Sendable {
         /// A message the phone knows the server has.
         case message(UUID)
-        /// A message whose send was tried and may have reached the server. The server gave it
-        /// an id that this phone does not know until the send finishes, so the delete waits
-        /// for that send.
+        /// A message whose send was tried and may have reached the server. The delete waits for that send.
         case sentBy(operationID: UUID)
     }
 
     let subjectID: UUID
     let target: Target
+    /// The ID that the send gives its message. Nil for `.message`, and in what builds up to 1.1 queued.
+    var sentMessageID: UUID?
+
+    /// The message to delete. Every send names its message itself, and a text takes its operation's ID.
+    var messageID: UUID {
+        switch target {
+        case let .message(id): id
+        case let .sentBy(operationID): sentMessageID ?? operationID
+        }
+    }
 }
 
 /// The messages the user took back whose delete the server has not confirmed, with the
 /// time they were taken back.
 nonisolated struct ThreadChatPendingDeletions: Equatable, Sendable {
     var byMessageID: [UUID: Date] = [:]
-    /// Keyed by the client operation that sent the message.
+    /// Keyed by the client operation that sent the message. `byMessageID` has these messages too, because the
+    /// server's copy names no operation.
     var bySendOperationID: [UUID: Date] = [:]
+    /// The message of each of those sends.
+    var messageIDs: [UUID: UUID] = [:]
 
     var isEmpty: Bool { byMessageID.isEmpty && bySendOperationID.isEmpty }
 

@@ -28,11 +28,8 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
             return .terminalFailure("Missing chat message delete payload")
         }
         let payload = try JSONDecoder().decodeQueuedPayload(DeleteChatMessagePayload.self, from: data)
-        let messageID: UUID
-        switch try await resolve(payload, operation: operation, context: context) {
-        case .waitForSend: return .retry(after: nil)
-        case .nothingToDelete: return .succeeded
-        case let .delete(id): messageID = id
+        guard let messageID = try await messageToDelete(payload, operation: operation, context: context) else {
+            return .retry(after: nil)
         }
         do {
             try await gateway.deleteMessage(messageID: messageID, operation: operation.operation)
@@ -47,49 +44,31 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
         return .succeeded
     }
 
-    private enum Resolution {
-        case delete(messageID: UUID)
-        case waitForSend
-        case nothingToDelete
-    }
-
-    private func resolve(
+    /// Finds the message a tried send made. A copy in the chat cache means the server has it,
+    /// whether the send's answer came back or the live query delivered the message first.
+    /// Without one, a send still in the queue may yet reach the server, so this returns nil. One that is gone from
+    /// the queue may have reached it too, since the paywall empties the cache and a send can end without an answer.
+    /// The server answers the same to a message it never had as to one it deleted.
+    private func messageToDelete(
         _ payload: DeleteChatMessagePayload,
         operation: PendingSyncOperationSnapshot,
         context: SyncContext
-    ) async throws -> Resolution {
-        switch payload.target {
-        case let .message(id):
-            return .delete(messageID: id)
-        case let .sentBy(sendOperationID):
-            return try await resolveSend(sendOperationID, payload: payload, operation: operation, context: context)
-        }
-    }
-
-    /// Finds the message a tried send made. A copy in the chat cache means the server has it,
-    /// whether the send's answer came back or the live query delivered the message first.
-    /// Without one, a send still in the queue may yet reach the server, and one that is gone
-    /// from the queue never did.
-    private func resolveSend(
-        _ sendOperationID: UUID,
-        payload: DeleteChatMessagePayload,
-        operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> Resolution {
+    ) async throws -> UUID? {
+        guard case let .sentBy(sendOperationID) = payload.target else { return payload.messageID }
         let cached = await cache.messages(ownerUserID: operation.ownerUserID, subjectID: payload.subjectID)
         if let sent = cached.first(where: {
             $0.clientOperationID == sendOperationID && $0.delivery == .sent
         }) {
-            return .delete(messageID: sent.id)
+            return sent.id
         }
         for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
             let waiting = try await context.pendingOperationStore.inFlightOperations(
                 ownerUserID: operation.ownerUserID,
                 kind: kind
             )
-            if waiting.contains(where: { $0.operation.id == sendOperationID }) { return .waitForSend }
+            if waiting.contains(where: { $0.operation.id == sendOperationID }) { return nil }
         }
-        return .nothingToDelete
+        return payload.messageID
     }
 
     private func showAsDeleted(

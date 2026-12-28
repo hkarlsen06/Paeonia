@@ -139,7 +139,8 @@ struct ChatUnconfirmedDeliveryTests {
                 operationKind: .deleteThreadMessage, idempotencyScope: "delete",
                 requestData: try JSONEncoder().encode(deletion), coupleID: couple
             ))
-            #expect(await !recover(handler, pending))
+            // The write ends, because the deletion goes to the server on its own.
+            #expect(await recover(handler, pending))
             #expect(await fixture.cache.messages(ownerUserID: owner, subjectID: subject).isEmpty)
         }
     }
