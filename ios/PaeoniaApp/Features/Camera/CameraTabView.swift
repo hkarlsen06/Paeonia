@@ -39,7 +39,7 @@ struct CameraTabView: View {
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
         .task(id: isShowing) {
-            await model.show(isShowing) { bannerCenter.show($0) }
+            await model.show(isShowing, banners: bannerCenter)
         }
         .onChange(of: model.session?.isCurrent) { model.dropEndedSession() }
         // The buttons VoiceOver was on are gone, so it starts from the top of the new ones.

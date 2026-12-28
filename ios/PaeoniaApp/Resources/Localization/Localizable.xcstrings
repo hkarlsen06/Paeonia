@@ -64832,6 +64832,24 @@
         }
       }
     },
+    "stories.error.photoNotTaken" : {
+      "comment" : "Banner in the camera when the phone couldn't finish the photo the person just took. The camera is live again behind it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo wasn't taken. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildet ble ikke tatt. Prøv igjen."
+          }
+        }
+      }
+    },
     "stories.error.photoUnreadable" : {
       "comment" : "Banner when the picked photo can't be used for a story.",
       "extractionState" : "manual",

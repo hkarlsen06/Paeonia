@@ -85,6 +85,7 @@ struct StoryComposerView: View {
         }
         .task {
             model.onMessage = { bannerCenter.show($0) }
+            model.onPhotoFailed = bannerCenter.cameraPhotoFailed
             await model.open()
             guard !Task.isCancelled, !isClosing else { return }
             await destination.restoreComposerDraft { draft in
@@ -154,6 +155,17 @@ struct StoryComposerView: View {
             return
         }
         close(afterSwipe: true)
+    }
+}
+
+extension PaeoniaBannerCenter {
+    /// Shows that a photo wasn't taken, or takes the message away.
+    func cameraPhotoFailed(_ hasFailed: Bool) {
+        if hasFailed {
+            show(.error(message: String(localized: .storiesErrorPhotoNotTaken)), for: .cameraPhoto)
+        } else {
+            dismiss(for: .cameraPhoto)
+        }
     }
 }
 

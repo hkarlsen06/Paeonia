@@ -150,9 +150,13 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
                 let settings = AVCapturePhotoSettings()
                 self.photoRequests[settings.uniqueID] = PhotoRequest(continuation: continuation)
                 self.photoOutput.capturePhoto(with: settings, delegate: self)
+                // The output answers for every photo. If it ever doesn't, the photo has failed.
+                self.queue.asyncAfter(deadline: .now() + Self.longestPhoto) { self.finishPhoto(settings.uniqueID) }
             }
         }
     }
+
+    private static let longestPhoto: TimeInterval = 10
 
     /// Runs on `queue`.
     private func finishPhoto(_ id: Int64) {

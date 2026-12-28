@@ -90,6 +90,8 @@ final class StoryComposerModel {
     var restoredAccessibilityText = ""
     /// Shows an error or a notice to the person.
     @ObservationIgnored var onMessage: (PaeoniaBannerContent) -> Void = { _ in }
+    /// Says that a photo failed, or takes that away when the person makes something new.
+    @ObservationIgnored var onPhotoFailed: (Bool) -> Void = { _ in }
 
     @ObservationIgnored private var holdTask: Task<Void, Never>?
     /// The sound a held press gets ready before it knows photo or video. True once it is ready.
@@ -99,6 +101,8 @@ final class StoryComposerModel {
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
     /// The photo the camera is taking. Cancelled once nobody waits for it.
     @ObservationIgnored private var photoTask: Task<Media?, Never>?
+    /// A photo failed while the person was on another screen, so they hear of it when they are back.
+    @ObservationIgnored private var hasUntoldFailure = false
     @ObservationIgnored private var isAppActive = true
     @ObservationIgnored private(set) var isClosed = false
     @ObservationIgnored private var hasExplainedSilentVideo = false
@@ -202,6 +206,10 @@ final class StoryComposerModel {
     /// while a video is made ready, and the flashlight is on only in the viewfinder.
     func updateCamera(isAppActive: Bool) {
         self.isAppActive = isAppActive
+        if hasUntoldFailure, isAppActive {
+            hasUntoldFailure = false
+            onPhotoFailed(true)
+        }
         guard isCameraArmed else {
             stopCamera()
             return
@@ -460,6 +468,7 @@ extension StoryComposerModel {
     func takePhoto() {
         guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
         PaeoniaHaptics.photoTaken()
+        onPhotoFailed(false)
         let photo = Task.immediate { await Self.photo(from: camera) }
         if let still = still() {
             cameraPreview.hold(still)
@@ -476,8 +485,8 @@ extension StoryComposerModel {
                 media = photo
                 updateCamera(isAppActive: isAppActive)
             } else {
+                hasUntoldFailure = true
                 removeMedia()
-                onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
             }
             return photo
         }
@@ -509,6 +518,7 @@ extension StoryComposerModel {
         // Without a finger on the shutter, such as VoiceOver's record action, nothing would end the hold.
         let isHeld = shutter == .pressed
         shutter = .startingVideo
+        onPhotoFailed(false)
         // Keep the sound attached to the press until the recording takes ownership.
         let preparedSound = soundTask
         await soundRelease?.value

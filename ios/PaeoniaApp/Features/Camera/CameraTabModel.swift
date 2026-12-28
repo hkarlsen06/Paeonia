@@ -46,7 +46,7 @@ final class CameraTabModel {
     }
 
     /// Runs the camera while the tab shows. It ends the session on the way out only when nothing is held.
-    func show(_ isShowing: Bool, onMessage: @escaping (PaeoniaBannerContent) -> Void) async {
+    func show(_ isShowing: Bool, banners: PaeoniaBannerCenter) async {
         self.isShowing = isShowing
         dropEndedSession()
         guard isShowing else {
@@ -63,7 +63,8 @@ final class CameraTabModel {
             composer.updateCamera(isAppActive: true)
         } else {
             let composer = StoryComposerModel()
-            composer.onMessage = onMessage
+            composer.onMessage = { banners.show($0) }
+            composer.onPhotoFailed = banners.cameraPhotoFailed
             self.composer = composer
             await composer.open()
             guard self.composer === composer else { return }

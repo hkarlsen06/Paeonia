@@ -64,6 +64,8 @@ final class CoupleChatJourneyUITests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 10), app.debugDescription)
         share.tap()
         let send = app.buttons["camera.send.send"]
+        // The editor takes no touches just after it opens, and the first tap can come that early.
+        if !send.waitForExistence(timeout: 2) { share.tap() }
         XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(send.isEnabled)
         app.buttons["camera.send.justUs"].tap()

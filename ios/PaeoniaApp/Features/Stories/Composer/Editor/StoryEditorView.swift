@@ -45,6 +45,9 @@ struct StoryEditorView: View {
     @State private var isPulling = false
     /// The media is on its way out after a swipe down.
     @State private var isDiscarding = false
+    /// The editor opens under the finger that just took the photo. A second quick press on the shutter
+    /// must not write words, or send the photo in a chat.
+    @State private var isSettled = false
     @FocusState private var focusedTextID: UUID?
     @Namespace private var textSpace
     @Environment(\.displayScale) private var displayScale
@@ -92,6 +95,11 @@ struct StoryEditorView: View {
                 bin
                     .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
+        }
+        .allowsHitTesting(isSettled || editor.still == nil)
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            isSettled = true
         }
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $isShowingDescription) {
