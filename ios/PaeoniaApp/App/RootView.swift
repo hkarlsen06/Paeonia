@@ -195,11 +195,7 @@ struct RootView: View {
                 showForegroundNotice(notice)
             }
             .onChange(of: viewModel.state) { previous, state in
-                stateChanged(to: state)
-                // The couple has a subscription again, so a streak payment that waited for one counts now.
-                if allowsSystemIntegrations, previous == .pairedPaywalled, state == .paired {
-                    Task { await PaeoniaStoreKitService.shared.recoverPendingStreakRestores() }
-                }
+                stateChanged(from: previous, to: state)
             }
             .onChange(of: locationUpdateInputs, initial: true) { _, inputs in
                 locationUpdateInputsChanged(to: inputs)
@@ -229,6 +225,7 @@ struct RootView: View {
                 // A no given on another phone stops counting here too.
                 if phase == .active, allowsSystemIntegrations {
                     NetworkReconnectSignal.shared.notifyForegrounded()
+                    resendWaitingStreakPayment()
                     Task {
                         await usageSharing.refresh()
                     }

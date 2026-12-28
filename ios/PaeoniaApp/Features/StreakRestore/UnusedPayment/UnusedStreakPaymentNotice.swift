@@ -13,7 +13,8 @@ struct UnusedStreakPaymentNotice: ViewModifier {
     func body(content: Content) -> some View {
         let next = isInFront ? service.unusedStreakPayments.first : nil
         content
-            .task(id: next) {
+            // Another answer can come while a notice is open, and then waits for it to close.
+            .task(id: shown == nil ? next : nil) {
                 guard let next, shown == nil else { return }
                 while isCovered() {
                     do { try await Task.sleep(for: .seconds(1)) } catch { return }

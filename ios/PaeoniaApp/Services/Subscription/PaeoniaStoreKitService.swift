@@ -14,6 +14,8 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
     private(set) var products: [Product] = []
     private(set) var unusedStreakPayments: [UnusedStreakPayment] = []
+    /// When the server last said that a streak payment waits for a subscription. Nil when none does.
+    @ObservationIgnored private var streakPaymentWaitedAt: Date?
 
     private let clientProvider: PaeoniaConvexClientProvider
     private let defaults: UserDefaults
@@ -38,6 +40,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
         self.userID = userID
         appAccountToken = nil
         unusedStreakPayments = []
+        streakPaymentWaitedAt = nil
         startTransactionListener()
     }
 
@@ -49,6 +52,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
         userID = nil
         appAccountToken = nil
         unusedStreakPayments = []
+        streakPaymentWaitedAt = nil
     }
 
     func loadProducts() async throws {
@@ -280,7 +284,8 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     }
 
     func closeUnusedStreakPayment(_ payment: UnusedStreakPayment) {
-        unusedStreakPayments.removeAll { $0.id == payment.id }
+        // A final answer that came while the buyer read that the payment waits still has to be read.
+        unusedStreakPayments.removeAll { $0 == payment }
         guard payment.reason.isFinal else {
             defaults.set(waitingPaymentsRead + [String(payment.id)], forKey: Self.waitingPaymentsReadKey)
             return
@@ -304,7 +309,16 @@ extension PaeoniaStoreKitService {
         defaults.stringArray(forKey: Self.waitingPaymentsReadKey) ?? []
     }
 
+    /// Sends a payment again that waited for a subscription. `accessReturned` sends it at once. Without it,
+    /// the last answer must be ten minutes old, because the server counts these with the subscription purchases.
+    func resendWaitingStreakPayment(accessReturned: Bool) async {
+        guard let streakPaymentWaitedAt,
+              accessReturned || streakPaymentWaitedAt < .now.addingTimeInterval(-600) else { return }
+        await recoverPendingStreakRestores()
+    }
+
     private func tellBuyer(about payment: UnusedStreakPayment) {
+        streakPaymentWaitedAt = payment.reason.isFinal ? nil : .now
         unusedStreakPayments.removeAll { $0.id == payment.id }
         guard payment.reason.isFinal || !waitingPaymentsRead.contains(String(payment.id)) else { return }
         unusedStreakPayments.append(payment)
@@ -514,6 +528,7 @@ extension PaeoniaStoreKitService {
             )
 
             unusedStreakPayments.removeAll { $0.id == transaction.id }
+            streakPaymentWaitedAt = nil
             return response.restoredCount
         } catch {
             // It stays unfinished until the notice is closed. Someone who signed in meanwhile never reads it.

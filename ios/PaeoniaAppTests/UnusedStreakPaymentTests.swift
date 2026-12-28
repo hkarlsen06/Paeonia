@@ -79,9 +79,31 @@ extension PurchaseWithoutAccountTests {
         #expect(reopened.unusedStreakPayments.isEmpty)
         #expect(await shop.unfinished() == 1)
 
+        // The server has just said no, so opening the app again doesn't ask. The subscription's return does.
         shop.server.refuseStreakPayment(nil)
-        #expect(await reopened.recoverPendingStreakRestores() == 12)
+        await reopened.resendWaitingStreakPayment(accessReturned: false)
+        #expect(await shop.unfinished() == 1)
+        await reopened.resendWaitingStreakPayment(accessReturned: true)
         #expect(await shop.unfinished() == 0)
+    }
+
+    /// The partner's payment brings the streak back while the buyer still reads that their own waits.
+    @Test func aFinalAnswerStaysWhenTheBuyerClosesTheNoticeBeforeIt() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        shop.server.refuseStreakPayment(
+            UnusedStreakPayment.Reason.needsSubscription.rawValue, code: "no_entitled_couple"
+        )
+        try await shop.buyStreak()
+        shop.service.configure(userID: shop.server.account.uuidString)
+        #expect(await waitUntil { @MainActor in !shop.service.unusedStreakPayments.isEmpty })
+        let open = try #require(shop.service.unusedStreakPayments.first)
+
+        shop.server.refuseStreakPayment(UnusedStreakPayment.Reason.alreadyBack.rawValue)
+        await shop.service.resendWaitingStreakPayment(accessReturned: true)
+        shop.service.closeUnusedStreakPayment(open)
+        #expect(shop.service.unusedStreakPayments.map(\.reason) == [.alreadyBack])
+        #expect(await shop.unfinished() == 1)
     }
 
     @Test func theNoticeIsOnlyForTheBuyer() async throws {

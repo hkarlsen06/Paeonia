@@ -177,8 +177,15 @@ extension RootView {
         }
     }
 
-    func stateChanged(to state: AppState) {
+    /// A streak payment that waited for a subscription counts once the couple has one again.
+    func resendWaitingStreakPayment(accessReturned: Bool = false) {
+        guard allowsSystemIntegrations, viewModel.state == .paired else { return }
+        Task { await PaeoniaStoreKitService.shared.resendWaitingStreakPayment(accessReturned: accessReturned) }
+    }
+
+    func stateChanged(from previous: AppState, to state: AppState) {
         dismissResolvedBanners(in: state)
+        if previous == .pairedPaywalled { resendWaitingStreakPayment(accessReturned: true) }
         if state != .paired {
             permissionPrimerCoordinator.dismiss()
             permissionPrimerCoordinator.resumeFirstSteps(for: nil)
