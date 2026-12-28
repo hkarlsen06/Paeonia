@@ -14,6 +14,9 @@ package nonisolated enum PartnerOverlayRegion {
     case title
     /// Buttons that belong together in a top row the screen draws itself. A notice covers all of them or none.
     case barButtons
+    /// Buttons in a tab's corners. They are kept clear of like `avoid`, but where the person puts the
+    /// avatar there counts for the other tabs too, as when it is moved from side to side in a toolbar.
+    case cornerButtons
     /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
     case banner
 }

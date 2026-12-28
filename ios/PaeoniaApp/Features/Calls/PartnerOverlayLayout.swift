@@ -120,7 +120,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             visit = visit ?? .screen(id)
             if region == .tools { tools = rect }
             occupied.append(rect)
-        case .banner: occupied.append(rect)
+        case .banner, .cornerButtons: occupied.append(rect)
         // A notice asks where these are (`PartnerTopRow`), and the avatar never moves for them.
         case .title, .barButtons: break
         case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar, .partnerPicture, .openSpace:

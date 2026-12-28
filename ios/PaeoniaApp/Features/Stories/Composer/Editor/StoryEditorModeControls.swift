@@ -8,6 +8,8 @@ struct StoryEditorIdleControls: View {
     let partnerName: String
     let explainer: LocalizedStringResource?
     let isInCameraTab: Bool
+    /// The person moves words, crops with a pinch or pulls the picture.
+    let isCanvasBusy: Bool
     @Binding var isShowingDescription: Bool
     /// Opens "Send to" (`CameraSendSheet`).
     @Binding var isPickingPlaces: Bool
@@ -15,6 +17,7 @@ struct StoryEditorIdleControls: View {
     let discard: () -> Void
     let onPosted: () -> Void
 
+    @Environment(\.partnerOverlayTabIsActive) private var isFrontTab
     @AccessibilityPresentation(.media) private var showsMediaDescriptions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -22,29 +25,23 @@ struct StoryEditorIdleControls: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            HStack(alignment: .top) {
+            StoryTopRow(isHeld: isCanvasBusy) {
                 StoryEditorButton(
                     systemImage: "xmark",
                     label: editor.isVideo ? .storiesEditorDiscardVideo : .storiesEditorDiscardPhoto,
                     action: discard
                 )
                 .accessibilityIdentifier("story.composer.discardMedia")
-                Spacer()
+            } trailing: {
                 rail
-                    // As much room as the live camera's buttons take, so the partner's avatar stays put.
-                    .padding(isInCameraTab ? PaeoniaSpacing.space12 : 0)
-                    .partnerOverlayRegion(.avoid)
-                    .padding(isInCameraTab ? -PaeoniaSpacing.space12 : 0)
             }
-            // An iPad window's own buttons sit in this corner.
-            .containerCornerOffset(.leading, sizeToFit: true)
             Spacer(minLength: 0)
-            explanation
-            actions.layoutPriority(1).partnerOverlayRegion(.controls)
+            Group {
+                explanation
+                actions.layoutPriority(1).paeoniaBannerBottomEdge(isActive: isFrontTab)
+            }
+            .padding(.horizontal, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space16)
         }
-        // In the camera tab the corner buttons take the live camera's places.
-        .padding(.horizontal, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space16)
-        .padding(.top, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaSpacing.space8)
         .disabled(editor.work != .idle || destination.isPosting)
     }
@@ -204,6 +201,8 @@ struct StoryTextEditingControls: View {
                 .accessibilityAction { endEditing() }
                 .accessibilitySortPriority(-1)
                 .accessibilityIdentifier("story.editor.textDone")
+            StoryTopRow(isHeld: false) { StoryTopRowGap() } trailing: { EmptyView() }
+                .frame(maxHeight: .infinity, alignment: .top)
             editing
         }
         // In the pass that moves the keyboard, so the controls move with it.
@@ -392,28 +391,28 @@ struct StoryDrawingControls: View {
 
     private static let tools = WidgetDrawingTool.allCases.filter { !$0.isFill }
 
+    @Environment(\.partnerOverlayTabIsActive) private var isFrontTab
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let isDrawing = editor.pen.isStrokeInProgress
         VStack(spacing: PaeoniaSpacing.space8) {
-            HStack {
+            StoryTopRow(isTrailingBeside: true, isHeld: isDrawing) {
                 toolsToggle
-                Spacer()
-                if !editor.hidesDrawingTools {
-                    Button {
-                        StoryEditorView.animate(reduceMotion) { editor.finishDrawing() }
-                    } label: {
-                        Text(.commonDone).font(PaeoniaTypography.button)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("story.editor.drawDone")
-                    .opacity(isDrawing ? 0 : 1)
-                    .transition(.opacity)
+            } trailing: {
+                Button {
+                    StoryEditorView.animate(reduceMotion) { editor.finishDrawing() }
+                } label: {
+                    Text(.commonDone).font(PaeoniaTypography.button)
                 }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityIdentifier("story.editor.drawDone")
+                // Taller than the round buttons in the row, so center it on them.
+                .frame(height: PaeoniaSpacing.compactButtonHeight)
+                // Hidden, it keeps its room, so the partner's avatar stays put.
+                .opacity(isDrawing || editor.hidesDrawingTools ? 0 : 1)
             }
-            .containerCornerOffset(.leading, sizeToFit: true)
             Spacer()
             if !editor.hidesDrawingTools {
                 VStack(spacing: PaeoniaSpacing.space8) {
@@ -422,7 +421,8 @@ struct StoryDrawingControls: View {
                     WidgetDrawingSizeControlsView(viewModel: editor.pen)
                         .paeoniaGlassEffect(.regular, in: Capsule(style: .continuous))
                 }
-                .partnerOverlayRegion(.controls)
+                .paeoniaBannerBottomEdge(isActive: isFrontTab)
+                .padding(.horizontal, PaeoniaSpacing.space16)
                 .opacity(isDrawing ? 0 : 1)
                 .transition(.opacity)
             }
@@ -430,8 +430,7 @@ struct StoryDrawingControls: View {
         // Faded tools take no taps.
         .allowsHitTesting(!isDrawing)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isDrawing)
-        .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.vertical, PaeoniaSpacing.space8)
+        .padding(.bottom, PaeoniaSpacing.space8)
     }
 
     private var toolsToggle: some View {

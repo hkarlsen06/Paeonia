@@ -4,7 +4,7 @@ import SwiftUI
 /// The story composer's camera, filling the whole screen. A tap focuses where it lands, a double
 /// tap switches camera, a pinch zooms and a swipe to the right closes it. The close button sits in
 /// the top left corner, and the switch-camera, flashlight and photo library buttons in a column in
-/// the top right. The round shutter sits at the bottom center. The zoom slider shows above it while a pinch zooms, and
+/// the top right, under the partner's avatar (`StoryTopRow`). The round shutter sits at the bottom center. The zoom slider shows above it while a pinch zooms, and
 /// fades a moment after. With extra controls it stays in reach without a pinch. The shutter's left side is
 /// kept clear for sliding to lock a video. Without camera access it says why and offers Settings.
 /// A recording that could not be made ready offers Try again and Delete.
@@ -25,6 +25,7 @@ struct StoryViewfinder: View {
     @State private var isDraggingZoom = false
     @State private var torchInFlight = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.partnerOverlayTabIsActive) private var isFrontTab
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -44,10 +45,16 @@ struct StoryViewfinder: View {
         // The controls stay inside the safe area, and the picture behind them fills the screen.
         Color.clear
             .overlay { cameraStatus }
-            .overlay(alignment: .topLeading) { if let onClose { closeButton(onClose) } }
-            .overlay(alignment: .topTrailing) { rail.partnerOverlayRegion(.avoid) }
+            .overlay(alignment: .top) {
+                StoryTopRow(isHeld: model.isRecording) {
+                    // The editor's close button comes in the same corner.
+                    if let onClose { closeButton(onClose) } else { StoryTopRowGap() }
+                } trailing: {
+                    rail
+                }
+            }
             .overlay(alignment: .bottom) {
-                if isLive { shutterArea.partnerOverlayRegion(.controls) }
+                if isLive { shutterArea.paeoniaBannerBottomEdge(isActive: isFrontTab) }
             }
             .darkStatusBarText(model.wantsDarkStatusBar && isLive && model.showsLivePreview && !model.isDimmed)
             .background { stage.closing(with: closeSwipe).ignoresSafeArea() }
@@ -200,9 +207,6 @@ struct StoryViewfinder: View {
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
         .accessibilityLabel(Text(.commonClose))
         .accessibilityIdentifier("story.composer.cancel")
-        .padding(PaeoniaSpacing.space12)
-        // An iPad window's own buttons sit in this corner.
-        .containerCornerOffset(.leading)
     }
 
     /// Switch camera, flashlight and the photo library, top to bottom. The flashlight stays while a
@@ -237,7 +241,6 @@ struct StoryViewfinder: View {
             .disabled(isBusy || model.failedRecording != nil)
             .opacity(model.isRecording ? 0 : 1)
         }
-        .padding(PaeoniaSpacing.space12)
     }
 
     private var torchButton: some View {

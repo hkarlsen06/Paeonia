@@ -293,7 +293,8 @@ struct StoryEditorView: View {
         case .idle:
             StoryEditorIdleControls(
                 editor: editor, destination: destination, partnerName: partnerName, explainer: explainer,
-                isInCameraTab: isInCameraTab, isShowingDescription: $isShowingDescription,
+                isInCameraTab: isInCameraTab, isCanvasBusy: isCanvasBusy,
+                isShowingDescription: $isShowingDescription,
                 isPickingPlaces: $isPickingPlaces, startText: { startText(at: nil) },
                 discard: requestDiscard, onPosted: posted
             )
