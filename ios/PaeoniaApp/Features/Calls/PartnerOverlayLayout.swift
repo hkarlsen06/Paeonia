@@ -140,6 +140,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     }
 
     var currentVisit: Visit? { slide == 1 ? .justUs : visit }
+    /// The cover this is the layout of, or nil on the app's own screens.
+    var coverID: Visit? { isCover ? visit : nil }
 }
 
 nonisolated struct PartnerPosition: Equatable {

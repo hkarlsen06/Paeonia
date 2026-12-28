@@ -21,6 +21,9 @@ struct PresencePillLayer: View {
     @State var tabHold: TabHold?
     /// The avatar's width with the pill under it, which it slides past its edge to tuck away.
     @State var pillWidth: CGFloat = 0
+    /// The height of the tab that a cover tucked the avatar into. It stays there until it would hide something
+    /// or turns back into the avatar.
+    @State var coverTabY: CGFloat?
     /// Where the avatar stands until a cover that just started to open has been measured.
     @State private var lastStanding = AvatarStanding()
     /// The avatar has come in from its edge. It waits past the edge until the layer first shows,
@@ -129,8 +132,7 @@ struct PresencePillLayer: View {
 extension PresencePillLayer {
     private var panelDrag: PartnerOverlayScene.Slide { overlay.surroundings.panelDrag }
 
-    /// Tucked away for a cover, the avatar only slides sideways past its edge, so it leaves from its
-    /// place and comes back to it.
+    /// Tucked away for a cover, the avatar keeps its place, so it leaves from there and comes back to it.
     private func avatarLayout(in proxy: GeometryProxy, standing: AvatarStanding) -> AvatarLayout {
         var layout = avatarLayout(in: overlay.placement(in: proxy, over: standing.ground))
         if panelDrag.progress > 0, layout.placement.layout.visit == .gameChat {
@@ -142,6 +144,10 @@ extension PresencePillLayer {
         let hadTab = model.isPutAway || layout.position.needsTab
         if hadTab { layout.tabStart = layout.placement.tabHeight(at: layout.tabStart, edge: overlay.spot.edge) }
         layout.tabPlacement = overlay.placement(in: proxy, over: hadTab ? .underPopup : .front)
+        if model.isTuckedByCover, let coverTabY {
+            layout.tabStart = coverTabY
+            layout.holdsTab = standing.tuckEdge == nil || overlay.surroundings.isMeasuring
+        }
         return layout
     }
 
@@ -151,6 +157,7 @@ extension PresencePillLayer {
         transaction.disablesAnimations = !animated
         withTransaction(transaction) {
             lastStanding = standing
+            if standing.tuckEdge == nil { coverTabY = nil }
             model.makeRoom(at: standing.tuckEdge)
         }
     }

@@ -12,11 +12,20 @@ extension PresencePillLayer {
             return carriedOffset(
                 edge: edge, translation: translation, in: placement, tabY: tabY(edge: edge, in: layout))
         }
-        // For a cover it goes straight out and back, wherever the cover's buttons put the tab.
-        if model.isTuckedByCover { return CGSize(width: pastEdge(edge, in: placement), height: 0) }
+        if model.isTuckedByCover { return reduceMotion ? .zero : wayToTab(edge: edge, in: layout) }
         let row = placement.center(of: position(in: placement).spot, bubble: PresenceAvatar.outerSize)
         let alongEdge = tabY(edge: edge, in: layout) - row.y
         return CGSize(width: pastEdge(edge, in: placement), height: alongEdge)
+    }
+
+    /// From the avatar's place to its tab's. A cover turns one into the other on the way, so they move as one
+    /// thing, with the avatar's round side where the tab's is.
+    private func wayToTab(edge: HorizontalEdge, in layout: AvatarLayout) -> CGSize {
+        let placement = layout.placement
+        let row = placement.center(of: position(in: placement).spot, bubble: PresenceAvatar.outerSize)
+        let inward = PresenceTab.size.width - PresenceAvatar.outerSize.width * layout.position.scale / 2
+        let x = edge == .leading ? inward : placement.size.width - inward
+        return CGSize(width: x - row.x, height: tabY(edge: edge, in: layout) - row.y)
     }
 
     /// How far the avatar moves sideways to sit just past `edge`, shadow and all.
@@ -59,7 +68,8 @@ extension PresencePillLayer {
             of: CallBubbleSpot(edge: edge, height: .center(y + height)), bubble: PresenceAvatar.outerSize).y
     }
 
-    private func restingTabY(edge: HorizontalEdge, in layout: AvatarLayout) -> CGFloat {
+    func restingTabY(edge: HorizontalEdge, in layout: AvatarLayout) -> CGFloat {
+        guard !layout.holdsTab else { return layout.tabStart }
         let placement = layout.tabPlacement
         // A tab slid along its edge over this cover stays where it was dropped.
         let wasSlid = placement.layout.currentVisit.flatMap { overlay.bubble.adjustments[$0]?.spot } != nil
@@ -84,16 +94,30 @@ extension PresencePillLayer {
             .gesture(tabDrag(edge: edge, fromY: y, in: placement))
             .accessibilityAction { reveal(in: placement) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.tabFrame = $0 }
+            .onChange(of: model.isTuckedByCover ? y : nil, initial: true) { _, y in coverTabY = y }
             .position(x: x, y: tabY(edge: edge, in: layout))
+            .transition(tabTransition(edge: edge, pastEdge: pastEdge, in: layout))
+    }
+
+    private func tabTransition(edge: HorizontalEdge, pastEdge: CGFloat, in layout: AvatarLayout) -> AnyTransition {
+        guard !reduceMotion else { return .opacity.animation(Self.tabFade) }
+        guard model.isTuckedByCover else {
             // It slides out of the edge once the avatar has gone past it, and goes as soon as the
             // avatar comes out.
-            .transition(reduceMotion ? .opacity : .asymmetric(
+            return .asymmetric(
                 insertion: .offset(x: pastEdge).animation(PaeoniaMotion.callOverlay.delay(0.15)),
-                removal: .opacity.animation(Self.tabFade)
-            ))
+                removal: .opacity.animation(Self.tabFade))
+        }
+        let way = wayToTab(edge: edge, in: layout)
+        let travel = AnyTransition.offset(x: -way.width, y: -way.height).animation(PaeoniaMotion.callOverlay)
+        return .asymmetric(
+            insertion: travel.combined(with: .opacity.animation(Self.tabFade.delay(Self.tabTurnDelay))),
+            removal: travel.combined(with: .opacity.animation(Self.tabFade)))
     }
 
     static let tabFade = PaeoniaMotion.buttonPress
+    /// On its way to the edge, the avatar is itself until it is nearly there.
+    static let tabTurnDelay: TimeInterval = 0.14
 
     /// The tab slides up and down its edge with the finger and stays where it is dropped. A pull in
     /// from the edge takes the avatar out under the finger, and it settles as it does after a drag

@@ -26,6 +26,9 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     private(set) var isCovered = false
     /// A cover's bar and marks are known a moment after it starts to open. Until then the avatar stays put.
     private(set) var isMeasuring = false
+    /// A finger has hold of the front cover, or let go of it a moment ago. Until the cover closes or is back
+    /// at rest, it counts as where it was, so the avatar doesn't follow it down or make way for it.
+    @ObservationIgnored private var isHeld = false
     /// The avatar stands in for the partner's own picture on the front screen.
     var avatarIsInPicture = false
     var slide = Slide()
@@ -39,6 +42,12 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     /// The toolbar places of the screen that is on its way out. Its bar reshapes them as it goes.
     private(set) var leaving: Set<ObjectIdentifier> = []
 
+    @ObservationIgnored private let finger = PartnerSheetFinger()
+    /// Counts the times a finger took hold of a cover or let it go.
+    @ObservationIgnored private var holds = 0
+    @ObservationIgnored private var openings = 0
+    /// The views that measure the marks, to ask them again once a cover is back at rest.
+    @ObservationIgnored private let markers = NSHashTable<UIView>.weakObjects()
     @ObservationIgnored private var pushes = 0
     /// Each tab's navigation and the screens it last had, the front one last.
     @ObservationIgnored private var stacks: [ObjectIdentifier: [ObjectIdentifier]] = [:]
@@ -57,6 +66,7 @@ final class PartnerOverlayScene: PartnerRegionTracking {
         let known = marks[id]
         let mark = Mark(
             region: region, frame: frame, owner: owner.map(ObjectIdentifier.init), order: known?.order ?? nextOrder)
+        if isHeld, known != nil, let cover, mark.owner == cover.id { return }
         if known == nil { nextOrder += 1 }
         if known != mark { marks[id] = mark }
         if owner != nil, cover?.id == mark.owner { refreshCovers() }
@@ -66,6 +76,7 @@ final class PartnerOverlayScene: PartnerRegionTracking {
         let owner = Array(PaeoniaAppWindow.presentedControllers).last { controller in
             controller.viewIfLoaded.map { view.isDescendant(of: $0) } == true
         }
+        markers.add(view)
         report(id: id, region: region, frame: frame, owner: owner)
     }
 
@@ -97,12 +108,15 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     }
 
     func open(_ controller: UIViewController) {
-        refreshCovers(opening: controller)
         isMeasuring = true
+        openings += 1
+        let opening = openings
+        refreshCovers(opening: controller)
         Task {
             try? await Task.sleep(for: .milliseconds(100))
-            refreshCovers()
+            guard opening == openings else { return }
             isMeasuring = false
+            refreshCovers()
         }
     }
 
@@ -112,10 +126,27 @@ final class PartnerOverlayScene: PartnerRegionTracking {
             closing = controller
             return refreshCovers()
         }
+        hold(true)
         swipe.notifyWhenInteractionChanges { [weak self, weak controller] context in
+            self?.hold(false)
             guard !context.isCancelled else { return }
             self?.closing = controller
             self?.refreshCovers()
+        }
+    }
+
+    /// A finger took hold of the front cover or let it go. UIKit moves the cover on to where it comes to rest
+    /// in a moment, or says that it closes, so what is measured counts again only then.
+    private func hold(_ isDown: Bool) {
+        holds += 1
+        guard !isDown else { return isHeld = true }
+        let release = holds
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard release == holds else { return }
+            isHeld = false
+            markers.allObjects.forEach { $0.setNeedsLayout() }
+            refreshCovers()
         }
     }
 
@@ -128,13 +159,19 @@ final class PartnerOverlayScene: PartnerRegionTracking {
         closing = nil
         refreshCovers()
         guard !isCovered else { return }
+        holds += 1
+        isHeld = false
         covered.forEach(remove)
     }
 
     func refreshCovers(opening: UIViewController? = nil) {
         let covers = PartnerOverlayCovers(opening: opening, closing: closing)
-        if cover != covers.screen { cover = covers.screen }
-        if popup != covers.popup { popup = covers.popup }
+        finger.follow(covers.front) { [weak self] in self?.hold($0) }
+        // A cover that opens counts once it is measured, and one under a finger as it was.
+        let staysPut = isMeasuring ? cover.map { covers.ids.contains($0.id) } ?? true
+            : isHeld && cover != nil && covers.screen?.id == cover?.id
+        if !staysPut, cover != covers.screen { cover = covers.screen }
+        if !isMeasuring || covers.popup == nil, popup != covers.popup { popup = covers.popup }
         let isUp = opening != nil || PaeoniaAppWindow.isCovered
         if isCovered != isUp { isCovered = isUp }
         let gone = coverIDs.filter { !covers.ids.contains($0) }
@@ -198,6 +235,41 @@ final class PartnerOverlayScene: PartnerRegionTracking {
             if isCovered { refreshCovers() }
             if heldSlot == nil { refreshPushedBar() }
             try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+}
+
+/// Says when a finger has hold of a sheet. A sheet follows a pan of UIKit's own, which says nothing until it
+/// is about to close.
+@MainActor
+private final class PartnerSheetFinger: NSObject {
+    private weak var sheet: UIViewController?
+    private let pans = NSHashTable<UIPanGestureRecognizer>.weakObjects()
+    private var onChange: ((Bool) -> Void)?
+
+    func follow(_ controller: UIViewController?, onChange: @escaping (Bool) -> Void) {
+        self.onChange = onChange
+        if sheet !== controller {
+            pans.allObjects.forEach { $0.removeTarget(self, action: #selector(followed)) }
+            pans.removeAllObjects()
+            sheet = controller
+        }
+        guard let presentation = controller?.presentationController as? UISheetPresentationController,
+              let container = presentation.containerView else { return }
+        for view in sequence(first: presentation.presentedView ?? container, next: \.superview) {
+            for case let pan as UIPanGestureRecognizer in view.gestureRecognizers ?? [] where !pans.contains(pan) {
+                pans.add(pan)
+                pan.addTarget(self, action: #selector(followed))
+            }
+            if view === container { break }
+        }
+    }
+
+    @objc private func followed(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began: onChange?(true)
+        case .ended, .cancelled, .failed: onChange?(false)
+        default: break
         }
     }
 }

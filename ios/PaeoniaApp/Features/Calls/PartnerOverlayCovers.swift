@@ -28,6 +28,8 @@ struct PartnerOverlayCovers {
     }
 
     private(set) var screen: Screen?
+    /// What `screen` describes.
+    private(set) var front: UIViewController?
     /// A menu, popover, dialog or alert. The screen under it stays where it is.
     private(set) var popup: CGRect?
     /// The covers that are up and stay up, the lowest first.
@@ -41,6 +43,7 @@ struct PartnerOverlayCovers {
         ids = controllers.map(ObjectIdentifier.init)
         let front = controllers.lastIndex { !Self.isPopup($0) }
         screen = front.map { Self.screen(controllers[$0]) }
+        self.front = front.map { controllers[$0] }
         popup = controllers.suffix(from: front.map { $0 + 1 } ?? 0).compactMap(Self.popupFrame).last
     }
 
