@@ -44,4 +44,44 @@ extension LocalPrivacyPurgeTests {
         await after.saveState(anotherCouple, ownerUserID: me)
         #expect(await after.document(ownerUserID: me).refusedWords.isEmpty)
     }
+
+    /// A topic of their own the server refused, not back on the line yet when a purge runs.
+    @Test(arguments: LocalPrivacyPurgeTests.everyPurgeScope)
+    func refusedConsensioMovesWaitOutALapseButNotTheEndOfTheCouple(scope: LocalPrivacyPurgeScope) async throws {
+        let directory = URL.temporaryDirectory.appending(path: "GamePurge-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = directory.appending(path: "game")
+        let game = ConsensioResolverTests()
+        let me = game.me
+        let shared = game.state(game: game.game(turn: me))
+        let refused = ConsensioRefusedMove(
+            roundID: UUID(),
+            topic: .own(subject: "Cold swims", leftEnd: "Never", rightEnd: "Every day"),
+            spot: 72
+        )
+        let before = FileConsensioCache(directoryURL: files)
+        await before.saveState(shared, ownerUserID: me)
+        await before.recordRefusedMove(refused, ownerUserID: me)
+
+        // A launch that finds the lapse has read nothing of the game yet.
+        let fixture = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(),
+            memoryMediaURL: directory.appending(path: "memory"),
+            consensio: FileConsensioCache(directoryURL: files)
+        )
+        #expect(await fixture.purger.purge(ownerUserID: me, scope: scope) == .completed)
+
+        let after = FileConsensioCache(directoryURL: files)
+        #expect(await after.document(ownerUserID: me).state == nil)
+        // A screen that opens before the game is back has nowhere to put it.
+        #expect(await after.takeRefusedMoves(ownerUserID: me).isEmpty)
+        await after.saveState(shared, ownerUserID: me)
+        #expect(await after.takeRefusedMoves(ownerUserID: me) == (scope == .relationshipAccessHidden ? [refused] : []))
+
+        // Another couple never gets it.
+        await after.recordRefusedMove(refused, ownerUserID: me)
+        await after.hideSharedGame()
+        await after.saveState(game.state(game: nil), ownerUserID: me)
+        #expect(await after.document(ownerUserID: me).refusedMoves.isEmpty)
+    }
 }

@@ -20,6 +20,8 @@ nonisolated struct ConsensioLocalDocument: GamesPersistedDocument {
     var refusedMoves: [ConsensioRefusedMove] = []
     /// One entry per unexplained server refusal of a queued write, by operation id.
     var unexplainedRefusals: [UUID] = []
+    /// The couple the refused moves were for, while `hideSharedGame` has taken the rest.
+    var movesCoupleID: UUID?
 }
 
 /// The Consensio cache. The live feed writes `state` and the screens read it.
@@ -39,7 +41,8 @@ protocol ConsensioCaching: Actor {
     func saveFetchedState(_ state: RemoteConsensioState, ownerUserID: UUID, ticket: Int) -> Bool
     func saveHistoryFirstPage(_ page: RemoteConsensioHistoryPage, ownerUserID: UUID)
     func recordRefusedMove(_ refused: ConsensioRefusedMove, ownerUserID: UUID)
-    /// Returns the refused moves and forgets them.
+    /// Returns the refused moves and forgets them. While the game is hidden they stay, because no screen
+    /// can put them back.
     func takeRefusedMoves(ownerUserID: UUID) -> [ConsensioRefusedMove]
     /// Counts one unexplained server refusal of a queued write and returns how
     /// many that write has had.
@@ -47,6 +50,9 @@ protocol ConsensioCaching: Actor {
     /// Called when the person leaves the paired state, so private content does not
     /// stay on the phone. A one-shot read still on its way is not saved after it.
     func clearAll()
+    /// Called when premium lapses. The shared game leaves the phone, as with `clearAll`, and
+    /// this person's refused moves wait here for the same couple.
+    func hideSharedGame()
 }
 
 extension ConsensioCaching {
@@ -70,8 +76,18 @@ nonisolated extension ConsensioLocalDocument {
         if let state, newState.isOlder(than: state) {
             return false
         }
+        if let movesCoupleID, movesCoupleID != newState.coupleID {
+            self = Self()
+        }
+        movesCoupleID = nil
         state = newState
         return true
+    }
+
+    /// Only what the server refused, which this person hasn't seen come back yet.
+    var ownMoves: Self {
+        guard !refusedMoves.isEmpty else { return Self() }
+        return Self(refusedMoves: refusedMoves, movesCoupleID: state?.coupleID ?? movesCoupleID)
     }
 
     mutating func record(_ refused: ConsensioRefusedMove) {
@@ -149,6 +165,7 @@ actor FileConsensioCache: ConsensioCaching {
     func takeRefusedMoves(ownerUserID: UUID) -> [ConsensioRefusedMove] {
         var taken: [ConsensioRefusedMove] = []
         store.update(ownerUserID: ownerUserID) { document in
+            guard document.movesCoupleID == nil else { return }
             taken = document.refusedMoves
             document.refusedMoves = []
         }
@@ -162,5 +179,10 @@ actor FileConsensioCache: ConsensioCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
+    }
+
+    func hideSharedGame() {
+        order.overrideFetches()
+        store.reduceAll(to: \.ownMoves)
     }
 }
