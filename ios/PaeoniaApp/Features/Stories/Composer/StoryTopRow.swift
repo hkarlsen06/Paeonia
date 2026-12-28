@@ -39,7 +39,7 @@ struct StoryTopRow<Leading: View, Trailing: View>: View {
                 if edge == .trailing, !isBeside { PresenceToolbarSlot() }
                 trailing
                     .partnerOverlayRegion(.cornerButtons)
-                    .givesWayToPresenceCard()
+                    .givesWayToPresenceCard(isInTopRow: isBeside || edge != .trailing)
                 if edge == .trailing, isBeside { PresenceToolbarSlot() }
             }
         }

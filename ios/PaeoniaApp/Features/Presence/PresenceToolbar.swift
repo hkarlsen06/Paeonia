@@ -35,19 +35,24 @@ struct PresenceToolbarSlot: View {
 extension View {
     /// Fades out while the partner's open card or a notice lies over this part of the toolbar, and back as it
     /// leaves. A notice ends beside these buttons and never in the middle of them, or keeps clear of a title.
-    func givesWayToPresenceCard(as region: PartnerOverlayRegion = .barButtons) -> some View {
-        modifier(PresenceCardClearance()).partnerOverlayRegion(region)
+    /// With `isInTopRow` false they stand under the row, where only the card reaches.
+    func givesWayToPresenceCard(
+        as region: PartnerOverlayRegion = .barButtons, isInTopRow: Bool = true
+    ) -> some View {
+        modifier(PresenceCardClearance(isInTopRow: isInTopRow)).partnerOverlayRegion(region)
     }
 }
 
 private struct PresenceCardClearance: ViewModifier {
+    let isInTopRow: Bool
+
     @Environment(\.callBubbleSource) private var overlay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var span: ClosedRange<CGFloat>?
 
     func body(content: Content) -> some View {
         let isUnderCard = isUnder(overlay?.toolbarCard)
-        let isUnderNotice = isUnder(overlay?.surroundings.notice)
+        let isUnderNotice = isInTopRow && isUnder(overlay?.surroundings.notice)
         let noticeFade = isUnderNotice
             ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange.delay(PartnerBarFade.delayBeforeReturn)
         content
