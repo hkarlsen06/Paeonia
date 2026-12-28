@@ -10,8 +10,8 @@ enum MemoryPlaceLookup {
 
     static func place(from item: MKMapItem) -> MemoryPlace? {
         let address = item.addressRepresentations
-        let city = address?.cityName
-        guard let name = item.name ?? city else { return nil }
+        let city = filled(address?.cityName)
+        guard let name = filled(item.name) ?? city else { return nil }
         let coordinate = item.location.coordinate
         return MemoryPlace(
             name: name,
@@ -20,6 +20,11 @@ enum MemoryPlaceLookup {
             city: city,
             countryCode: address?.region?.identifier
         )
+    }
+
+    /// Out at sea MapKit names the sea and gives an empty city.
+    private static func filled(_ name: String?) -> String? {
+        name.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
     }
 
     /// The city around a coordinate, named after the city, pinned at the coordinate
@@ -104,8 +109,8 @@ enum MemoryPlaceLookup {
               let item = try await request.mapItems.first
         else { return nil }
         let address = item.addressRepresentations
-        let cityName = address?.cityName
-        guard let name = cityName ?? item.name else { return nil }
+        let cityName = filled(address?.cityName)
+        guard let name = cityName ?? filled(item.name) else { return nil }
         let pin = { (placeName: String) in
             MemoryPlace(
                 name: placeName,
@@ -115,7 +120,7 @@ enum MemoryPlaceLookup {
                 countryCode: address?.region?.identifier
             )
         }
-        let area = item.name.flatMap { itemName -> MemoryPlace? in
+        let area = filled(item.name).flatMap { itemName -> MemoryPlace? in
             let isStreetAddress = itemName.contains(where: \.isNumber)
                 || item.address?.shortAddress?.hasPrefix(itemName) == true
             return isStreetAddress ? nil : pin(itemName)
