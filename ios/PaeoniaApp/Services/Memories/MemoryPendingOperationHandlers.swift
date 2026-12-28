@@ -306,8 +306,8 @@ nonisolated struct SetMemoryPlacePendingOperationHandler: MemoryChangeHandling {
 nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .hideMemory
 
-    private let gateway: any MemoryGateway
-    private let memoryStore: any MemoryRecordPersisting
+    let gateway: any MemoryGateway
+    let memoryStore: any MemoryRecordPersisting
 
     init(gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting) {
         self.gateway = gateway
@@ -332,31 +332,13 @@ nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandli
         do {
             _ = try await gateway.hideMemory(payload, operation: operation.operation)
         } catch {
-            // The person confirmed the delete, so it wins over an edit the partner made
-            // in the meantime. If the memory is already gone, the delete is done.
-            guard refresh.isServerRejection(error) else { throw error }
-            guard let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) else {
-                // This phone has no copy either when an earlier try discarded a refused memory.
-                guard try await memoryStore.load(ownerUserID: operation.ownerUserID, memoryID: payload.memoryID) == nil
-                else { throw error }
-                return .succeeded
-            }
-            guard row.isVisibleMemory else {
-                try await memoryStore.saveRemote(
-                    [row],
-                    ownerUserID: operation.ownerUserID,
-                    mergePolicy: .overwriteLocalChanges
-                )
-                return .succeeded
-            }
-            guard refresh.isMemoryConflict(error) else { throw error }
-            _ = try await gateway.hideMemory(
-                HideMemoryOperationPayload(memoryID: payload.memoryID, expectedRevision: row.revision),
-                operation: operation.operation
-            )
+            if try await settleRefused(error, payload, operation, context: context) { return .succeeded }
         }
-
-        return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
+        let result = try await refresh.succeeded(
+            operation, gateway: gateway, memoryStore: memoryStore, context: context
+        )
+        try await refresh.discardStoppedWrites(to: payload.memoryID, operation, gateway: gateway, context: context)
+        return result
     }
 }
 

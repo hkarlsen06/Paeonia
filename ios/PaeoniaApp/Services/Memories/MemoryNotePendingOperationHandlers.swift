@@ -115,6 +115,9 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: MemoryChangeHandling
         let payload = try JSONDecoder().decodeQueuedPayload(DeleteMemoryNoteOperationPayload.self, from: requestData)
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
+        if try await hasNewerNote(than: operation, on: payload.memoryID) {
+            return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
+        }
         do {
             try await gateway.deleteMemoryNote(payload, operation: operation.operation)
         } catch where refresh.isMemoryConflict(error) {
@@ -127,5 +130,14 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: MemoryChangeHandling
             )
         }
         return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
+    }
+
+    /// The first try of an old deletion can have got through, and then the note on the server is one that the
+    /// person wrote later, on another device. It starts at the first revision too, so only its age tells.
+    private func hasNewerNote(than deletion: PendingSyncOperationSnapshot, on memoryID: UUID) async throws -> Bool {
+        guard deletion.hasBeenAttempted, deletion.operation.outsideReceiptWindow,
+              let row = try await MemoryPendingOperationRefresh.serverRow(memoryID: memoryID, gateway: gateway),
+              let written = row.ownNoteUpdatedAt else { return false }
+        return written > deletion.operation.localCreatedAt
     }
 }

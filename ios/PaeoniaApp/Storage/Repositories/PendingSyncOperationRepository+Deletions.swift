@@ -2,8 +2,8 @@ import Foundation
 import SwiftData
 
 nonisolated extension SyncPendingOperationKind {
-    /// The writes that take away a chat message.
-    static let deletions: Set<Self> = [.deleteThreadMessage]
+    /// The writes that take away a chat message, a memory, or a photo or note in one.
+    static let deletions: Set<Self> = [.deleteThreadMessage, .hideMemory, .removeMemoryMedia, .deleteMemoryNote]
 }
 
 extension SwiftDataPendingSyncOperationRepository {

@@ -182,9 +182,9 @@ extension MemoryPendingOperationRefresh {
         return try await store.inFlightOperations(ownerUserID: owner, kind: kind)
     }
 
-    /// The server looks for the photo before anything else, and no memory has it.
+    /// The server looks for the photo before anything else. No memory has it, or only one that is deleted.
     nonisolated static func isMissingPhoto(_ error: any Error) -> Bool {
         guard case let PaeoniaConvexError.server(_, message) = error else { return false }
-        return message == "memory media is not removable"
+        return message == "memory media is not removable" || message == "active entitled memory access is required"
     }
 }
