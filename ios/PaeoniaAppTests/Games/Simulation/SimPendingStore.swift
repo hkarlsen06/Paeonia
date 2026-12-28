@@ -99,6 +99,10 @@ actor SimPendingStore: PendingSyncOperationPersisting {
         entries[clientOperationID]?.outcome = .terminal(errorDescription)
     }
 
+    func endRetryDelay(clientOperationID: UUID) async throws {
+        try await base.endRetryDelay(clientOperationID: clientOperationID)
+    }
+
     func deleteCompleted(ownerUserID: UUID) async throws {
         try await base.deleteCompleted(ownerUserID: ownerUserID)
     }

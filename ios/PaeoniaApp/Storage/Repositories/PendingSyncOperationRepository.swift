@@ -39,6 +39,8 @@ protocol PendingSyncOperationPersisting: Actor {
         errorDescription: String,
         at date: Date
     ) async throws
+    /// Ends the delay before the next try of a write that `canRetryEarly`. Any other write stays as it is.
+    func endRetryDelay(clientOperationID: UUID) async throws
     func deleteCompleted(ownerUserID: UUID) async throws
     func resetInFlight(ownerUserID: UUID) async throws
 
@@ -50,6 +52,9 @@ protocol PendingSyncOperationPersisting: Actor {
 }
 
 extension PendingSyncOperationPersisting {
+    /// Test and preview stores that no "Try again" reaches keep every delay.
+    func endRetryDelay(clientOperationID _: UUID) throws {}
+
     /// Test and preview stores that cannot preserve a stopped delivery
     /// must refuse the transition without claiming to have saved a copy.
     func markUnconfirmed(clientOperationID: UUID, at date: Date) throws {
@@ -223,6 +228,17 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 at: date
             )
         }
+    }
+
+    func endRetryDelay(clientOperationID: UUID) throws {
+        let context = ModelContext(container)
+        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
+              Self.snapshot(from: operation).canRetryEarly else { return }
+        let ownerUserID = operation.ownerUserID
+        operation.nextRetryAt = nil
+        // No post. The write still waits, so no screen changes.
+        try context.save()
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
     }
 
     func markTerminalFailure(

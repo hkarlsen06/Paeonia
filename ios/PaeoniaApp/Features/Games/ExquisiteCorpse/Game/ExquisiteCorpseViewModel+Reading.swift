@@ -202,6 +202,9 @@ extension ExquisiteCorpseViewModel {
     /// "Try again" on the waiting screen: sends what waits now, then reads the
     /// server's state.
     func retrySending() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: [.exquisiteCorpseSubmitPart], for: currentUserID
+        )
         await syncAfterLocalChange?()
         await refresh()
     }

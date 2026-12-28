@@ -108,6 +108,9 @@ extension MindMeldViewModel {
 
     /// "Try again" when a send failed on a working connection.
     func retrySend() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: [.lockMindMeldWord, .countMindMeldRound], for: currentUserID
+        )
         await syncAfterLocalChange?()
         await reload()
     }

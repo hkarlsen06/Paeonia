@@ -187,6 +187,9 @@ extension GuessMySpotViewModel {
 
     /// "Try again" when a send failed on a working connection.
     func retrySend() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: GuessMySpotQueue.moveKinds, for: currentUserID
+        )
         await syncAfterLocalChange?()
         await reload()
     }

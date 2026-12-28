@@ -36,3 +36,18 @@ nonisolated struct GamesQueueReader {
         }
     }
 }
+
+extension PendingSyncOperationPersisting {
+    /// "Try again" in a game: its waiting moves go with the next run, also the ones that wait behind the
+    /// move that failed. Everything else on this phone keeps its delay.
+    /// - Parameter scope: The idempotency scope, for a game that shares its kinds with others.
+    func endRetryDelays(ofMoves kinds: [SyncPendingOperationKind], scope: String? = nil, for owner: UUID?) async {
+        guard let owner else { return }
+        for kind in kinds {
+            let moves = (try? await inFlightOperations(ownerUserID: owner, kind: kind)) ?? []
+            for move in moves where scope == nil || move.idempotencyScope == scope {
+                try? await endRetryDelay(clientOperationID: move.operation.id)
+            }
+        }
+    }
+}

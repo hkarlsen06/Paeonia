@@ -260,3 +260,108 @@ struct GamesStuckMoveTests {
         )
     }
 }
+
+/// "Try again" on a move the server could not take, with the app's own queue and sync. A Story failed
+/// too, and both wait out a delay of at least half an hour.
+@MainActor
+struct GamesTryAgainTests {
+    private static let brokenServer = PaeoniaConvexError.http(status: 503, body: "")
+    private static let tooManyRequests = PaeoniaConvexError.server(
+        code: PaeoniaConvexError.tooManyRequestsCode, message: "too many requests"
+    )
+    private let story = RetryThenSucceedPendingOperationHandler(operationKind: .postStory)
+
+    /// The app's sync, after a run in which every write that waits has failed.
+    private func syncThatFailed(
+        _ handler: some PendingSyncOperationHandling, _ queue: InMemoryPendingSyncOperationRepository
+    ) async throws -> PaeoniaSyncService {
+        try await queue.enqueue(queuedGameWrite(.postStory, "story", sequence: 9, scope: "story"))
+        let policy = PendingSyncOperationRetryPolicy(baseDelaySeconds: 3_600, maximumDelaySeconds: 3_600)
+        let service = PaeoniaSyncService(
+            streams: [PendingSyncOperationDrainStream(handlers: [handler, story], retryPolicy: policy)],
+            stateStore: InMemorySyncStateRepository(), pendingOperationStore: queue
+        )
+        await service.configure(session: SyncSession(userID: GameFixture.me))
+        _ = await service.runOnce(reason: .localChange)
+        #expect(await story.sendCount == 1)
+        return service
+    }
+
+    private func mindMeld(
+        failing error: PaeoniaConvexError
+    ) async throws -> (environment: MindMeldTestEnvironment, viewModel: MindMeldViewModel) {
+        let fixtures = MindMeldFixtures()
+        let round = fixtures.open(1)
+        let game = fixtures.game(rounds: [round])
+        let environment = fixtures.environment(game)
+        environment.gateway.setLockError(error)
+        let word = MindMeldLockPayload(roundID: round.id, gameID: game.id, word: "fish", createdAt: GameFixture.now)
+        try await environment.enqueue(.lockMindMeldWord, word, sequence: 1)
+        let service = try await syncThatFailed(
+            LockMindMeldWordPendingOperationHandler(gateway: environment.gateway, cache: environment.cache),
+            environment.pending
+        )
+        let viewModel = environment.viewModel()
+        viewModel.setLocalChangeSyncHandler { _ = await service.runOnce(reason: .localChange) }
+        await viewModel.reload()
+        environment.gateway.setLockError(nil)
+        return (environment, viewModel)
+    }
+
+    @Test func aWordInMindMeldGoesAtOnceAndTheStoryStillWaits() async throws {
+        let (environment, viewModel) = try await mindMeld(failing: Self.brokenServer)
+        try #require(viewModel.sendState == .failing)
+
+        await viewModel.retrySend()
+
+        #expect(environment.gateway.locks.map(\.word) == ["fish"])
+        #expect(viewModel.sendState == .nothingWaiting)
+        #expect(await story.sendCount == 1)
+    }
+
+    /// The server asked for a wait, so the screen offers no retry, and one that came anyway sends nothing.
+    @Test func aMoveTheServerAskedToWaitStillWaits() async throws {
+        let (environment, viewModel) = try await mindMeld(failing: Self.tooManyRequests)
+        #expect(viewModel.sendState == .heldOnPhone)
+
+        await viewModel.retrySend()
+
+        #expect(environment.gateway.locks.isEmpty)
+        #expect(await environment.queued(.lockMindMeldWord).count == 1)
+    }
+
+    /// The second guess never reached the server, because it waits for the first.
+    @Test func guessesInDrawAndGuessGoAtOnceAndTheStoryStillWaits() async throws {
+        let state = GameFixture.state(
+            settings: GameFixture.settings(),
+            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
+            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true),
+            choices: GameFixture.choices
+        )
+        let environment = GamesTestEnvironment(state: state)
+        environment.gateway.setStateToLoad(state)
+        environment.gateway.setGuessError(Self.brokenServer)
+        for (sequence, word) in [(1, "cat"), (2, "umbrella")] {
+            let guess = GameGuessPayload(
+                id: UUID(), roundID: GameFixture.roundID, guess: word, isCorrect: word == "umbrella",
+                createdAt: GameFixture.now
+            )
+            let write = try queuedGameWrite(.submitGameGuess, guess, sequence: Int64(sequence), scope: "games")
+            try await environment.pending.enqueue(write)
+        }
+        let service = try await syncThatFailed(
+            SubmitGameGuessPendingOperationHandler(gateway: environment.gateway, cache: environment.cache),
+            environment.pending
+        )
+        let viewModel = environment.viewModel()
+        viewModel.setLocalChangeSyncHandler { _ = await service.runOnce(reason: .localChange) }
+        await viewModel.reload()
+        try #require(viewModel.sendState == .failing)
+        environment.gateway.setGuessError(nil)
+
+        await viewModel.retrySending()
+
+        #expect(environment.gateway.guesses == ["cat", "umbrella"])
+        #expect(await story.sendCount == 1)
+    }
+}

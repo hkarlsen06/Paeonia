@@ -253,6 +253,17 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
 }
 
 extension InMemoryPendingSyncOperationRepository {
+    func endRetryDelay(clientOperationID: UUID) throws {
+        update(id: clientOperationID, posts: false) { operation in
+            guard operation.canRetryEarly else { return operation }
+            return snapshot(from: operation, progress: Progress(
+                status: operation.status, attemptCount: operation.attemptCount, lastAttemptAt: operation.lastAttemptAt,
+                nextRetryAt: nil, lastError: operation.lastError, lastFailureKind: operation.lastFailureKind,
+                completedAt: operation.completedAt
+            ))
+        }
+    }
+
     func markUnconfirmed(clientOperationID: UUID, at date: Date) throws {
         update(id: clientOperationID) { operation in
             guard operation.status == .sending else { return operation }

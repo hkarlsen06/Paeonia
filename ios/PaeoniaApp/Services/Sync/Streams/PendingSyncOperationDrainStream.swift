@@ -491,7 +491,7 @@ nonisolated extension PendingSyncOperationDrainStream {
         try await recordRetryOrTerminalFailure(
             operation: operation,
             attemptNumber: attemptNumber,
-            failure: .retryLater,
+            failure: .tooManyRequests,
             nextRetryAt: retryPolicy.nextRateLimitRetryDate(attemptNumber: attemptNumber, now: Date()),
             mayGiveUp: false,
             handler: handler,

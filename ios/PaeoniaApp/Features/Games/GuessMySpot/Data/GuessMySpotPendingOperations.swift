@@ -86,7 +86,7 @@ nonisolated extension GuessMySpotPendingWork {
 
 // MARK: - Shared rules
 
-private enum GuessMySpotQueue {
+enum GuessMySpotQueue {
     /// The two kinds that change whose turn it is. Each waits for the ones made before it.
     static let moveKinds: [SyncPendingOperationKind] = [.guessMySpotSend, .guessMySpotGuess]
 

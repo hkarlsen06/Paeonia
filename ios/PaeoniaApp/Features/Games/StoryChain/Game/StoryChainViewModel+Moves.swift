@@ -393,6 +393,9 @@ extension StoryChainViewModel {
     /// "Try again" on the waiting screen: sends what waits now, then reads the
     /// server's state.
     func retrySend() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: [.storyChainStartStory, .storyChainAddLine, .storyChainNameStory], for: currentUserID
+        )
         await syncAfterLocalChange?()
         await refresh()
     }

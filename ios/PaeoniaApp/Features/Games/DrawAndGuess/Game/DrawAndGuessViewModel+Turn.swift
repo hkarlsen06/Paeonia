@@ -364,6 +364,10 @@ extension DrawAndGuessViewModel {
     /// "Try again" on the waiting screen: sends what waits now, then reads the
     /// server's state.
     func retrySending() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: [.pickDrawWord, .submitGameDrawing, .submitGameGuess, .giveUpGameRound, .reopenGameDrawing],
+            for: currentUserID
+        )
         await syncAfterLocalChange?()
         await refresh()
     }

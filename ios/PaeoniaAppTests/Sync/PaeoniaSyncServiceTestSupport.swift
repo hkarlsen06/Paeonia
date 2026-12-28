@@ -236,7 +236,7 @@ extension RecordingSyncStream: SyncStream {}
 actor RetryThenSucceedPendingOperationHandler {
     nonisolated let operationKind: SyncPendingOperationKind
     private let firstFailure: any Error
-    private var sendCount = 0
+    private(set) var sendCount = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     init(

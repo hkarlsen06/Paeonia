@@ -65,8 +65,10 @@ nonisolated struct PendingSyncOperationSnapshot: Equatable, Sendable {
 nonisolated enum PendingSyncFailureKind: String, Sendable {
     /// The phone has no connection (`PaeoniaFailure.offline`).
     case offline
-    /// The write waits behind another one, or the server asked it to try later.
+    /// The write waits behind another one, or for a read of what the server made of it.
     case waiting
+    /// The server asked for a wait, because this person sent too much at once.
+    case tooManyRequests
     /// The write never started because its original account or keys are unavailable.
     case awaitingAccess
     /// Access changed after a send started. The server may have accepted it,
@@ -77,6 +79,9 @@ nonisolated enum PendingSyncFailureKind: String, Sendable {
     case other
 
     var waitsForAccess: Bool { self == .awaitingAccess || self == .interrupted }
+
+    /// Whether "Try again" may send the write before its delay ends.
+    var allowsEarlyRetry: Bool { self != .tooManyRequests && !waitsForAccess }
 }
 
 /// A failed try of a queued write that will be retried.
@@ -98,6 +103,7 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     }
 
     static let retryLater = PendingSyncFailure(kind: .waiting, description: "Retry later")
+    static let tooManyRequests = PendingSyncFailure(kind: .tooManyRequests, description: "Too many requests")
 
     static func awaitingAccess(afterSending: Bool) -> Self {
         Self(kind: afterSending ? .interrupted : .awaitingAccess, description: "Waiting for access")
@@ -117,6 +123,11 @@ extension PendingSyncOperationSnapshot {
     /// a normal send never flashes that line.
     nonisolated var hasFailedAttempt: Bool {
         lastError != nil || attemptCount > 1
+    }
+
+    /// "Try again" sends this write with the next run, instead of when its delay ends.
+    nonisolated var canRetryEarly: Bool {
+        status == .failedRetryable && lastFailureKind?.allowsEarlyRetry != false
     }
 
     /// The last try failed on what may be a working connection. A write that

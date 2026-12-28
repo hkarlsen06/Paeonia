@@ -93,6 +93,10 @@ extension BoardGameViewModel {
 
     /// "Try again" next to "We couldn't send your move yet".
     func retrySending() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: [.boardGameMove, .boardGameRematch], scope: BoardGamePendingWork.scope(for: kind),
+            for: currentUserID
+        )
         await localChangeSyncHandler?()
         await refresh()
     }

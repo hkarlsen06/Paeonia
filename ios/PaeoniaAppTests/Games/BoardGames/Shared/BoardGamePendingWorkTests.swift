@@ -135,6 +135,29 @@ struct BoardGamePendingWorkTests {
         #expect(await !failedWhileOnline())
     }
 
+    /// The board games share their kinds of write, so "Try again" in one must leave the others alone.
+    @Test func tryingAgainInOneGameLeavesTheOtherGamesWaiting() async throws {
+        let later = Date.now.addingTimeInterval(3_600)
+        let dots = Fixture.game(kind: .dotsAndBoxes, id: UUID())
+        let moves = [Fixture.move(4, on: game), Fixture.move(4, on: dots)]
+        for (index, move) in moves.enumerated() {
+            let refused = try await Fixture.enqueue(.move(move), sequence: Int64(index + 1), in: pending)
+            try await pending.markSending(clientOperationID: refused.id, at: Fixture.now)
+            try await pending.markRetryableFailure(
+                clientOperationID: refused.id,
+                failure: PendingSyncFailure(PaeoniaConvexError.http(status: 503, body: "")), nextRetryAt: later,
+                at: Fixture.now
+            )
+        }
+
+        await pending.endRetryDelays(
+            ofMoves: [.boardGameMove, .boardGameRematch], scope: BoardGamePendingWork.scope(for: .connectFour), for: me
+        )
+
+        let ready = try await pending.readyOperations(ownerUserID: me, limit: 10, now: .now)
+        #expect(ready.map(\.idempotencyScope) == ["board-game:connect_four"])
+    }
+
     @Test func aFailureOfOneGameDoesNotShowOnAnother() async throws {
         let refused = try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
         try await pending.markSending(clientOperationID: refused.id, at: Fixture.now)

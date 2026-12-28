@@ -68,6 +68,36 @@ struct PendingSyncOperationRepositoryTests {
         #expect(next == now.addingTimeInterval(60))
     }
 
+    /// "Try again" sends a failed write now. It must not cut short a wait the server asked for, or touch
+    /// a write that is on its way.
+    @Test func onlyAFailedWriteCanGoBeforeItsDelayEnds() async throws {
+        let store = try PaeoniaLocalStore(inMemory: true)
+        let repository = SwiftDataPendingSyncOperationRepository(container: store.container)
+        let now = Date()
+        let failures: [PendingSyncFailure] = [
+            PendingSyncFailure(PaeoniaConvexError.http(status: 503, body: "")), .retryLater, .tooManyRequests,
+            .awaitingAccess(afterSending: false),
+        ]
+        var writes: [SyncClientOperation] = []
+        for (index, failure) in failures.enumerated() {
+            let write = try await enqueue(index + 1, in: repository)
+            try await repository.markSending(clientOperationID: write.id, at: now)
+            try await repository.markRetryableFailure(
+                clientOperationID: write.id, failure: failure, nextRetryAt: now.addingTimeInterval(3_600), at: now
+            )
+            writes.append(write)
+        }
+        let sending = try await enqueue(9, in: repository)
+        try await repository.markSending(clientOperationID: sending.id, at: now)
+
+        for write in writes + [sending] { try await repository.endRetryDelay(clientOperationID: write.id) }
+
+        let ready = try await repository.readyOperations(ownerUserID: owner, limit: 10, now: now)
+        #expect(ready.map(\.operation.id) == writes.prefix(2).map(\.id))
+        let kept = try await repository.inFlightOperations(ownerUserID: owner, kind: .submitDailyAnswer)
+        #expect(kept.last?.status == .sending)
+    }
+
     @Test func deleteCompletedKeepsRecentFailuresAndDropsOldOnes() async throws {
         let store = try PaeoniaLocalStore(inMemory: true)
         let repository = SwiftDataPendingSyncOperationRepository(container: store.container)
