@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 import UIKit
 @testable import PaeoniaApp
@@ -117,6 +118,31 @@ struct CameraSenderTests {
         for video in videos { try? FileManager.default.removeItem(at: video) }
     }
 
+    /// The phone runs full after two of the four writes. None may stay, or trying again would send
+    /// those two twice.
+    @Test func aPhoneThatRunsFullSavesNothing() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "store.sqlite")
+        let phone = try Phone(account: account, store: PaeoniaLocalStore(url: url))
+        try await phone.expectNothingSaved()
+        // The overflow is a write error, as a full disk is. RAISE counts as a duplicate, which SwiftData skips.
+        try Self.run("""
+            CREATE TRIGGER full BEFORE INSERT ON ZLOCALPENDINGSYNCOPERATION
+            WHEN (SELECT COUNT(*) FROM ZLOCALPENDINGSYNCOPERATION) >= 2
+            BEGIN SELECT abs(-9223372036854775807 - 1); END
+            """, at: url)
+
+        #expect(await phone.send(choice(Set(Place.allCases))) == nil)
+        try await phone.expectNothingSaved()
+
+        try Self.run("DROP TRIGGER full", at: url)
+        #expect(await phone.send(choice(Set(Place.allCases))) != nil)
+        #expect(try await phone.queuedPlaces(question: question) == Place.allCases.sorted())
+        #expect(try await phone.memories.load(ownerUserID: account.userID).count == 1)
+    }
+
     /// The app is closed while Send still works, with nothing saved yet. The picture is on the phone
     /// for the next time the camera opens, and gone from there once it is queued.
     @Test func thePictureIsKeptUntilItIsQueued() async throws {
@@ -215,6 +241,13 @@ struct CameraSenderTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
         try Data(repeating: 7, count: 64).write(to: url)
         return PreparedVideo(fileURL: url, width: 9, height: 16, durationMs: 1_000, byteSize: 64)
+    }
+
+    private static func run(_ sql: String, at url: URL) throws {
+        var database: OpaquePointer?
+        try #require(sqlite3_open(url.path, &database) == SQLITE_OK)
+        defer { sqlite3_close(database) }
+        try #require(sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK)
     }
 
     private static func outgoingFiles() -> Set<String> {
