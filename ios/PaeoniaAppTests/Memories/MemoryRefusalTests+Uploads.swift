@@ -132,13 +132,14 @@ extension MemoryRefusalTests {
     }
 
     /// The write that sends the video has nothing left to send, so nothing was refused.
-    @Test func aVideoRemovedWhileItsUploadIsRefusedLeavesNoMark() async throws {
+    @Test(arguments: [tooMany, uploadGone])
+    func aVideoRemovedWhileItsUploadIsRefusedLeavesNoMark(refusal: PaeoniaConvexError) async throws {
         let phone = try await RefusalPhone()
         let memoryID = try await phone.saveMemory()
         try await phone.drain()
         let video = try phone.makeVideo()
         #expect(await phone.edit(memoryID, title: "Lake", date: "2026-06-30", video: video))
-        await phone.uploads.refuse(Self.uploadGone) { [phone] in await phone.removePhotos(from: memoryID, count: 1) }
+        await phone.uploads.refuse(refusal) { [phone] in await phone.removePhotos(from: memoryID, count: 1) }
         try await phone.drain()
 
         #expect(phone.model.notSentMemoryIDs.isEmpty)
