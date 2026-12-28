@@ -351,17 +351,17 @@ private extension PendingSyncOperationHandling {
     }
 }
 
-/// Runs one step of a send. When the server refuses it because the couple has no subscription, the message waits
+/// Runs one step of a send, or a deletion. When the server refuses it because the couple has no subscription, it waits
 /// (`SubscriptionEnded`). The server says the same about a chat, a memory or a story that was deleted, so this asks it
-/// about the subscription. As long as it can't tell, the message waits too.
-private func waitingOutALapse<Value>(
-    of coupleID: UUID, _ gateway: any ThreadChatGateway, _ step: () async throws -> Value
+/// about the subscription. As long as it can't tell, the write waits too.
+func waitingOutALapse<Value>(
+    of coupleID: UUID?, _ gateway: any ThreadChatGateway, _ step: () async throws -> Value
 ) async throws -> Value {
     do {
         return try await step()
     } catch {
         let refusal = String(describing: error).lowercased()
-        guard refusal.contains("active entitled"), refusal.contains("access is required"),
+        guard let coupleID, refusal.contains("active entitled"), refusal.contains("access is required"),
               (try? await gateway.hasAccess(coupleID: coupleID)) != true else { throw error }
         try Task.checkCancellation()
         throw SubscriptionEnded()

@@ -3,6 +3,7 @@ import Foundation
 import SwiftData
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// One phone across launches, with the app's own send queue, chat files, drain and paywall purge. Only the
 /// server is the test's.
@@ -15,13 +16,14 @@ final class LapsePhone {
     let owner = UUID()
     let partner = UUID()
     let couple = UUID()
-    let server = LapsingChatServer()
+    let server: LapsingChatServer
     let queue: SwiftDataPendingSyncOperationRepository
     private(set) var chats: FileThreadChatCache
-    private let root = URL.temporaryDirectory.appending(path: "ChatLapse-\(UUID().uuidString)")
+    let root = URL.temporaryDirectory.appending(path: "ChatLapse-\(UUID().uuidString)")
     private let widgets = WidgetCanvasTestEnvironment()
     private let fixture: LivePurgeFixture
     private let operations = LapseOperations()
+    private let keys = EncryptionAccessState.HistoryAccess(archive: UUID(), revision: UUID())
     private var epoch = UUID()
     private var isAtThePaywall = false
     private var videos: [String] = []
@@ -29,6 +31,7 @@ final class LapsePhone {
     private var chatFiles: URL { root.appending(path: "chats") }
 
     init() throws {
+        server = LapsingChatServer(owner: owner, couple: couple)
         chats = FileThreadChatCache(directoryURL: root.appending(path: "chats"))
         // The launch that finds the lapse has read nothing of the chats yet.
         fixture = try LivePurgeFixture(
@@ -36,6 +39,15 @@ final class LapsePhone {
             chats: FileThreadChatCache(directoryURL: root.appending(path: "chats"))
         )
         queue = SwiftDataPendingSyncOperationRepository(container: fixture.localStore.container)
+        // A deletion names no couple, so the queue takes it from what the phone last heard.
+        let context = ModelContext(queue.container)
+        context.insert(LocalAccessSyncSnapshot(
+            ownerUserID: owner, relationshipStateData: try JSONSerialization.data(withJSONObject: [
+                "couple_id": couple.uuidString, "relationship_status": "active", "member_status": "active",
+                "accepted_invite": false
+            ])
+        ))
+        try context.save()
     }
 
     func cleanUp() {
@@ -56,6 +68,11 @@ final class LapsePhone {
         isAtThePaywall = false
         try await relaunch()
         await chats.saveSummaries([summary(of: .couple, couple: couple, thread: server.threadID)], ownerUserID: owner)
+        _ = try await HistoryRefresh(
+            container: queue.container, chats: chats,
+            stories: FileStoriesCache(directoryURL: root.appending(path: "stories"), mediaCache: nil),
+            reactions: FileReactionsCache(directoryURL: root.appending(path: "reactions"))
+        ).refresh(owner: owner, couple: couple, history: keys)
     }
 
     private func relaunch() async throws {
@@ -119,7 +136,7 @@ final class LapsePhone {
 
 /// What the person does in a chat, and sees there.
 extension LapsePhone {
-    private var service: ThreadChatService {
+    var service: ThreadChatService {
         ThreadChatService(gateway: server, cache: chats, pendingOperationStore: queue)
     }
 
@@ -203,8 +220,10 @@ extension LapsePhone {
         #expect(model.messages.map(\.delivery) == [.sending])
     }
 
-    func takeBack(_ message: ThreadChatMessage) async throws -> ThreadChatDeletionResult {
-        try await service.deleteMessage(ownerUserID: owner, message: message, operation: operations.makeOperation())
+    func takeBack(_ message: ThreadChatMessage, hoursAgo: Double = 0) async throws -> ThreadChatDeletionResult {
+        try await service.deleteMessage(
+            ownerUserID: owner, message: message, operation: operations.makeOperation(hoursAgo: hoursAgo)
+        )
     }
 
     /// The partner's words, and the chat in the list.
@@ -238,106 +257,6 @@ private final class LapseOperations: SyncClientOperationProviding {
         return SyncClientOperation(
             clientID: clientID, clientSequence: sequence, localCreatedAt: Date(timeIntervalSince1970: written)
         )
-    }
-}
-
-/// Refuses the way the server does, before it looks at the message.
-actor LapsingChatServer: ThreadChatGateway {
-    nonisolated let threadID = UUID()
-    /// The sends that reached the partner, in order.
-    private(set) var arrived: [UUID] = []
-    private var receipts: [UUID: OperationAcknowledgment] = [:]
-    private var losesAnswers = false
-    private var isPaid = true
-    private var answersAboutAccess = true
-    private var deleted: Set<ThreadChatSubject> = []
-    private var failure: (any Error)?
-
-    func endSubscription() { isPaid = false }
-    func renew() { isPaid = true }
-    func delete(_ subject: ThreadChatSubject) { deleted.insert(subject) }
-    func answersAboutAccess(_ answers: Bool) { answersAboutAccess = answers }
-    func fail(_ error: (any Error)?) { failure = error }
-    func losesAnswers(_ loses: Bool) { losesAnswers = loses }
-
-    /// The server keeps a receipt for 30 days, and says when it has none.
-    func receipt(for operation: SyncClientOperation) throws -> OperationAcknowledgment {
-        if let failure { throw failure }
-        guard !operation.outsideReceiptWindow else {
-            throw PaeoniaConvexError.server(
-                code: PaeoniaConvexError.accessDeniedCode, message: "operation receipt unavailable"
-            )
-        }
-        return receipts[operation.id] ?? OperationAcknowledgment(committed: false)
-    }
-
-    func hasAccess(coupleID _: UUID) throws -> Bool {
-        if let failure { throw failure }
-        guard answersAboutAccess else { throw URLError(.badServerResponse) }
-        return isPaid
-    }
-
-    func upload() throws -> UUID {
-        if let failure { throw failure }
-        guard isPaid else { throw refusal("couple") }
-        return UUID()
-    }
-
-    func createThreadWithMessage(
-        _ payload: CreateChatThreadPayload, mediaAssetIDs: [UUID], operation: SyncClientOperation
-    ) throws -> ThreadChatMessageResponse {
-        let access = switch payload.subject {
-        case .memory: "memory"
-        case .story: "story"
-        case .question, .game, .couple: "couple"
-        }
-        return try accept(payload, mediaAssetIDs, by: operation, threadID: UUID(), asking: access)
-    }
-
-    func sendMessage(
-        threadID: UUID, payload: SendChatMessagePayload, mediaAssetIDs: [UUID], operation: SyncClientOperation
-    ) throws -> ThreadChatMessageResponse {
-        try accept(payload, mediaAssetIDs, by: operation, threadID: threadID, asking: "thread")
-    }
-
-    private func accept(
-        _ payload: some ChatMessagePayload, _ mediaAssetIDs: [UUID], by operation: SyncClientOperation,
-        threadID: UUID, asking access: String
-    ) throws -> ThreadChatMessageResponse {
-        if let failure { throw failure }
-        guard isPaid, !deleted.contains(payload.subject) else { throw refusal(access) }
-        arrived.append(operation.id)
-        let messageID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.id
-        receipts[operation.id] = OperationAcknowledgment(
-            committed: true, threadID: threadID, messageID: messageID, mediaAssetIDs: mediaAssetIDs
-        )
-        if losesAnswers { throw URLError(.networkConnectionLost) }
-        return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
-    }
-
-    private func refusal(_ access: String) -> PaeoniaConvexError {
-        .server(code: "42501", message: "active entitled \(access) access is required")
-    }
-
-    func loadThreadSummaryPage(after _: ThreadSummaryCursor?) throws -> ThreadSummaryPage {
-        throw ThreadChatServiceError.unavailable
-    }
-
-    func loadMessages(
-        threadID _: UUID, subjectID _: UUID, before _: ThreadChatMessageCursor?
-    ) throws -> ThreadChatMessagePage {
-        throw ThreadChatServiceError.unavailable
-    }
-}
-
-private struct LapsingUploads: DailyAnswerMediaUploading {
-    let server: LapsingChatServer
-
-    func uploadMedia(
-        _: DailyAnswerUploadMedia, answerID _: UUID, coupleID _: UUID, reserveOperation _: SyncClientOperation,
-        finalizeOperation _: SyncClientOperation
-    ) async throws -> UUID {
-        try await server.upload()
     }
 }
 #endif

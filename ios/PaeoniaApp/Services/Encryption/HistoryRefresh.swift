@@ -79,6 +79,8 @@ actor HistoryRefresh {
         // An earlier build can have emptied the memories under these same keys. A full phone must not keep the
         // keys shut, and the next launch tries again.
         try? prepareWaitingMemories(owner: owner, couple: couple, token: token)
+        // Before anything is read from the server again, so nothing the person deleted shows in between.
+        try? resumeDeletions(owner: owner, token: token)
         return hasChanged
     }
 
@@ -91,6 +93,17 @@ actor HistoryRefresh {
             guard context.hasChanges else { return }
             try context.save()
             PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
+        }
+    }
+
+    private func resumeDeletions(owner: UUID, token: LocalPrivacyWriteGuard.Token) throws {
+        try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            guard try SwiftDataPendingSyncOperationRepository.resumeDeletions(owner: owner, in: context) else { return }
+            try context.save()
+            PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
+            LocalStoreChanges.post(.pendingOperations, ownerUserID: owner)
         }
     }
 

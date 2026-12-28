@@ -32,7 +32,9 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
             return .retry(after: nil)
         }
         do {
-            try await gateway.deleteMessage(messageID: messageID, operation: operation.operation)
+            try await waitingOutALapse(of: operation.coupleID, gateway) {
+                try await gateway.deleteMessage(messageID: messageID, operation: operation.operation)
+            }
         } catch {
             guard isPermanentDeleteFailure(error) else { throw error }
             await cache.markDeleteRefused(

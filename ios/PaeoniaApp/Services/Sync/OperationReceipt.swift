@@ -114,8 +114,12 @@ nonisolated extension PendingSyncOperationSnapshot {
 
     func mustConfirmDelivery(in session: SyncSession) -> Bool {
         // A wait before the first attempt is still a new write, however old.
-        hasBeenAttempted && operation.outsideReceiptWindow && locationWithdrawal(in: session) == nil
+        hasBeenAttempted && operation.outsideReceiptWindow && !isDeletion && locationWithdrawal(in: session) == nil
     }
+
+    /// The server takes something away only once, and each of these handlers knows what it answers when that is
+    /// done. So they go again without a receipt, however old they are.
+    private var isDeletion: Bool { operationKind.map(SyncPendingOperationKind.deletions.contains) ?? false }
 
     func receiptKind() throws -> String? {
         guard let operationKind else { throw ContentProtectionError.staleRevision }
