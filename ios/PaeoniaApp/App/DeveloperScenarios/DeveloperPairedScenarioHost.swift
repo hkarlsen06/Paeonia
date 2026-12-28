@@ -52,9 +52,8 @@
         )
       )
       let memories = Self.memoryRecords(for: scenario)
-      _memoriesViewModel = State(
-        initialValue: Self.makeMemoriesViewModel(records: memories, operationProvider: operationProvider)
-      )
+      _memoriesViewModel = State(initialValue: DeveloperMemoryMomentFixture.viewModel(for: scenario, records: memories)
+        ?? Self.makeMemoriesViewModel(records: memories, operationProvider: operationProvider))
       let drawing = DeveloperReactionFixture.homeDrawing(for: scenario)
       _homeDrawing = State(initialValue: drawing)
       _reactionStore = State(
@@ -260,6 +259,7 @@
           opensYou: Self.isAboutYou(scenario)
         )
         .environment(\.homeWidgetPreviewLoader, homeDrawing?.loader ?? HomeWidgetPreviewLoader())
+        .modifier(DeveloperMemoryMomentForm(scenario: scenario, viewModel: memoriesViewModel))
         .task { await prepareTabs() }
         .task {
           if sharesLocationLater {
@@ -381,6 +381,7 @@
 
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
       if DeveloperScenario.answerStates.contains(scenario) { return .questions }
+      if DeveloperScenario.memoryMoments.contains(scenario) { return .memories }
       return switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
         .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow, .questionAnswerFlowLoading,
