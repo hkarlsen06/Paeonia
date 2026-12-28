@@ -71,6 +71,9 @@ A version is ready to ship when:
   - A run where the phone's IPv6 address changes too.
   - Wi-Fi to mobile data on a phone with a SIM, together with the developer. Note only addresses, counts and times, never what the call carries, and delete the addresses afterwards.
 - [ ] Before 1.2.0 goes to App Review, take new App Store pictures that show the tab bar with Kamera, and change the review notes and `review.json` as [the camera tab's texts](camera-tab-texts.md) say under "Before 1.2.0 goes to review".
+- [ ] Before 1.2.0 goes to App Review, test two things in Kamera that the DevPhone could not show. It has no passcode and no second phone calling it.
+  - A call that takes the camera while Kamera is open, such as a FaceTime video call. When the call ends, the picture must come back by itself, or the screen must say that the camera is unavailable and offer "Prøv igjen" ("Try again").
+  - App Lock on Cold Harbor, together with the developer. Lock the app with Kamera open and unlock it. The live picture must come back, and a picture that was in the editor must still be there.
 - [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
 - [ ] Confirm the EU trader declaration for Paeonia's subscriptions and paid extras. App Store Connect showed non-trader on 21 December. Check [Apple's criteria and public contact requirements](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/) before EU distribution.
 - [ ] Confirm the Apple agreements stay active across the December renewal, and that an installation from the App Store can load the offers.
