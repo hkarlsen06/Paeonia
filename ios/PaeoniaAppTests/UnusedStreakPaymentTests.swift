@@ -85,7 +85,7 @@ extension PurchaseWithoutAccountTests {
         await reopened.resendWaitingStreakPayment(accessReturned: false)
         #expect(await shop.unfinished() == 1)
         await reopened.resendWaitingStreakPayment(accessReturned: true)
-        #expect(await shop.unfinished() == 0)
+        #expect(await shop.hasFinishedAll())
     }
 
     /// The partner's payment brings the streak back while the buyer still reads that their own waits.
