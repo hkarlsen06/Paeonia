@@ -153,7 +153,8 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
                 localUpdatedAt: row.syncUpdatedAt
             )
             if mergePolicy == .preserveLocalChanges, existing.syncStatus != .clean {
-                guard remoteRecord.snapshot.isUnavailable || existing.snapshot.isUnavailable else { continue }
+                guard existing.snapshot.deletedAt == nil,
+                      remoteRecord.snapshot.isUnavailable || existing.snapshot.isUnavailable else { continue }
                 remoteRecord.pendingOperationID = existing.pendingOperationID
                 remoteRecord.syncStatus = existing.syncStatus
                 remoteRecord.localUpdatedAt = existing.localUpdatedAt
@@ -210,7 +211,9 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
                 if mergePolicy == .preserveLocalChanges, existing.syncStatusRawValue != SyncRecordStatus.clean.rawValue {
                     // A queued edit is durable in the outbox. Keep its bookkeeping while replacing
                     // the stale decrypted snapshot, and allow a later key grant to fill it again.
-                    guard remoteRecord.snapshot.isUnavailable || existing.isUnavailable else { continue }
+                    // A memory that the person deleted stays hidden, whatever the phone can open.
+                    guard existing.deletedAt == nil,
+                          remoteRecord.snapshot.isUnavailable || existing.isUnavailable else { continue }
                     remoteRecord.pendingOperationID = existing.pendingOperationID
                     remoteRecord.syncStatus = SyncRecordStatus(rawValue: existing.syncStatusRawValue) ?? .clean
                     remoteRecord.localUpdatedAt = existing.localUpdatedAt
@@ -518,7 +521,7 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
             let key = key(ownerUserID: ownerUserID, memoryID: row.memoryID)
             let snapshot = row.snapshot(ownerUserID: ownerUserID)
             if var existing = records[key], mergePolicy == .preserveLocalChanges, existing.syncStatus != .clean {
-                if snapshot.isUnavailable || existing.snapshot.isUnavailable {
+                if existing.snapshot.deletedAt == nil, snapshot.isUnavailable || existing.snapshot.isUnavailable {
                     existing.snapshot = snapshot
                     existing.conflictReason = nil
                     records[key] = existing

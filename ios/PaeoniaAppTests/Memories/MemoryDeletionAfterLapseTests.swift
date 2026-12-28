@@ -207,6 +207,31 @@ extension MemoryDeletionAfterLapseTests {
     }
 }
 
+/// The phone can't open the memory for a while, such as before a new key is approved.
+extension MemoryDeletionAfterLapseTests {
+    @Test func aDeletedMemoryStaysHiddenWithoutItsKey() async throws {
+        let phone = try await DeletingPhone()
+        let memoryID = try await phone.sharedMemory()
+        let deleted = try await phone.delete(.memory, of: memoryID)
+        // Nothing is read from the disk yet, as after a launch.
+        MemoryRecordCache.shared.invalidate(container: phone.phone.container, ownerUserID: phone.owner)
+        try await phone.records.saveRemote(
+            [.fixture(
+                ownerUserID: phone.owner, memoryID: memoryID, coupleID: phone.phone.couple, title: nil,
+                syncUpdatedAt: Date()
+            )],
+            ownerUserID: phone.owner, mergePolicy: .preserveLocalChanges
+        )
+        await phone.model.load()
+        #expect(try await phone.shows(deleted) == false)
+        try await phone.start()
+        #expect(try await phone.shows(deleted) == false)
+        try await phone.drain()
+        #expect(await !phone.server.has(deleted))
+        #expect(try await phone.isIdle())
+    }
+}
+
 /// `RefusalPhone` with a server that keeps notes, visits and receipts.
 @MainActor
 struct DeletingPhone {
