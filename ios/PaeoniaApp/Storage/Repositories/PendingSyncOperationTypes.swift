@@ -9,6 +9,8 @@ nonisolated struct PendingSyncOperationRequest: Equatable, Sendable {
     let requestData: Data?
     let privacyToken: LocalPrivacyWriteGuard.Token?
     let coupleID: UUID?
+    /// Writes this one is sent in place of. They leave the queue in the same save.
+    var replacing: Set<UUID> = []
 
     init(
         ownerUserID: UUID,

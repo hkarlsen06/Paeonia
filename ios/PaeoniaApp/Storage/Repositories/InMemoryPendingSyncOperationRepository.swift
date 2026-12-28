@@ -21,6 +21,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 completedAt: nil,
                 coupleID: request.coupleID
             )
+            for id in request.replacing { operations[id] = nil }
         }
     }
 
@@ -40,7 +41,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     return true
                 case .failedRetryable:
                     return operation.nextRetryAt.map { $0 <= now } ?? true
-                case .unconfirmed, .sending, .failedTerminal, .succeeded:
+                case .unconfirmed, .refused, .sending, .failedTerminal, .succeeded:
                     return false
                 }
             }
@@ -63,7 +64,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     return now
                 case .failedRetryable:
                     return operation.nextRetryAt ?? now
-                case .queued, .unconfirmed, .sending, .failedTerminal, .succeeded:
+                case .queued, .unconfirmed, .refused, .sending, .failedTerminal, .succeeded:
                     return nil
                 }
             }
@@ -76,7 +77,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
     ) throws -> [PendingSyncOperationSnapshot] {
         let identity = PendingSyncAccess.currentIdentity
         return unfinished(ownerUserID: ownerUserID, kind: kind).filter {
-            $0.status != .unconfirmed && $0.isVisible(to: identity)
+            $0.status != .unconfirmed && $0.status != .refused && $0.isVisible(to: identity)
         }
     }
 
@@ -93,7 +94,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
             .filter { $0.ownerUserID == ownerUserID && $0.operationKind == kind }
             .filter { operation in
                 switch operation.status {
-                case .queued, .sending, .retrying, .failedRetryable, .unconfirmed:
+                case .queued, .sending, .retrying, .failedRetryable, .unconfirmed, .refused:
                     return true
                 case .failedTerminal, .succeeded:
                     return false
@@ -211,7 +212,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
             case .failedTerminal:
                 return operation.operationKind != .updateLatestPartnerLocation
                     && (operation.lastAttemptAt ?? .distantPast) >= cutoff
-            case .queued, .sending, .retrying, .failedRetryable, .unconfirmed:
+            case .queued, .sending, .retrying, .failedRetryable, .unconfirmed, .refused:
                 return true
             }
         }
@@ -253,6 +254,47 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
 }
 
 extension InMemoryPendingSyncOperationRepository {
+    // Match the async requirement, so a direct call never picks the protocol fallback.
+    // swiftlint:disable:next async_without_await
+    func markRefused(clientOperationID: UUID, errorDescription: String, at date: Date) async throws {
+        update(id: clientOperationID) { operation in
+            snapshot(from: operation, progress: Progress(
+                status: .refused, attemptCount: operation.attemptCount, lastAttemptAt: date,
+                nextRetryAt: nil, lastError: errorDescription, completedAt: nil
+            ))
+        }
+    }
+
+    func refusedOperations(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot] {
+        let identity = PendingSyncAccess.currentIdentity
+        return unfinished(ownerUserID: ownerUserID, kind: kind).filter {
+            $0.status == .refused && $0.isVisible(to: identity)
+        }
+    }
+
+    func requeue(_ clientOperationIDs: Set<UUID>) throws {
+        for operation in clientOperationIDs.compactMap({ operations[$0] })
+            where operation.status == .refused || operation.status.canStart {
+            let isRefused = operation.status == .refused
+            operations[operation.operation.id] = snapshot(from: operation, progress: Progress(
+                status: .queued, attemptCount: isRefused ? 0 : operation.attemptCount,
+                lastAttemptAt: operation.lastAttemptAt, nextRetryAt: nil,
+                lastError: isRefused ? nil : operation.lastError, lastFailureKind: operation.lastFailureKind,
+                completedAt: nil
+            ))
+            LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
+        }
+    }
+
+    func discard(_ clientOperationIDs: Set<UUID>) throws {
+        for operation in clientOperationIDs.compactMap({ operations[$0] }) where operation.status != .sending {
+            operations[operation.operation.id] = nil
+            LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
+        }
+    }
+
     func endRetryDelay(clientOperationID: UUID) throws {
         update(id: clientOperationID, posts: false) { operation in
             guard operation.canRetryEarly else { return operation }

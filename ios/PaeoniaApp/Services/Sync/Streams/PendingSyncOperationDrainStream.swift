@@ -348,6 +348,11 @@ nonisolated extension PendingSyncOperationDrainStream {
                 handler: handler,
                 context: context
             )
+        case let .refused(errorDescription):
+            try await store.markRefused(
+                clientOperationID: operation.operation.id, errorDescription: errorDescription, at: Date()
+            )
+            reloadWidgets(operation.operationKind)
         case let .terminalFailure(errorDescription):
             try await store.markTerminalFailure(
                 clientOperationID: operation.operation.id,

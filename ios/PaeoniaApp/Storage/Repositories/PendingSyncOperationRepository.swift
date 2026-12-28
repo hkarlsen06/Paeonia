@@ -39,6 +39,17 @@ protocol PendingSyncOperationPersisting: Actor {
         errorDescription: String,
         at date: Date
     ) async throws
+    /// Keeps a write the server will never take as it is, for the person to decide about.
+    func markRefused(clientOperationID: UUID, errorDescription: String, at date: Date) async throws
+    /// The refused writes of a kind, oldest first.
+    func refusedOperations(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) async throws -> [PendingSyncOperationSnapshot]
+    /// Puts refused writes back in line as they are, under the same operation IDs, and ends the retry
+    /// delay of failed ones. A write that is sending or finished stays as it is.
+    func requeue(_ clientOperationIDs: Set<UUID>) async throws
+    /// Deletes writes the person no longer wants sent. One that is sending now stays.
+    func discard(_ clientOperationIDs: Set<UUID>) async throws
     /// Ends the delay before the next try of a write that `canRetryEarly`. Any other write stays as it is.
     func endRetryDelay(clientOperationID: UUID) async throws
     func deleteCompleted(ownerUserID: UUID) async throws
@@ -116,6 +127,9 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
                         requestData: request.requestData
                     )
                 )
+            }
+            for id in request.replacing {
+                if let replaced = try fetchOperation(id: id, in: context) { context.delete(replaced) }
             }
             try context.save()
         }
@@ -319,7 +333,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
     }
 
-    private func update(
+    func update(
         clientOperationID: UUID,
         mutate: (LocalPendingSyncOperation) -> Void
     ) throws {
@@ -337,7 +351,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
     }
 
-    private nonisolated static func fetchOperation(
+    nonisolated static func fetchOperation(
         id: UUID,
         in context: ModelContext
     ) throws -> LocalPendingSyncOperation? {
@@ -392,7 +406,7 @@ extension SwiftDataPendingSyncOperationRepository {
     ) throws -> [PendingSyncOperationSnapshot] {
         let identity = PendingSyncAccess.currentIdentity
         return try unfinished(ownerUserID: ownerUserID, kind: kind).filter {
-            $0.status != .unconfirmed && $0.isVisible(to: identity)
+            $0.status != .unconfirmed && $0.status != .refused && $0.isVisible(to: identity)
         }
     }
 
@@ -402,7 +416,7 @@ extension SwiftDataPendingSyncOperationRepository {
         try unfinished(ownerUserID: ownerUserID, kind: kind)
     }
 
-    private func unfinished(
+    func unfinished(
         ownerUserID: UUID, kind: SyncPendingOperationKind
     ) throws -> [PendingSyncOperationSnapshot] {
         if let cached = PendingSyncOperationCache.unfinished(
@@ -417,12 +431,14 @@ extension SwiftDataPendingSyncOperationRepository {
         let retrying = SyncPendingOperationStatus.retrying.rawValue
         let failedRetryable = SyncPendingOperationStatus.failedRetryable.rawValue
         let unconfirmed = SyncPendingOperationStatus.unconfirmed.rawValue
+        let refused = SyncPendingOperationStatus.refused.rawValue
         let descriptor = FetchDescriptor<LocalPendingSyncOperation>(
             predicate: #Predicate { operation in
                 operation.ownerUserID == ownerUserID
                     && (operation.statusRawValue == queued
                         || operation.statusRawValue == sending
                         || operation.statusRawValue == unconfirmed
+                        || operation.statusRawValue == refused
                         || operation.statusRawValue == retrying
                         || operation.statusRawValue == failedRetryable)
             },

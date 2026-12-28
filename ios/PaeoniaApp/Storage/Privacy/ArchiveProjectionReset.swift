@@ -74,7 +74,7 @@ nonisolated enum ArchiveProjectionReset {
             try operation.removeLegacyCoordinates()
             switch status {
             case .queued, .sending, .retrying, .failedRetryable: pending.insert(operation.clientOperationID)
-            case .succeeded, .failedTerminal, .unconfirmed: continue
+            case .succeeded, .failedTerminal, .unconfirmed, .refused: continue
             }
         }
         return pending

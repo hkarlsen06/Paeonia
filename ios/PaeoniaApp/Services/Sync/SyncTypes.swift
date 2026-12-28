@@ -165,6 +165,9 @@ nonisolated enum SyncPendingOperationStatus: String, Codable, CaseIterable, Send
     case failedRetryable = "failed_retryable"
     /// Delivery cannot be established. Retain the local copy outside every send queue.
     case unconfirmed
+    /// The server will never take the write as it is, and a screen says so. It stays on the phone, outside
+    /// every send queue, until the person sends it again or deletes what it belongs to.
+    case refused
     case failedTerminal = "failed_terminal"
     case succeeded
 

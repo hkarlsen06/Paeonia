@@ -3,6 +3,9 @@ import Foundation
 nonisolated enum PendingSyncOperationSendResult: Equatable, Sendable {
     case succeeded
     case retry(after: Date?)
+    /// The feature shows the write as not sent, and the person decides what happens to it.
+    case refused(String)
+    /// The write is over, and nobody needs to hear about it.
     case terminalFailure(String)
 }
 

@@ -95,6 +95,26 @@ final class LocalPendingSyncOperation {
         lastFailureKindRawValue = nil
     }
 
+    func markRefused(_ errorDescription: String, at date: Date = Date()) {
+        status = .refused
+        lastAttemptAt = date
+        nextRetryAt = nil
+        lastError = errorDescription
+        lastFailureKindRawValue = nil
+    }
+
+    /// The server answered a refused write, so it never made anything of it. The next try is a first
+    /// try, however long the write has been here (`mustConfirmDelivery`).
+    func requeue() {
+        if status == .refused {
+            attemptCount = 0
+            timedOutAttempts = 0
+            lastError = nil
+        }
+        status = .queued
+        nextRetryAt = nil
+    }
+
     func markSucceeded(at date: Date = Date()) {
         status = .succeeded
         forgetFinishedLocation()
@@ -108,7 +128,7 @@ final class LocalPendingSyncOperation {
     /// The previous build duplicated the map coordinates in queued and interrupted uploads.
     func removeLegacyCoordinates() throws {
         guard operationKind == .updateLatestPartnerLocation else { return }
-        guard status != .succeeded, status != .failedTerminal, status != .unconfirmed else {
+        guard status != .succeeded, status != .failedTerminal, status != .unconfirmed, status != .refused else {
             forgetFinishedLocation()
             return
         }
