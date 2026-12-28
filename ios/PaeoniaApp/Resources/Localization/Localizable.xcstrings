@@ -69867,13 +69867,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change this anytime in You → Privacy and safety."
+            "value" : "Change this anytime in Us → You → Privacy and safety."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kan endre valget når som helst under Deg → Personvern og trygghet."
+            "value" : "Du kan endre valget når som helst under Oss → Deg → Personvern og trygghet."
           }
         }
       }
