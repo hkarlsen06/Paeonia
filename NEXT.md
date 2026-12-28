@@ -50,6 +50,7 @@ Found on 28 December 2026 while fixing "turning sharing off always wins". They w
 - A phone whose clock is more than 5 minutes fast can't turn sharing on.
 - If a phone learns behind App Lock that sharing was turned off elsewhere, the first tap on "on" after unlocking is refused with the notice. The second tap works.
 - After a pause that ended while the phone was offline, turning sharing off and on again can need one more tap.
+- Pausing during a call shows the notice about the IP address on top of the open box with "Fortsett å dele", and covers that button until the notice goes or is closed.
 
 ## Small leftovers in memories
 
@@ -70,10 +71,6 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 - A message that the person deletes after the phone has tried to send it can still go out first, and then its deletion. The partner sees that a message was deleted. A try can arrive late, so the phone can't just skip the message. A message with a photo, a video or a voice recording goes out this way only if everything in it was uploaded. The fix is the one for memories: the server remembers the deletion of a message it doesn't have, and refuses the message when it comes.
 - A message written right after the first one in a new chat counts as tried when the phone reached the server but the first one failed there. Deleting it then works as above, although nothing of it was sent.
 - The first message in a new chat can't be deleted while another message waits behind it, because the first one creates the chat. The app says "Sendes fortsatt. Prøv å slette igjen når den er sendt.", and the partner gets the message. It takes two messages written without a connection in a chat nobody has written in. 1.1 does the same (`otherMessagesWaitForThread` in `ThreadChatService+Deleting.swift`). The next message could create the chat instead.
-
-## Small leftovers in stories
-
-- VoiceOver reads your own story as "Story fra Du" in the story viewer. It should say "Storyen din" ("Your story"). The key is `stories.viewer.photoAccessibility`, and `stories.archive.tileAccessibility` builds its label the same way.
 
 ## Small leftovers in the corners
 

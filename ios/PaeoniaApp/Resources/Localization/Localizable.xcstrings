@@ -63746,6 +63746,24 @@
         }
       }
     },
+    "stories.archive.ownTileAccessibility" : {
+      "comment" : "VoiceOver label for your own story in the Stories section. %@ is the date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your story, %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storyen din, %@"
+          }
+        }
+      }
+    },
     "stories.archive.rowCount" : {
       "comment" : "Line under Stories in Memories. %lld is how many stories the couple has shared.",
       "extractionState" : "manual",
@@ -65386,6 +65404,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ har ikke sett den ennå"
+          }
+        }
+      }
+    },
+    "stories.viewer.ownPhotoAccessibility" : {
+      "comment" : "VoiceOver label for the photo of your own story.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your story"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storyen din"
           }
         }
       }

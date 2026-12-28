@@ -175,7 +175,10 @@ extension StoryViewer {
             .gesture(touchGesture)
         // One VoiceOver element with next and previous actions stands in for the gesture.
         .accessibilityElement()
-        .accessibilityLabel(Text(.storiesViewerPhotoAccessibility(people.name(of: story))))
+        .accessibilityLabel(
+            Text(people.isOwn(story)
+                ? .storiesViewerOwnPhotoAccessibility : .storiesViewerPhotoAccessibility(people.name(of: story)))
+        )
         .accessibilityValue(Text(verbatim: mediaDescription(of: story)))
         .accessibilityAction(named: Text(.storiesViewerNext)) { goForward() }
         .accessibilityAction(named: Text(.storiesViewerPrevious)) { goBack() }

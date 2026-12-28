@@ -134,18 +134,20 @@ struct StoriesArchiveView: View {
         }
         .contextMenu { if story.media != nil { shareButton(for: story) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            Text(.storiesArchiveTileAccessibility(
-                people.name(of: story),
-                story.createdAt.formatted(date: .abbreviated, time: .omitted)
-            ))
-        )
+        .accessibilityLabel(tileLabel(for: story))
         .accessibilityValue(tileValue(for: story))
         .accessibilityAddTraits(.isButton)
     }
 }
 
 extension StoriesArchiveView {
+    fileprivate func tileLabel(for story: Story) -> Text {
+        let date = story.createdAt.formatted(date: .abbreviated, time: .omitted)
+        return Text(people.isOwn(story)
+            ? .storiesArchiveOwnTileAccessibility(date)
+            : .storiesArchiveTileAccessibility(people.name(of: story), date))
+    }
+
     /// The contents of the photo and any marks on it are spoken as a single button.
     fileprivate func tileValue(for story: Story) -> Text {
         var parts = [String]()
