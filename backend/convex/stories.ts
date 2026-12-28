@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { mutation } from "./lib/functions";
-import { findCurrentCouple, getCurrentEntitledCoupleId, getEntitledCoupleIdForUser } from "./lib/access";
+import { getCoupleIdForOwnRemoval, getCurrentEntitledCoupleId } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -232,8 +232,7 @@ export const delete_story = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const storyId = uuidArg(args.p_story_id);
-    const coupleId = (await getEntitledCoupleIdForUser(ctx, userId)) ?? (await findCurrentCouple(ctx, userId))?.id;
-    if (!coupleId) return fail("42501", "active entitled couple access is required");
+    const coupleId = await getCoupleIdForOwnRemoval(ctx, userId);
 
     const input = toClientOperation(args, {
       kind: "delete_story",

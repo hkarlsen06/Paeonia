@@ -142,6 +142,15 @@ export async function getCurrentEntitledCoupleId(ctx: ReaderCtx, userId: string)
   return coupleId;
 }
 
+/**
+ * The couple in which the caller deletes something of their own. That needs no subscription, so with
+ * none it is the couple they are in. Fails with 42501 when they are in no couple.
+ */
+export async function getCoupleIdForOwnRemoval(ctx: ReaderCtx, userId: string): Promise<string> {
+  const coupleId = (await getEntitledCoupleIdForUser(ctx, userId)) ?? (await findCurrentCouple(ctx, userId))?.id;
+  return coupleId ?? fail("42501", "active entitled couple access is required");
+}
+
 export type CoupleEntitlement = {
   couple_id: string;
   is_entitled: boolean;

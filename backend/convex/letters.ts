@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
 import { mutation } from "./lib/functions";
-import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
+import { getCoupleIdForOwnRemoval, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -895,7 +895,7 @@ export const open_letter = readerMutation("letters:open_letter", {
  * letter fails with `42501` even when it is already deleted. A sealed letter is unsent, so it never
  * arrives. The row stays as a tombstone without its card, words or image, and the image is queued
  * for deletion. A report keeps what it showed in its snapshot. A missing or already deleted letter
- * of the caller's is fine.
+ * of the caller's is fine. It needs no subscription.
  *
  * `p_unsend` says the author was told that the partner never gets the letter, so it fails with
  * `40001` once the letter arrived. Apps before 1.0.2 don't send it. There a delete of an arrived
@@ -906,7 +906,7 @@ export const delete_letter = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const letterId = uuidArg(args.p_letter_id);
-    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const coupleId = await getCoupleIdForOwnRemoval(ctx, userId);
 
     const input = toClientOperation(args, {
       kind: "delete_letter",

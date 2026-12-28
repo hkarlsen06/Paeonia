@@ -5,12 +5,13 @@ import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { resolveContentReportTarget } from "./lib/reportTargets";
-import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
+import { endCouple, failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import {
   addDevice,
   createCouple,
   createSignedInUser,
+  endSubscriptions,
   newTest,
   setLocationSharing,
   transactionClock,
@@ -491,6 +492,30 @@ describe("delete_letter", () => {
     expect(await remove(couple.first, letterId)).toBeNull();
     expect((await failure(remove(couple.second, letterId))).code).toBe("42501");
     expect(await remove(couple.first, newUuid())).toBeNull();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("after the subscription ended the author still unsends or deletes a letter, under the same rules", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    await addDevice(t, couple.second.userId);
+    const sealed = await send(t, couple, { delivery: "at", deliverAt: "2026-11-11T20:00:00.000Z", withImage: true });
+    const arrived = await send(t, couple);
+    await endSubscriptions(t);
+
+    expect(await failure(remove(couple.second, sealed.letterId))).toEqual({ code: "42501", message: "only the author can delete a letter" });
+    expect(await failure(couple.first.as.mutation(api.letters.delete_letter, { p_letter_id: arrived.letterId, p_unsend: true, ...op() })))
+      .toEqual({ code: "40001", message: "letter already arrived" });
+    expect(await remove(couple.first, sealed.letterId)).toBeNull();
+    expect((await scheduledDeliveries(t)).map((job) => job.state.kind)).toEqual(["canceled"]);
+    expect(await remove(couple.first, arrived.letterId)).toBeNull();
+    for (const row of await letterRows(t)) {
+      expect(row.deleted_at).toBeDefined();
+      expect([row.sealed_template, row.body, row.media_asset_id]).toEqual([undefined, undefined, undefined]);
+    }
+
+    await endCouple(t, couple.coupleId, couple.first.userId);
+    expect((await failure(remove(couple.first, sealed.letterId))).code).toBe("42501");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
