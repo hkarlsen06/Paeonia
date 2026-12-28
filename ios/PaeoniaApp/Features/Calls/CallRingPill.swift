@@ -202,7 +202,7 @@ struct CallInvitation<Caller: View, Actions: View>: View {
         let layout = stacked
             ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
-        let radius = stacked ? PaeoniaRadius.radius28 : CallRingPill.height / 2
+        let radius = stacked ? PaeoniaRadius.card : CallRingPill.height / 2
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         layout {
             if callerFirst { caller }
