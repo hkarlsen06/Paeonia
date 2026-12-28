@@ -40,3 +40,11 @@ Pictures of the camera tab are in the same folder: `1-proposals.png` (A), `5-A-w
 ### Where it starts in code
 
 `StoryComposerView` is the camera and editor that stories and view-once messages share. It takes one `StoryComposerDestination`, so sending to several places at once is new work. The view-once rules are in [view-once](docs/features/view-once.md).
+
+## Small leftovers in location sharing
+
+Found on 28 December 2026 while fixing "turning sharing off always wins". They wait, unless one turns out to be bigger than it looks. In all three, sharing stays off when in doubt.
+
+- A phone whose clock is more than 5 minutes fast can't turn sharing on.
+- If a phone learns behind App Lock that sharing was turned off elsewhere, the first tap on "on" after unlocking is refused with the notice. The second tap works.
+- After a pause that ended while the phone was offline, turning sharing off and on again can need one more tap.
