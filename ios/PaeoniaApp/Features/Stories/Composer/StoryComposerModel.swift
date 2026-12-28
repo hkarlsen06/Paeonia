@@ -97,6 +97,7 @@ final class StoryComposerModel {
             if isPreviewing { self?.showsLivePreview = true }
         }
         camera.onTopBrightness = { [weak self] in self?.cameraMeasured($0) }
+        camera.onTorchChange = { [weak self] in self?.torchChanged($0) }
     }
 
     /// A touch held this long is a video, not a photo.
@@ -531,6 +532,11 @@ extension StoryComposerModel {
     private func apply(_ controls: StoryCamera.Controls) {
         hasTorch = controls.hasTorch
         zoom = controls.zoom
+    }
+
+    /// The phone turned the flashlight off itself.
+    private func torchChanged(_ isOn: Bool) {
+        isTorchOn = isOn && isViewfinderLive
     }
 
     func toggleTorch() async {

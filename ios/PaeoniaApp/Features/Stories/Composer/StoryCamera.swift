@@ -18,7 +18,14 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     /// Told on the main actor a few times a second how bright the frame is behind the status bar, or
     /// nil before `setTopRegion(_:)`. Set it before the camera starts.
     @MainActor var onTopBrightness: (Double?) -> Void = { _ in }
+    /// Told on the main actor when the flashlight goes on or off without `setTorch(_:)`, such as when
+    /// the phone gets too hot for it. Set it before the camera starts.
+    @MainActor var onTorchChange: (Bool) -> Void = { _ in }
     // Touched only on `queue`.
+    /// The person turned the flashlight on and it should still be lit. iOS turns it off whenever the
+    /// session changes, as when the microphone joins it for a video.
+    private var wantsTorch = false
+    private var torchObservation: NSKeyValueObservation?
     private var input: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
     private var controls = Controls()
@@ -79,6 +86,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     /// Also turns the flashlight off.
     func stop() {
         queue.async {
+            self.wantsTorch = false
             guard self.session.isRunning else { return }
             _ = self.applyTorch(false)
             self.session.stopRunning()
@@ -235,6 +243,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         movieOutput.connection(with: .audio)?.isEnabled = withSound && audioInput != nil
         matchViewfinder(connection)
         movieOutput.startRecording(to: fileURL, recordingDelegate: self)
+        keepTorch()
     }
 
     /// Runs on `queue`. Turns and mirrors the output like the viewfinder.
@@ -275,8 +284,10 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
             return isConfigured
         }
         // Off before the switch, so it never stays lit behind the front camera.
+        wantsTorch = false
         _ = applyTorch(false)
         guard replaceInput(with: newInput) else { return isConfigured }
+        observeTorch(of: newInput.device)
         // After the session's commit, which picks the camera's format and with it the zoom range.
         controls = Controls(hasTorch: newInput.device.hasTorch, zoom: newInput.device.zoom(to: 1))
         isConfigured = true
@@ -340,12 +351,14 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
 
 nonisolated extension StoryCamera {
     /// Gets the sound ready while the finger on the shutter may still lift for a photo,
-    /// so a hold starts recording about 0.2 s sooner. `releaseSound()` undoes it.
+    /// so a hold starts recording about 0.2 s sooner. `releaseSound()` undoes it. With the
+    /// flashlight on, the microphone waits for the recording, because adding it blinks the light,
+    /// and a photo would be taken in that blink.
     func prepareSound() async {
         guard (try? await DailyVoiceAudioSession.configureForRecording()) != nil else { return }
         await withCheckedContinuation { continuation in
             queue.async {
-                if self.isConfigured { self.addMicrophone() }
+                if self.isConfigured, !self.wantsTorch { self.addMicrophone() }
                 continuation.resume()
             }
         }
@@ -375,10 +388,12 @@ nonisolated extension StoryCamera {
               let newInput = try? AVCaptureDeviceInput(device: device)
         else { return }
         session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        guard session.canAddInput(newInput) else { return }
-        session.addInput(newInput)
-        audioInput = newInput
+        if session.canAddInput(newInput) {
+            session.addInput(newInput)
+            audioInput = newInput
+        }
+        session.commitConfiguration()
+        keepTorch()
     }
 
     /// Runs on `queue`. Not while a photo is being taken, like `addMicrophone()`.
@@ -388,6 +403,7 @@ nonisolated extension StoryCamera {
         session.removeInput(audioInput)
         session.commitConfiguration()
         self.audioInput = nil
+        keepTorch()
     }
 }
 
@@ -466,15 +482,32 @@ nonisolated extension StoryCamera {
     func setTorch(_ isOn: Bool) async -> Bool {
         await withCheckedContinuation { continuation in
             queue.async {
-                continuation.resume(returning: self.applyTorch(isOn))
+                self.wantsTorch = self.applyTorch(isOn)
+                continuation.resume(returning: self.wantsTorch)
             }
         }
+    }
+
+    /// Runs on `queue`, after anything that makes iOS turn the flashlight off. Lights it again when
+    /// it should be on, and says so when it can't.
+    private func keepTorch() {
+        guard wantsTorch, !applyTorch(true) else { return }
+        wantsTorch = false
+        Task { @MainActor in onTorchChange(false) }
+    }
+
+    /// Runs on `queue`. iOS can turn the flashlight off a moment after the change that caused it.
+    private func observeTorch(of device: AVCaptureDevice) {
+        torchObservation = device.hasTorch ? device.observe(\.torchMode) { [weak self] _, _ in
+            guard let self else { return }
+            queue.async { self.keepTorch() }
+        } : nil
     }
 
     /// Runs on `queue`. Returns whether the flashlight is on.
     private func applyTorch(_ isOn: Bool) -> Bool {
         guard let device = input?.device, device.hasTorch else { return false }
-        let turnsOn = isOn && session.isRunning && device.isTorchAvailable
+        let turnsOn = isOn && session.isRunning && !session.isInterrupted && device.isTorchAvailable
         guard (device.torchMode == .on) != turnsOn, (try? device.lockForConfiguration()) != nil else {
             return device.torchMode == .on
         }
@@ -512,6 +545,7 @@ extension StoryCamera: AVCaptureFileOutputRecordingDelegate {
         queue.async {
             guard case let .starting(continuation, stopRequested) = self.recording else { return }
             self.recording = .recording(continuation)
+            self.keepTorch()
             if stopRequested { self.stopRecording() }
         }
     }
