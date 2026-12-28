@@ -67,3 +67,7 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 
 - A message that the person deletes after the phone has tried to send it can still go out first, and then its deletion. The partner sees that a message was deleted. A try can arrive late, so the phone can't just skip the message. A message with a photo, a video or a voice recording goes out this way only if everything in it was uploaded. The fix is the one for memories: the server remembers the deletion of a message it doesn't have, and refuses the message when it comes.
 - A message written right after the first one in a new chat counts as tried when the phone reached the server but the first one failed there. Deleting it then works as above, although nothing of it was sent.
+
+## A small letter on the subscription screen
+
+"Koble fra partneren din?" on the subscription screen says "… hvis begge vil. partneren din får beskjed." There the phone has no name for the partner, and the words that stand in for it start with a small letter (`pairing.unpair.confirm.message`, with `.covered` and `.payer`). English has the same sentence.
