@@ -56,6 +56,11 @@ actor HistoryRefresh {
         let scope = SyncStreamScope(kind: .couple, id: couple)
         let revision = Self.revision(access)
         let hasChanged = try state(.historyRefresh, owner, scope, in: ModelContext(container))?.lastTieID != revision
+        do {
+            try rememberRemovedPhotos(owner: owner, couple: couple, token: token)
+        } catch where !hasChanged {
+            // Nothing is emptied now. A full phone must not keep the keys shut, and the next launch tries again.
+        }
         if hasChanged {
             try await rewind(owner: owner, couple: couple, scope: scope, access: access, token: token)
             // File writes are idempotent. A failure before this commit leaves the refresh retryable.
@@ -75,6 +80,18 @@ actor HistoryRefresh {
         // keys shut, and the next launch tries again.
         try? prepareWaitingMemories(owner: owner, couple: couple, token: token)
         return hasChanged
+    }
+
+    /// A key change can empty the memories, so what they know about removed photos goes into the writes first.
+    private func rememberRemovedPhotos(owner: UUID, couple: UUID, token: LocalPrivacyWriteGuard.Token) throws {
+        try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            try SwiftDataMemoryRecordRepository.rememberRemovedPhotos(owner: owner, couple: couple, in: context)
+            guard context.hasChanges else { return }
+            try context.save()
+            PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
+        }
     }
 
     private func prepareWaitingMemories(owner: UUID, couple: UUID, token: LocalPrivacyWriteGuard.Token) throws {

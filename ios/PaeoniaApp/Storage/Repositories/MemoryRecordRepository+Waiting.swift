@@ -2,6 +2,34 @@ import Foundation
 import SwiftData
 
 extension SwiftDataMemoryRecordRepository {
+    /// Notes in every waiting write which of its photos the person removed, as a removal does by itself now.
+    /// Earlier builds left that to the queued removal and the memory on the phone, and both can forget it. The
+    /// person can take a removal that stopped out of the queue, and a lost key empties the memory. So this has
+    /// to run before anything is emptied. Sending has to stand still, and the caller clears the queue's cache.
+    nonisolated static func rememberRemovedPhotos(owner: UUID, couple: UUID, in context: ModelContext) throws {
+        let writes = try unfinishedWrites(owner: owner, in: context)
+        let sending = writes.filter { $0.operationKind == .createMemory || $0.operationKind == .attachMemoryMedia }
+        guard !sending.isEmpty else { return }
+        let decoder = JSONDecoder()
+        var removed: [UUID: Date] = [:]
+        for write in writes where write.operationKind == .removeMemoryMedia {
+            guard let removal = write.requestData.flatMap({
+                try? decoder.decode(RemoveMemoryMediaOperationPayload.self, from: $0)
+            }) else { continue }
+            removed[removal.memoryMediaID] = write.localCreatedAt
+        }
+        let memoryIDs = sending.compactMap { $0.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:)) }
+        for row in try context.fetch(FetchDescriptor<LocalMemoryRecord>(predicate: #Predicate {
+            $0.ownerUserID == owner && $0.coupleID == couple && memoryIDs.contains($0.memoryID)
+        })) {
+            for photo in (try? decoder.decode([MemoryMediaSnapshot].self, from: row.mediaData)) ?? [] {
+                if let date = photo.deletedAt { removed[photo.memoryMediaID] = date }
+            }
+        }
+        guard !removed.isEmpty else { return }
+        for write in sending { try write.remember(removed) }
+    }
+
     /// Gives every new memory and added photo that waits a fresh try, and fills the new memories that
     /// `redactHistory` emptied before they were sent. Their words and photos are the person's own and still in
     /// the queue, which sends nothing of a memory that is empty here. Returns whether it filled one. Sending has
@@ -163,6 +191,23 @@ private nonisolated struct WaitingMemory {
 }
 
 private extension LocalPendingSyncOperation {
+    nonisolated func remember(_ removed: [UUID: Date]) throws {
+        if operationKind == .createMemory {
+            try remember(removed, in: CreateMemoryOperationPayload.self)
+        } else {
+            try remember(removed, in: AttachMemoryMediaOperationPayload.self)
+        }
+    }
+
+    /// Nobody can send a write that can't be read.
+    private nonisolated func remember<Payload: MemoryPhotosPayload>(
+        _ removed: [UUID: Date], in _: Payload.Type
+    ) throws {
+        guard let payload = requestData.flatMap({ try? JSONDecoder().decode(Payload.self, from: $0) }) else { return }
+        let next = removed.reduce(payload) { $0.remembering(removalOf: $1.key, at: $1.value) }
+        if next != payload { requestData = try JSONEncoder().encode(next) }
+    }
+
     /// Whether the app stops the write at its next try, or has done so (`mustConfirmDelivery`). The server keeps
     /// receipts for 30 days, so the phone can't ask what came of an older try. A new memory or an added photo
     /// needs no answer, because the server takes each ID only once. Trying again can't make a second one.

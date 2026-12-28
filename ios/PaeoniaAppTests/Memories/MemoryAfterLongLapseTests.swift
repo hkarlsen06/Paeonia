@@ -32,25 +32,25 @@ struct MemoryAfterLongLapseTests {
         await phone.server.refuse(nil)
     }
 
-    /// The subscription ends, and comes back when everything on the phone is 40 days old.
-    private func lapse() async throws {
+    /// The subscription ends, and comes back when everything on the phone is this old.
+    private func lapse(days: Int = 40) async throws {
         try await phone.lapse()
         try phone.changeQueue { write in
             // The app notes the couple when it queues a write, from keys that this phone doesn't have.
             if PendingSyncScope(stored: write.idempotencyScope).coupleID == nil {
                 write.idempotencyScope = PendingSyncScope(name: write.idempotencyScope, coupleID: phone.couple).stored
             }
-            write.localCreatedAt = write.localCreatedAt.addingTimeInterval(-40 * 86_400)
+            write.localCreatedAt = write.localCreatedAt.addingTimeInterval(-Double(days) * 86_400)
         }
         await phone.server.forgetReceipts()
         await phone.uploads.forgetReceipts()
     }
 
     /// The person opens the app, and it sends what waits. A new launch knows only what is on disk.
-    private func launch() async throws {
+    private func launch(_ access: EncryptionAccessState.HistoryAccess? = nil) async throws {
         MemoryRecordCache.shared.invalidate(container: phone.container, ownerUserID: phone.owner)
         PendingSyncOperationCache.shared.invalidate(container: phone.container, ownerUserID: phone.owner)
-        try await phone.open(keys)
+        try await phone.open(access ?? keys)
         try await phone.drain(.manualRefresh) { _, _, _ in throw ContentProtectionError.expired }
     }
 
@@ -181,26 +181,17 @@ struct MemoryAfterLongLapseTests {
         #expect(phone.model.record(for: memoryID) == nil)
     }
 
-    /// An earlier build left the photo in the memory's write, and the person took its removal out of the queue.
-    /// Or they did that with the deletion of their note.
-    @Test(arguments: [SyncPendingOperationKind.removeMemoryMedia, .deleteMemoryNote])
-    func aMemoryStopsWhenOnlyThePhoneKnowsWhatWasDeleted(deletion: SyncPendingOperationKind) async throws {
-        let memoryID = try await phone.saveMemory(photos: 2)
-        let photo = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs.first)
-        let create = try #require(try await phone.queued(.createMemory).first)
+    /// The person deleted their note, and took the deletion out of the queue.
+    @Test func aMemoryStopsWhenOnlyThePhoneKnowsThatItsNoteIsDeleted() async throws {
+        let memoryID = try await phone.saveMemory(photos: 1)
         try await tryInVain()
-        if deletion == .removeMemoryMedia {
-            try await phone.remove(photo, from: memoryID)
-            try await phone.queue.rewrite([create.operation.id: #require(create.requestData)], discarding: [])
-        } else {
-            _ = try await phone.service.deleteOwnNote(
-                ownerUserID: phone.owner, memoryID: memoryID,
-                operation: SyncClientOperation(clientID: UUID(), clientSequence: 50)
-            )
-        }
+        _ = try await phone.service.deleteOwnNote(
+            ownerUserID: phone.owner, memoryID: memoryID,
+            operation: SyncClientOperation(clientID: UUID(), clientSequence: 50)
+        )
 
         try await lapse()
-        try takeOutOfQueue(deletion)
+        try takeOutOfQueue(.deleteMemoryNote)
         for _ in 0 ..< 3 { try await launch() }
         #expect(await phone.server.memories.isEmpty)
     }
@@ -298,8 +289,7 @@ extension MemoryAfterLongLapseTests {
 
         #expect(await phone.uploads.tried.filter { $0 == added[0] }.count == tried)
         #expect(await phone.server.everShown.contains(added[0]) == (removal == .afterATryThatArrived))
-        let sent = removal == .takenOutOfTheQueue ? before : before + [added[1]]
-        #expect(await phone.server.memories[memoryID]?.memoryMediaIDs == sent)
+        #expect(await phone.server.memories[memoryID]?.memoryMediaIDs == before + [added[1]])
         let shown = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
         #expect(added.map(shown.contains) == [false, true])
     }
@@ -332,5 +322,80 @@ extension MemoryAfterLongLapseTests {
         } else {
             #expect(await phone.uploads.tries == tried)
         }
+    }
+}
+
+/// Earlier builds left a removed photo in the write that sends it. Only the queued removal and the memory on the
+/// phone said that it was gone, and both can forget. The person can take a removal that stopped out of the queue,
+/// and a lost key empties the memory. So the first start of this build notes it in the write.
+extension MemoryAfterLongLapseTests {
+    private static let lostKey = EncryptionAccessState.HistoryAccess(archive: UUID(), revision: UUID())
+
+    /// The first of two photos is removed, on an earlier build.
+    private func removeOnAnEarlierBuild(
+        from kind: SyncPendingOperationKind
+    ) async throws -> (memoryID: UUID, photos: [UUID]) {
+        let memoryID: UUID
+        let photos: [UUID]
+        if kind == .attachMemoryMedia {
+            (memoryID, photos) = try await addTwoPhotos()
+        } else {
+            memoryID = try await phone.saveMemory(photos: 2)
+            photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+        }
+        try await tryInVain()
+        let write = try #require(try await phone.queued(kind).first)
+        try await phone.remove(photos[0], from: memoryID)
+        try await phone.queue.rewrite([write.operation.id: #require(write.requestData)], discarding: [])
+        return (memoryID, photos)
+    }
+
+    /// The memory is empty, until the server sends the ones it has again.
+    private func startWithoutTheKey(_ memoryID: UUID) async throws {
+        try await launch(Self.lostKey)
+        guard let row = await phone.server.loadMemory(id: memoryID) else { return }
+        try await phone.records.saveRemote([row], ownerUserID: phone.owner, mergePolicy: .preserveLocalChanges)
+        for _ in 0 ..< 2 { try await launch(Self.lostKey) }
+    }
+
+    /// When the phone forgets the removal, and how old the writes are then.
+    enum Forgotten: CaseIterable {
+        case afterTheFirstStart, afterTheFirstStartWithinDays, duringTheFirstStart, keyLostBeforeTheFirstStart
+    }
+
+    @Test(arguments: [SyncPendingOperationKind.createMemory, .attachMemoryMedia], Forgotten.allCases)
+    func aRemovedPhotoIsNeverSentWhenAllElseForgets(
+        kind: SyncPendingOperationKind, forgotten: Forgotten
+    ) async throws {
+        let (memoryID, photos) = try await removeOnAnEarlierBuild(from: kind)
+        let before = await phone.server.memories[memoryID]?.memoryMediaIDs ?? []
+        let tried = await phone.uploads.tried.count { $0 == photos[0] }
+
+        try await lapse(days: forgotten == .afterTheFirstStartWithinDays ? 2 : 40)
+        if forgotten == .keyLostBeforeTheFirstStart { try await phone.emptyMemories() }
+        if forgotten != .duringTheFirstStart { try await phone.open(keys) }
+        try takeOutOfQueue(.removeMemoryMedia)
+        try await startWithoutTheKey(memoryID)
+
+        let comment = Comment(rawValue: "\(kind) \(forgotten)")
+        #expect(await phone.uploads.tried.count { $0 == photos[0] } == tried, comment)
+        #expect(await !phone.server.everShown.contains(photos[0]), comment)
+        #expect(await phone.server.memories[memoryID]?.memoryMediaIDs == before + [photos[1]], comment)
+        #expect(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs.contains(photos[0]) == false, comment)
+        #expect(try await phone.isIdle(), comment)
+    }
+
+    /// All of it happened before this build was installed, so nothing on the phone says that the person removed
+    /// the photo. It is sent, and the person sees it in the memory again. There they can remove it once more.
+    @Test func aRemovalForgottenBeforeTheFirstStartIsNotKnown() async throws {
+        let (memoryID, photos) = try await removeOnAnEarlierBuild(from: .createMemory)
+
+        try await lapse()
+        try takeOutOfQueue(.removeMemoryMedia)
+        try await phone.emptyMemories()
+        for _ in 0 ..< 3 { try await launch() }
+
+        #expect(await phone.server.memories[memoryID]?.memoryMediaIDs == photos)
+        #expect(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs == photos)
     }
 }
