@@ -1449,6 +1449,29 @@ describe("memories for a visit", () => {
     expect([...row.media_asset_ids].sort()).toEqual([...mine, ...theirs].sort());
   });
 
+  test.each([false, true])("photos that joined a memory make no other one once the receipt is gone (deleted since: %s)", async (isDeleted) => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    const visitId = await planVisit(couple);
+    const first = await createMemory(couple.first, { p_visit_id: visitId });
+    const joining = newMemory(couple.second, {
+      p_visit_id: visitId, p_media_asset_ids: await photos(t, couple.second, couple.coupleId, 1),
+    });
+    expect(await joining.call()).toBe(first);
+    if (isDeleted) {
+      await couple.first.as.mutation(api.memories.hide_memory, {
+        ...op(), p_memory_id: first, p_expected_revision: (await memoryRow(t, first))!.revision,
+      });
+    }
+
+    // The phone sends a new memory again however old it is, also when the first answer was lost.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("client_operations").collect()) await ctx.db.delete(row._id);
+    });
+    await expect(joining.call()).rejects.toThrow();
+    expect((await memories(t)).map((memory) => memory.id)).toEqual([first]);
+  });
+
   test("a second memory that doesn't fit is saved on its own for the visit", async () => {
     const t = newTest();
     const couple = await newCouple(t);
