@@ -215,7 +215,10 @@ struct CallInvitation<Caller: View, Actions: View>: View {
         .padding(stacked ? PaeoniaSpacing.space16 : PaeoniaSpacing.space8)
         .background {
             Color.clear
-                .paeoniaGlassEffect(.regular.interactive(), in: shape)
+                // Tinted as the call's bubble is, so the words also show over a bright photo or camera.
+                .paeoniaGlassEffect(
+                    .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)).interactive(), in: shape
+                )
                 .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
                 .callMorph(morph)
         }
