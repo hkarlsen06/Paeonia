@@ -38,9 +38,9 @@ extension RootViewModel {
         if let held = deviceOwnerStore.heldCoupleID {
             let known = deviceOwnerStore.knownCoupleIDs.union([held])
             let hasOpenedAnother = !opened.isSubset(of: known)
-            // A purge and a lapsed subscription both take a couple off the list. With the held one off it,
-            // any other couple here can have opened since. The exception is a saved state that is only
-            // older than what the server said last.
+            // A purge takes a couple off the list, and up to 1.1 a lapsed subscription did too. With the held
+            // one off it, any other couple here can have opened since. The exception is a saved state that is
+            // only older than what the server said last.
             let unsaved = deviceOwnerStore.unsavedCoupleID
             let others = opened.union(saved.map { [$0] } ?? []).subtracting([held, unsaved].compactMap(\.self))
             let isSavedStateOlder = unsaved == held && others.isSubset(of: known)

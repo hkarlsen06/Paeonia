@@ -2,6 +2,7 @@
 // throwaway test host may hold them, never a phone with a real person's app data.
 #if os(iOS) && targetEnvironment(simulator)
 import Foundation
+import SwiftData
 import Testing
 @testable import PaeoniaApp
 
@@ -45,8 +46,7 @@ extension CurrentCoupleTests {
         try await phone.anEarlierBuildMoves(to: phone.couple)
         let things = try await phone.makeThings(for: phone.couple)
         if hasLapsed {
-            try await phone.save(phone.unpaid(phone.couple))
-            await phone.fixture.purger.purge(ownerUserID: phone.owner, scope: .relationshipAccessHidden)
+            try await phone.anEarlierBuildLapses(for: phone.couple)
         }
         let left = try await phone.kinds(of: things)
         #expect(left.isSuperset(of: Belongings.Kind.kept.subtracting(hasLapsed ? [.chatBubble] : [])))
@@ -75,6 +75,20 @@ extension CurrentCoupleTests {
         #expect(model.keyedCoupleID == ended.coupleID)
         #expect(phone.effects.hangUps == hangUps)
         await phone.close(model)
+    }
+}
+
+extension PairingPhone {
+    /// The subscription ends on a build up to 1.1, which also took the couple off the list of the ones whose
+    /// keys opened here.
+    func anEarlierBuildLapses(for couple: UUID) async throws {
+        try await save(unpaid(couple))
+        await fixture.purger.purge(ownerUserID: owner, scope: .relationshipAccessHidden)
+        let scope = SyncScopeKind.couple.rawValue
+        let context = ModelContext(fixture.localStore.container)
+        try context.delete(model: LocalSyncState.self, where: #Predicate { $0.scopeKindRawValue == scope })
+        try context.save()
+        #expect(try await saved.openedCoupleIDs(ownerUserID: owner).isEmpty)
     }
 }
 

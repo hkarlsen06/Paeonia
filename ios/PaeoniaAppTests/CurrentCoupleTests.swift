@@ -276,8 +276,7 @@ extension CurrentCoupleTests {
         let things = try await phone.makeThings(for: next)
         let hasLapsed = meanwhile == .deletedOpenedAndLapsed
         if hasLapsed {
-            try await phone.save(phone.unpaid(next))
-            await phone.fixture.purger.purge(ownerUserID: phone.owner, scope: .relationshipAccessHidden)
+            try await phone.anEarlierBuildLapses(for: next)
         }
         let (left, leftOfTheOld) = (try await phone.kinds(of: things), try await phone.kinds(of: old))
         #expect(left.isSuperset(of: Belongings.Kind.kept.subtracting(hasLapsed ? [.chatBubble] : [])))

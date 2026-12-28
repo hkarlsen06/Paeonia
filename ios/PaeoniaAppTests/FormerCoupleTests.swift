@@ -95,7 +95,7 @@ struct FormerCoupleTests {
         await phone.close(model)
     }
 
-    /// Their subscription had lapsed, which takes the receipts of their keys and leaves what they wrote.
+    /// Their subscription had lapsed, which leaves what they wrote and the note of whose keys opened here.
     @Test func aCoupleBehindThePaywallIsStillTheOneThatThePhoneHolds() async throws {
         let phone = try PairingPhone()
         defer { phone.cleanUp() }
@@ -104,7 +104,7 @@ struct FormerCoupleTests {
         let lapsed = phone.launch(opensSaved: true)
         await lapsed.start()
         #expect(lapsed.state == .pairedPaywalled)
-        #expect(try await phone.saved.openedCoupleIDs(ownerUserID: phone.owner).isEmpty)
+        #expect(try await phone.saved.openedCoupleIDs(ownerUserID: phone.owner) == [phone.couple])
         #expect(try await phone.kinds(of: old).contains(.memoryDraft))
         await phone.close(lapsed)
 

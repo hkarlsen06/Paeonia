@@ -54,9 +54,12 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
     /// Keeps the person's unconfirmed sharing choices. Their queued sharing
     /// change survives this scope, and without the choice a server value that
     /// has not seen it yet would show sharing as on again.
+    ///
+    /// Keeps the note of which keys opened here too. Without it, `HistoryRefresh` takes the same keys for
+    /// new ones, and empties the memories, also the ones that wait to be sent.
     func hideRelationshipAccess(ownerUserID: UUID) throws {
         let context = ModelContext(container)
-        try deleteRelationshipSyncState(ownerUserID: ownerUserID, in: context)
+        try deleteRelationshipSyncState(ownerUserID: ownerUserID, except: .approvedArchive, in: context)
         try deleteLocationRecords(ownerUserID: ownerUserID, in: context)
 
         try context.save()
@@ -108,6 +111,7 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
 
     private func deleteRelationshipSyncState(
         ownerUserID: UUID,
+        except kept: SyncStreamKey? = nil,
         in context: ModelContext
     ) throws {
         let userScope = SyncScopeKind.user.rawValue
@@ -117,7 +121,7 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
                     value.ownerUserID == ownerUserID && value.scopeKindRawValue != userScope
                 }
             )
-        ) {
+        ) where kept == nil || value.streamKeyRawValue != kept?.rawValue {
             context.delete(value)
         }
     }
