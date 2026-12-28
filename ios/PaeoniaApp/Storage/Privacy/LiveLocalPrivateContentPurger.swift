@@ -287,9 +287,14 @@ extension LiveLocalPrivateContentPurger {
         } else {
             await threadChatCache.clearAll()
         }
-        await storiesCache.clearAll()
+        try? await removeStories(scope: scope)
         await reactionsCache.clearAll()
         await purgeDerivedCaches(scope: scope)
+    }
+
+    private func removeStories(scope: LocalPrivacyPurgeScope) async throws {
+        guard scope == .relationshipAccessHidden else { return await storiesCache.clearAll() }
+        try await storiesCache.hideStories()
     }
 
     private func purgeDerivedCaches(scope: LocalPrivacyPurgeScope) async {
@@ -350,6 +355,8 @@ extension LiveLocalPrivateContentPurger {
             let letter = Result { try waitingLetters.purge(ownerUserID: ownerUserID, scope: scope) }
             try await removeCachedFiles(scope: scope)
             try letter.get()
+        case .stories:
+            try await removeStories(scope: scope)
         }
     }
 

@@ -291,6 +291,11 @@ actor InMemoryStoriesCache {
         purgeGeneration += 1
         byOwner = [:]
     }
+
+    func hideStories() {
+        purgeGeneration += 1
+        byOwner = byOwner.mapValues(\.ownPosts)
+    }
 }
 
 extension InMemoryStoriesCache: StoriesCaching {}

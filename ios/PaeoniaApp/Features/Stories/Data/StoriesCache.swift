@@ -24,6 +24,11 @@ protocol StoriesCaching: Actor {
     ) async -> Bool
     /// Called when the person leaves the paired state, so nothing stays on the phone.
     func clearAll()
+    /// `clearAll()` for a couple behind the paywall. The outbox keeps this person's unsent posts for when the couple
+    /// renews, so the marks of those they took back stay too. Without its mark, a deleted story would be posted.
+    /// Throws when a file can't be read or replaced now, such as while the phone is locked. That file stays, so the
+    /// purge can try again.
+    func hideStories() throws
 }
 
 extension StoriesCaching {
@@ -213,6 +218,34 @@ actor FileStoriesCache: StoriesCaching {
         cachedSnapshots.removeAll()
         guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
         try? FileManager.default.removeItem(at: directoryURL)
+    }
+
+    func hideStories() throws {
+        purgeGeneration += 1
+        guard FileManager.default.fileExists(atPath: directoryURL.path) else { return cachedSnapshots.removeAll() }
+        var failure: (any Error)?
+        for file in try FileManager.default.contentsOfDirectory(at: directoryURL, includingPropertiesForKeys: nil) {
+            do {
+                try hideStories(in: file)
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let failure { throw failure }
+    }
+
+    private func hideStories(in file: URL) throws {
+        guard let owner = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else {
+            return try FileManager.default.removeItem(at: file)
+        }
+        let saved = try savedSnapshot(ownerUserID: owner)
+        let own = saved.ownPosts
+        cachedSnapshots[owner] = own
+        if own == StoriesSnapshot() {
+            try FileManager.default.removeItem(at: file)
+        } else {
+            try persist(own, ownerUserID: owner)
+        }
     }
 
     private func fileURL(for ownerUserID: UUID) -> URL {

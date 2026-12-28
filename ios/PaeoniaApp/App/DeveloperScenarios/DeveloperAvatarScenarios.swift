@@ -162,6 +162,10 @@ actor DeveloperAvatarStoriesCache: StoriesCaching {
         purgeGeneration += 1
         value = StoriesSnapshot()
     }
+    func hideStories() {
+        purgeGeneration += 1
+        value = value.ownPosts
+    }
 }
 
 // Protocol methods replace the network boundary with local results.

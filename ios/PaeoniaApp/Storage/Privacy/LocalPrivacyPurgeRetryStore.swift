@@ -16,7 +16,7 @@ nonisolated enum LocalPrivacyPurgeRetryResult: Equatable, Sendable {
 }
 
 nonisolated enum LocalPrivateFileGroup: String, Codable, CaseIterable, Sendable {
-    case approval, invitations, exports, sealedOperations, mediaUploads, recoveryFiles, caches
+    case approval, invitations, exports, sealedOperations, mediaUploads, recoveryFiles, caches, stories
 }
 
 nonisolated struct LocalPrivacyPurgeRequest: Codable, Equatable, Sendable {
@@ -44,7 +44,7 @@ nonisolated struct LocalPrivacyPurgeRequest: Codable, Equatable, Sendable {
         if let unfinished { return unfinished }
         var result: [Step: LocalPrivacyPurgeScope] = [.records: scope, .spotlight: scope]
         let groups: [LocalPrivateFileGroup] = scope == .relationshipAccessHidden
-            ? [.approval, .exports, .caches] : LocalPrivateFileGroup.allCases
+            ? [.approval, .exports, .caches, .stories] : LocalPrivateFileGroup.allCases
         for group in groups { result[.files(group)] = scope }
         return result
     }

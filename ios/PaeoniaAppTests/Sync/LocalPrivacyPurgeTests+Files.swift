@@ -114,6 +114,35 @@ extension LocalPrivacyPurgeTests {
         #expect(!FileManager.default.fileExists(atPath: photoURL.path))
     }
 
+    /// The phone can lock while the server says the subscription ended, and the story file can't be read then.
+    @Test(arguments: everyPurgeScope)
+    func onlyThePaywallKeepsWhichStoriesWereTakenBack(scope: LocalPrivacyPurgeScope) async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (owner, storyID, directory) = (UUID(), UUID(), folder.appending(path: "stories"))
+        await FileStoriesCache(directoryURL: directory, mediaCache: nil).save(StoriesSnapshot(
+            notes: [StoryNote(userID: UUID(), text: "from the partner", createdAt: .now)], takenBackPostIDs: [storyID]
+        ), ownerUserID: owner)
+        let file = directory.appending(path: owner.uuidString.lowercased() + ".json")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let stories = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let fixture = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: folder.appending(path: "media"),
+            stories: stories)
+
+        let result = await fixture.purger.purge(ownerUserID: owner, scope: scope)
+
+        guard scope == .relationshipAccessHidden else {
+            #expect(result == .completed)
+            #expect(!FileManager.default.fileExists(atPath: directory.path))
+            return
+        }
+        #expect(result == .recordsPendingRetry)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(await fixture.purger.retryPendingPurges() == .completed)
+        #expect(await stories.snapshot(ownerUserID: owner) == StoriesSnapshot(takenBackPostIDs: [storyID]))
+    }
+
     @Test(arguments: everyPurgeScope)
     func everyPurgeRemovesWhatSearchKeeps(scope: LocalPrivacyPurgeScope) async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)

@@ -382,6 +382,33 @@ extension StoryRecoveryTests {
         #expect(await gateway.posts.isEmpty)
     }
 
+    /// The outbox keeps the post behind the paywall, and the app can close before the couple renews.
+    @Test func aStoryTakenBackBeforeThePaywallIsDeletedWhenTheCoupleRenews() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let (withdrawn, refused) = (post("withdrawn"), post("refused"))
+        let pending = try operation(withdrawn)
+        let shared = refused.sendingStory(by: UUID())
+        await cache.save(StoriesSnapshot(
+            stories: [shared],
+            notes: [StoryNote(userID: UUID(), text: "from the partner", createdAt: .now)],
+            cursor: StoriesFeedCursor(coupleID: couple, updatedAt: "2026-12-28T20:00:00.000Z", storyID: shared.id),
+            refusedPost: refused,
+            takenBackPostIDs: [withdrawn.storyID]
+        ), ownerUserID: owner)
+
+        try await cache.hideStories()
+
+        let reopened = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        #expect(await reopened.snapshot(ownerUserID: owner) == StoriesSnapshot(
+            refusedPost: refused, takenBackPostIDs: [withdrawn.storyID]
+        ))
+        #expect(try await handler(reopened).send(pending, context: context) == .succeeded)
+        #expect(await gateway.deletedIDs == [withdrawn.storyID])
+        #expect(await uploader.calls.isEmpty)
+        #expect(await gateway.posts.isEmpty)
+    }
+
     @Test func aDamagedCacheDoesNotHoldBackEveryLaterStory() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -532,6 +559,7 @@ private actor InterruptedStoriesCache: StoriesCaching {
     func snapshot(ownerUserID _: UUID) -> StoriesSnapshot { stored }
     func save(_ snapshot: StoriesSnapshot, ownerUserID _: UUID) { stored = snapshot }
     func clearAll() { stored = StoriesSnapshot() }
+    func hideStories() { stored = stored.ownPosts }
 
     func update(
         ownerUserID _: UUID, ifGeneration _: Int, _ change: @Sendable (inout StoriesSnapshot) -> Void

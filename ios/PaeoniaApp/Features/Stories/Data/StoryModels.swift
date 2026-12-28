@@ -152,6 +152,11 @@ nonisolated struct StoriesSnapshot: Codable, Equatable, Sendable {
     /// reached the server. Their queued post deletes them instead, and nothing shows them.
     var takenBackPostIDs: Set<UUID> = []
 
+    /// Only what this person posted and the partner never got, and which posts they took back.
+    var ownPosts: Self {
+        Self(refusedPost: refusedPost, unconfirmedPostID: unconfirmedPostID, takenBackPostIDs: takenBackPostIDs)
+    }
+
     /// `userID`'s note while it is still on Home. An unreadable note shows nothing.
     func note(of userID: UUID?, at now: Date) -> StoryNote? {
         notes.first { $0.userID == userID && $0.isOnHome(at: now) && $0.unreadable != true }
