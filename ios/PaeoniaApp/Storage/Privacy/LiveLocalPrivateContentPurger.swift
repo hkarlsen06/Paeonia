@@ -140,7 +140,7 @@ extension LiveLocalPrivateContentPurger {
             savedDrawing: savedDrawing
         )
         await purgeWidgetsAndMediaCaches(scope: scope, keepsSavedDrawing: keepsFirstDayUpload)
-        await purgeContentCaches(scope: scope)
+        await purgeContentCaches(scope: scope, ownerUserID: ownerUserID)
 
         WidgetSyncIdentityStore.shared.clear()
         CallPartner.clearCache()
@@ -278,8 +278,12 @@ extension LiveLocalPrivateContentPurger {
         if let failure { throw failure }
     }
 
-    private func purgeContentCaches(scope: LocalPrivacyPurgeScope) async {
-        await threadChatCache.clearAll()
+    private func purgeContentCaches(scope: LocalPrivacyPurgeScope, ownerUserID: UUID) async {
+        if scope == .relationshipAccessHidden {
+            await threadChatCache.clearAll(keepingHiddenExchangeOf: ownerUserID)
+        } else {
+            await threadChatCache.clearAll()
+        }
         await storiesCache.clearAll()
         await reactionsCache.clearAll()
         await purgeDerivedCaches(scope: scope)

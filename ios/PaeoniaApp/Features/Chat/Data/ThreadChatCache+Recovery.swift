@@ -194,6 +194,14 @@ private nonisolated extension ThreadChatAttachment {
 }
 
 extension ThreadChatCaching {
+    /// `clearAll()` for a couple behind the paywall. If they renew the same day, the words that this
+    /// person hid on Us stay hidden. All that is left on the phone is the id of that day's question.
+    func clearAll(keepingHiddenExchangeOf ownerUserID: UUID) {
+        let hidden = hiddenExchange(ownerUserID: ownerUserID)
+        clearAll()
+        if let hidden { hideExchange(ownerUserID: ownerUserID, instanceID: hidden) }
+    }
+
     /// Notes the couple on unsent words in "Just us" that an earlier build kept without one. Only for a
     /// phone that can hold no other couple's chats. Returns whether there were any.
     func claimUnsentMessages(ownerUserID: UUID, for coupleID: UUID) -> Bool {

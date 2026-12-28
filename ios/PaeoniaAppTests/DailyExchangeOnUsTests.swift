@@ -193,6 +193,37 @@ struct DailyExchangeOnUsTests {
         #expect(back.since == .nothing)
     }
 
+    /// Premium lapses and comes back the same day. The server remembers that the partner's answer was
+    /// opened, so without the choice the words would stand on Us again.
+    @Test(arguments: LocalPrivacyPurgeTests.everyPurgeScope)
+    func hiddenWordsStayHiddenThroughALapseButNotTheEndOfTheCouple(scope: LocalPrivacyPurgeScope) async throws {
+        let phone = try Phone()
+        let today = try await phone.open()
+        #expect(await phone.cache.saveSummaries(
+            [phone.summary(of: phone.message("Tell me tonight", by: Self.partner, after: 60))], ownerUserID: Self.me
+        ))
+        phone.viewModel.hideTodayExchange()
+        #expect(await phone.waitUntilHidden(today.id))
+
+        // The launch that finds the lapse has read nothing of the chats yet.
+        try await phone.purge(scope)
+        #expect(try !phone.wordsOnDisk().contains("Tell me tonight"))
+        let renewed = try phone.restarted()
+        _ = try await renewed.open()
+        let isLapse = scope == .relationshipAccessHidden
+        #expect(renewed.viewModel.homeCardState.hiddenExchange == (isLapse ? .init(hasUnreadMessage: false) : nil))
+        #expect((renewed.viewModel.homeCardState.exchange == nil) == isLapse)
+
+        let tomorrow = try Phone(directory: phone.directory)
+        _ = try await tomorrow.open()
+        #expect(tomorrow.since == .nothing)
+
+        // The couple ends while it is behind the paywall.
+        try await phone.purge(.relationshipContentPurged(clearAccessSnapshot: true))
+        let next = try phone.restarted()
+        #expect(await next.cache.hiddenExchange(ownerUserID: Self.me) == nil)
+    }
+
     @Test func theLineAboutHidingShowsOnTheFirstDayOnly() async throws {
         let phone = try Phone()
         let today = try await phone.open()
@@ -310,6 +341,23 @@ extension DailyExchangeOnUsTests {
         /// The app starts again with what this phone kept.
         func restarted() throws -> Phone {
             try Phone(row: row, directory: directory)
+        }
+
+        /// What the app removes from this phone, in a launch of its own.
+        func purge(_ scope: LocalPrivacyPurgeScope) async throws {
+            let media = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: media) }
+            let fixture = try LivePurgeFixture(
+                widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: media,
+                chats: FileThreadChatCache(directoryURL: directory)
+            )
+            #expect(await fixture.purger.purge(ownerUserID: DailyExchangeOnUsTests.me, scope: scope) == .completed)
+        }
+
+        func wordsOnDisk() throws -> String {
+            let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)
+            return try (files?.allObjects as? [URL] ?? []).filter { !$0.hasDirectoryPath }
+                .map { try String(contentsOf: $0, encoding: .utf8) }.joined()
         }
 
         func open() async throws -> DailyChallengeQuestion {
