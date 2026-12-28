@@ -30,7 +30,7 @@ extension PurchaseWithoutAccountTests {
         let payment = try #require(reopened.unusedStreakPayments.first)
         reopened.closeUnusedStreakPayment(payment)
         #expect(reopened.unusedStreakPayments.isEmpty)
-        #expect(await waitUntil { @MainActor in await shop.unfinished() == 0 })
+        #expect(await shop.hasFinishedAll())
 
         // It comes once.
         let next = PaeoniaStoreKitService(clientProvider: shop.provider)
@@ -54,7 +54,7 @@ extension PurchaseWithoutAccountTests {
 
         shop.server.refuseStreakPayment(nil)
         #expect(await shop.service.recoverPendingStreakRestores() == 12)
-        #expect(await shop.unfinished() == 0)
+        #expect(await shop.hasFinishedAll())
     }
 
     @Test func theNoticeIsOnlyForTheBuyer() async throws {

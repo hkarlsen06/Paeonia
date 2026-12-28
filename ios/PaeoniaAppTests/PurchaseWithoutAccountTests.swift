@@ -25,7 +25,7 @@ struct PurchaseWithoutAccountTests {
         let upload = try #require(shop.server.uploads.last)
         let phone = try #require(AppStore.deviceVerificationID)
         #expect(upload["deviceVerificationId"] as? String == phone.uuidString)
-        #expect(await shop.unfinished() == 0)
+        #expect(await shop.hasFinishedAll())
     }
 
     @Test func restoreFinishesAnExpiredPurchaseWithoutReportingAccess() async throws {
@@ -36,7 +36,7 @@ struct PurchaseWithoutAccountTests {
         shop.service.configure(userID: shop.server.account.uuidString)
 
         #expect(try await !shop.service.restorePurchases())
-        #expect(await shop.unfinished() == 0)
+        #expect(await shop.hasFinishedAll())
     }
 
     @Test func restoreDoesNotClaimAPurchaseForTheNextPerson() async throws {

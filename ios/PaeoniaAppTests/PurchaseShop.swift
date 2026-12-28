@@ -124,6 +124,11 @@ final class PurchaseShop {
         return false
     }
 
+    /// StoreKit can list a payment as unfinished a moment after the app has finished it.
+    func hasFinishedAll() async -> Bool {
+        await waitUntil { @MainActor in await self.unfinished() == 0 }
+    }
+
     func unfinished() async -> Int {
         var count = 0
         for await _ in Transaction.unfinished { count += 1 }

@@ -30,7 +30,7 @@ extension PurchaseWithoutAccountTests {
         let phone = try #require(AppStore.deviceVerificationID)
         #expect(shop.server.uploads.count == 1)
         #expect(upload["deviceVerificationId"] as? String == phone.uuidString)
-        #expect(await shop.unfinished() == 0)
+        #expect(await shop.hasFinishedAll())
     }
 
     @Test func onlyARunningSubscriptionWithoutAnAccountIsClaimed() async throws {
@@ -302,7 +302,7 @@ extension PurchaseWithoutAccountTests {
         #expect(try await !left.value)
         #expect(try await back.value)
         #expect(shop.server.uploads.count == 1)
-        #expect(await shop.unfinished() == 0)
+        #expect(await shop.hasFinishedAll())
     }
 
     @Test(arguments: [true, false])
