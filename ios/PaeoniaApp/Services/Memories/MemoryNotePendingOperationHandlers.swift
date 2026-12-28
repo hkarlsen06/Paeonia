@@ -115,6 +115,13 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: MemoryChangeHandling
         let payload = try JSONDecoder().decodeQueuedPayload(DeleteMemoryNoteOperationPayload.self, from: requestData)
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
+        // The note that a join brings can still wait for its next try, and would arrive after this.
+        if let note = try await refresh.olderPendingWrite(
+            before: operation, of: .upsertMemoryNote, memoryID: payload.memoryID, context: context,
+            memoryIDIn: refresh.memoryID(in:)
+        ) {
+            return .retry(after: refresh.retryDate(after: note))
+        }
         if try await hasNewerNote(than: operation, on: payload.memoryID) {
             return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
         }

@@ -36,12 +36,14 @@ actor MemoryKeepingServer: MemoryGateway {
     private var failure: (any Error)?
     private var losesAnswers = false
     private var isPaid = true
+    private var takesNotes = true
 
     init(owner: UUID, couple: UUID) { (self.owner, self.couple) = (owner, couple) }
 
     func fail(_ error: (any Error)?) { failure = error }
     func loseAnswers(_ loses: Bool) { losesAnswers = loses }
     func pay(_ pays: Bool) { isPaid = pays }
+    func takeNotes(_ takes: Bool) { takesNotes = takes }
 
     func pass(days: Int) {
         let time = Double(days) * 86_400
@@ -163,6 +165,7 @@ actor MemoryKeepingServer: MemoryGateway {
     func upsertMemoryNote(
         _ payload: UpsertMemoryNoteOperationPayload, operation: SyncClientOperation
     ) throws -> MemoryNoteRevisionResponse? {
+        guard takesNotes else { throw URLError(.networkConnectionLost) }
         _ = try once(operation) {
             var memory = try writable(payload.memoryID)
             guard payload.expectedRevision ?? 0 == memory.note?.revision ?? 0 else {

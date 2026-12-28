@@ -140,17 +140,18 @@ enum MemoryPendingOperationRefresh {
         return false
     }
 
-    /// An older write of the same kind to the same memory that hasn't gone through yet,
+    /// An older write of the same kind, or of `kind`, to the same memory that hasn't gone through yet,
     /// usually one waiting to retry after a network error. The outbox moves on to newer
     /// writes meanwhile, so without this check the older edit would land last and
     /// replace the newer one.
     nonisolated static func olderPendingWrite(
         before operation: PendingSyncOperationSnapshot,
+        of kind: SyncPendingOperationKind? = nil,
         memoryID: UUID,
         context: SyncContext,
         memoryIDIn: (Data) -> UUID?
     ) async throws -> PendingSyncOperationSnapshot? {
-        guard let kind = operation.operationKind else { return nil }
+        guard let kind = kind ?? operation.operationKind else { return nil }
         let pending = try await context.pendingOperationStore.inFlightOperations(
             ownerUserID: operation.ownerUserID,
             kind: kind

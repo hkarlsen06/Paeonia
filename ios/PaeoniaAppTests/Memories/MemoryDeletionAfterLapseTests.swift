@@ -205,6 +205,31 @@ extension MemoryDeletionAfterLapseTests {
         }
         #expect(try await phone.isIdle())
     }
+
+    /// The server put the memory into the partner's one of the same visit. The person deletes their part of it while
+    /// the note that they wrote still waits for its next try.
+    @Test func theNoteOfAJoinedMemoryDoesNotArriveAfterItsDeletion() async throws {
+        let phone = try await DeletingPhone()
+        let (visitID, partnersPhoto) = (UUID(), UUID())
+        let partners = await phone.server.addPartnersMemory(of: visitID, photo: partnersPhoto)
+        let memoryID = try await phone.phone.saveMemory(photos: 1, of: visitID)
+        let waiting = try #require(phone.model.record(for: memoryID))
+        await phone.server.takeNotes(false)
+        for _ in 0 ..< 2 { try await phone.drain() }
+        #expect(await phone.server.memories[partners]?.photos.count == 2)
+        #expect(try await phone.queued(.upsertMemoryNote).count == 1)
+        await phone.server.takeNotes(true)
+
+        await phone.model.deleteMemory(waiting)
+        #expect(try await phone.queued(.deleteMemoryNote).count == 1)
+        try await phone.drain(.localChange)
+        for _ in 0 ..< 2 { try await phone.drain() }
+
+        #expect(await phone.server.memories[partners]?.photos == [partnersPhoto: partnersPhoto])
+        #expect(await phone.server.memories[partners]?.note == nil)
+        #expect(phone.model.record(for: partners)?.snapshot.ownNote?.visibleBody == nil)
+        #expect(try await phone.isIdle())
+    }
 }
 
 /// The phone can't open the memory for a while, such as before a new key is approved.
