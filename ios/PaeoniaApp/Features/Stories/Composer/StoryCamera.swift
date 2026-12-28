@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 
 /// The camera behind the story composer's viewfinder. It takes photos and records videos
 /// of up to `Story.maxVideoDurationMs`. The capture session runs on its own queue,
@@ -13,8 +14,10 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private let queue = DispatchQueue(label: "no.paeonia.story-camera")
     private let photoOutput = AVCapturePhotoOutput()
     private let movieOutput = AVCaptureMovieFileOutput()
-    /// Nil for a camera whose picture doesn't lie behind the status bar.
-    private let topOutput: AVCaptureVideoDataOutput?
+    /// Nil for a camera that only records.
+    private let frameOutput: AVCaptureVideoDataOutput?
+    /// The camera's latest frame, for `still()`. Nil while the camera is off or switching.
+    let latestFrame = OSAllocatedUnfairLock<Frame?>(uncheckedState: nil)
     /// Told on the main actor a few times a second how bright the frame is behind the status bar, or
     /// nil before `setTopRegion(_:)`. Set it before the camera starts.
     @MainActor var onTopBrightness: (Double?) -> Void = { _ in }
@@ -32,7 +35,11 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var audioInput: AVCaptureDeviceInput?
     private var controls = Controls()
     private var isConfigured = false
-    private var photoRequest: PhotoRequest?
+    /// By their settings' id. A photo thrown away before it was ready can still be on its way when
+    /// the next one is taken.
+    private var photoRequests: [Int64: PhotoRequest] = [:]
+    /// What waits for the photos on their way (`afterPhotos(_:)`).
+    private var waitingForPhotos: [() -> Void] = []
     private var recording = Recording.idle
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
@@ -41,8 +48,9 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var topRegion: CGRect?
     private var lastTopMeasurement = CMTime.negativeInfinity
 
-    init(measuresTop: Bool = false) {
-        topOutput = measuresTop ? AVCaptureVideoDataOutput() : nil
+    /// `takesPhotos` keeps the latest frame and measures the brightness behind the status bar.
+    init(takesPhotos: Bool = false) {
+        frameOutput = takesPhotos ? AVCaptureVideoDataOutput() : nil
         super.init()
         // A call that starts or rings takes the microphone, so a video stops here and is kept as
         // far as it got.
@@ -79,19 +87,23 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
 
     func start() {
         queue.async {
-            self.freezePreview(false)
-            guard self.isConfigured, !self.session.isRunning else { return }
-            self.session.startRunning()
+            self.afterPhotos {
+                guard self.isConfigured, !self.session.isRunning else { return }
+                self.session.startRunning()
+            }
         }
     }
 
-    /// Also turns the flashlight off.
+    /// Also turns the flashlight off. A photo on its way is finished first.
     func stop() {
         queue.async {
-            self.wantsTorch = false
-            guard self.session.isRunning else { return }
-            _ = self.applyTorch(false)
-            self.session.stopRunning()
+            self.afterPhotos {
+                self.wantsTorch = false
+                guard self.session.isRunning else { return }
+                _ = self.applyTorch(false)
+                self.session.stopRunning()
+                self.latestFrame.withLock { $0 = nil }
+            }
         }
     }
 
@@ -100,11 +112,13 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     func flip() async -> Controls {
         await withCheckedContinuation { continuation in
             queue.async {
-                if case .idle = self.recording {
-                    let next: AVCaptureDevice.Position = self.input?.device.position == .front ? .back : .front
-                    _ = self.configure(position: next)
+                self.afterPhotos {
+                    if case .idle = self.recording {
+                        let next: AVCaptureDevice.Position = self.input?.device.position == .front ? .back : .front
+                        _ = self.configure(position: next)
+                    }
+                    continuation.resume(returning: self.controls)
                 }
-                continuation.resume(returning: self.controls)
             }
         }
     }
@@ -119,42 +133,41 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Takes a photo as it looks in the viewfinder. Nil when the capture failed. The viewfinder
-    /// holds still on the moment the photo is taken until the photo is ready, so the camera
-    /// can spend about 230 ms on its multi-frame processing while the tap already looks done.
-    /// It moves again on `start()`, or here when the capture failed.
+    /// Takes a photo as it looks in the viewfinder. Nil when the capture failed. The camera spends a
+    /// few tenths of a second on its multi-frame processing, so `still()` stands in until it is done.
+    /// iOS takes the photo from the frames it already has (zero shutter lag), so both show the same
+    /// moment.
     func capture() async -> Data? {
         await withCheckedContinuation { continuation in
             queue.async {
-                guard self.isConfigured, self.session.isRunning, self.photoRequest == nil,
+                guard self.isConfigured, self.session.isRunning,
                       let connection = self.photoOutput.connection(with: .video)
                 else {
                     continuation.resume(returning: nil)
                     return
                 }
                 self.matchViewfinder(connection)
-                self.photoRequest = PhotoRequest(continuation: continuation)
-                self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+                let settings = AVCapturePhotoSettings()
+                self.photoRequests[settings.uniqueID] = PhotoRequest(continuation: continuation)
+                self.photoOutput.capturePhoto(with: settings, delegate: self)
             }
         }
     }
 
-    /// Runs on `queue`. Removes the microphone a press left for the photo (`releaseSound()`).
-    private func finishPhoto() {
-        guard let request = photoRequest else { return }
-        photoRequest = nil
-        if case .idle = recording { removeMicrophone() }
-        if request.data == nil { freezePreview(false) }
+    /// Runs on `queue`.
+    private func finishPhoto(_ id: Int64) {
+        guard let request = photoRequests.removeValue(forKey: id) else { return }
         request.continuation.resume(returning: request.data)
+        guard photoRequests.isEmpty else { return }
+        let waiting = waitingForPhotos
+        waitingForPhotos = []
+        for work in waiting { work() }
     }
 
-    /// Runs on `queue`. Stops or resumes the viewfinder's picture. The camera keeps running.
-    private func freezePreview(_ isFrozen: Bool) {
-        guard let previewLayer else { return }
-        nonisolated(unsafe) let layer = previewLayer
-        DispatchQueue.main.async {
-            layer.connection?.isEnabled = !isFrozen
-        }
+    /// Runs on `queue`. Changing the session while a photo is being taken can make the camera drop the
+    /// photo, so such work waits here, in order.
+    private func afterPhotos(_ work: @escaping () -> Void) {
+        if photoRequests.isEmpty { work() } else { waitingForPhotos.append(work) }
     }
 
     /// Records a video into `directory` and returns its file once the recording ends: on
@@ -184,7 +197,9 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         let withMicrophone = hasSound
         return await withCheckedContinuation { continuation in
             queue.async {
-                self.startRecording(to: fileURL, withSound: withMicrophone, continuation: continuation)
+                self.afterPhotos {
+                    self.startRecording(to: fileURL, withSound: withMicrophone, continuation: continuation)
+                }
             }
         }
     }
@@ -313,6 +328,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
         session.addInput(newInput)
         input = newInput
+        latestFrame.withLock { $0 = nil }
         if !session.outputs.contains(photoOutput), session.canAddOutput(photoOutput) {
             session.addOutput(photoOutput)
         }
@@ -321,12 +337,12 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
             session.addOutput(movieOutput)
         }
         // Last, so a photo or a video never misses its output for this one.
-        if let topOutput, !session.outputs.contains(topOutput), session.canAddOutput(topOutput) {
-            topOutput.videoSettings = [
+        if let frameOutput, !session.outputs.contains(frameOutput), session.canAddOutput(frameOutput) {
+            frameOutput.videoSettings = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
             ]
-            topOutput.setSampleBufferDelegate(self, queue: queue)
-            session.addOutput(topOutput)
+            frameOutput.setSampleBufferDelegate(self, queue: queue)
+            session.addOutput(frameOutput)
         }
         return true
     }
@@ -360,11 +376,13 @@ nonisolated extension StoryCamera {
         guard (try? await DailyVoiceAudioSession.configureForRecording()) != nil else { return }
         await withCheckedContinuation { continuation in
             queue.async {
-                if self.isConfigured {
-                    self.microphoneWaits = self.wantsTorch
-                    if !self.wantsTorch { self.addMicrophone() }
+                self.afterPhotos {
+                    if self.isConfigured {
+                        self.microphoneWaits = self.wantsTorch
+                        if !self.wantsTorch { self.addMicrophone() }
+                    }
+                    continuation.resume()
                 }
-                continuation.resume()
             }
         }
     }
@@ -375,20 +393,24 @@ nonisolated extension StoryCamera {
     func joinWaitingMicrophone() async {
         await withCheckedContinuation { continuation in
             queue.async {
-                if self.microphoneWaits { self.addMicrophone() }
-                self.microphoneWaits = false
-                continuation.resume()
+                self.afterPhotos {
+                    if self.microphoneWaits { self.addMicrophone() }
+                    self.microphoneWaits = false
+                    continuation.resume()
+                }
             }
         }
     }
 
     /// After a press that became a photo. Leaves a recording that has started alone. While the
-    /// photo is being taken, the microphone stays until it is done (`finishPhoto()`).
+    /// photo is being taken, the microphone stays until it is done.
     func releaseSound() {
         DailyVoiceAudioSession.deactivate()
         queue.async {
-            self.microphoneWaits = false
-            if case .idle = self.recording { self.removeMicrophone() }
+            self.afterPhotos {
+                self.microphoneWaits = false
+                if case .idle = self.recording { self.removeMicrophone() }
+            }
         }
     }
 
@@ -399,10 +421,9 @@ nonisolated extension StoryCamera {
     }
 
     /// Runs on `queue`. Adding an input pauses the preview for a moment, which is why it
-    /// waits for a finger on the shutter. Changing the inputs while a photo is being taken
-    /// can make the camera drop the photo, so it waits for that too.
+    /// waits for a finger on the shutter.
     private func addMicrophone() {
-        guard audioInput == nil, photoRequest == nil,
+        guard audioInput == nil,
               let device = AVCaptureDevice.default(for: .audio),
               let newInput = try? AVCaptureDeviceInput(device: device)
         else { return }
@@ -415,9 +436,9 @@ nonisolated extension StoryCamera {
         keepTorch()
     }
 
-    /// Runs on `queue`. Not while a photo is being taken, like `addMicrophone()`.
+    /// Runs on `queue`.
     private func removeMicrophone() {
-        guard let audioInput, photoRequest == nil else { return }
+        guard let audioInput else { return }
         session.beginConfiguration()
         session.removeInput(audioInput)
         session.commitConfiguration()
@@ -464,7 +485,7 @@ nonisolated extension StoryCamera {
     }
 }
 
-// MARK: - Brightness behind the status bar
+// MARK: - Frames
 
 nonisolated extension StoryCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
     /// `region` is on the camera's own unturned frame, from 0 to 1 across it.
@@ -472,10 +493,17 @@ nonisolated extension StoryCamera: AVCaptureVideoDataOutputSampleBufferDelegate 
         queue.async { self.topRegion = region }
     }
 
-    /// Runs on `queue`, for every frame, and measures four a second.
+    /// Runs on `queue`, for every frame. Measures the brightness behind the status bar four times a
+    /// second.
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        guard session.isRunning, let frame = sampleBuffer.imageBuffer else { return }
+        let latest = Frame(
+            pixels: frame, angle: rotationCoordinator?.videoRotationAngleForHorizonLevelPreview ?? 90,
+            isMirrored: input?.device.position == .front
+        )
+        latestFrame.withLockUnchecked { $0 = latest }
         let time = sampleBuffer.presentationTimeStamp
-        guard (time - lastTopMeasurement).seconds >= 0.25, let frame = sampleBuffer.imageBuffer else { return }
+        guard (time - lastTopMeasurement).seconds >= 0.25 else { return }
         lastTopMeasurement = time
         let brightness = topRegion.flatMap { Self.brightness(of: frame, region: $0) }
         Task { @MainActor in onTopBrightness(brightness) }
@@ -587,17 +615,11 @@ extension StoryCamera: AVCaptureFileOutputRecordingDelegate {
 }
 
 extension StoryCamera: AVCapturePhotoCaptureDelegate {
-    /// The moment the photo is taken.
-    func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor _: AVCaptureResolvedPhotoSettings) {
-        queue.async {
-            self.freezePreview(true)
-        }
-    }
-
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let id = photo.resolvedSettings.uniqueID
         let data = error == nil ? photo.fileDataRepresentation() : nil
         queue.async {
-            self.photoRequest?.data = data
+            self.photoRequests[id]?.data = data
         }
     }
 
@@ -605,11 +627,12 @@ extension StoryCamera: AVCapturePhotoCaptureDelegate {
     /// without one.
     func photoOutput(
         _ output: AVCapturePhotoOutput,
-        didFinishCaptureFor _: AVCaptureResolvedPhotoSettings,
+        didFinishCaptureFor settings: AVCaptureResolvedPhotoSettings,
         error _: Error?
     ) {
+        let id = settings.uniqueID
         queue.async {
-            self.finishPhoto()
+            self.finishPhoto(id)
         }
     }
 }

@@ -39,6 +39,11 @@ extension StoryComposerModel {
     /// The photo, or a video's first picture.
     func stillPicture() async -> CGImage? {
         switch media {
+        case let .photoOnItsWay(still):
+            // Upright, which the camera's own frame is not.
+            let size = CGSize(width: 320, height: 320 * still.size.height / max(still.size.width, 1))
+            return UIGraphicsImageRenderer(size: size).image { _ in still.draw(in: CGRect(origin: .zero, size: size)) }
+                .cgImage
         case let .photo(_, preview): return preview.cgImage
         case let .video(video):
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: video.prepared.fileURL))

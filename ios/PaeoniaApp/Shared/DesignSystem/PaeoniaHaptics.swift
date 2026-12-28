@@ -367,6 +367,11 @@ extension PaeoniaHaptics {
         impact(.medium, intensity: 0.65)
     }
 
+    /// The finger is on the shutter, so the haptic is ready when it lifts.
+    static func preparePhoto() {
+        impactGenerator(for: .light).prepare()
+    }
+
     static func photoTaken() {
         impact(.light)
     }

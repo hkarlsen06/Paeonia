@@ -223,12 +223,29 @@ struct StoryEditorView: View {
             .accessibilityHidden(editor.mode != .idle)
     }
 
-    @ViewBuilder
     private var mediaView: some View {
+        // The editor and the crop area label the photo for VoiceOver.
+        ZStack {
+            if let still = editor.still { Image(uiImage: still).resizable().accessibilityHidden(true) }
+            finishedMedia
+        }
+        .animation(Self.photoArrival, value: isPhotoHere)
+    }
+
+    /// A few frames, so the change from the still is soft.
+    private static let photoArrival = Animation.linear(duration: 0.12)
+
+    private var isPhotoHere: Bool {
+        if case .photo = model.media { true } else { false }
+    }
+
+    @ViewBuilder
+    private var finishedMedia: some View {
         switch model.media {
+        case .photoOnItsWay:
+            EmptyView()
         case let .photo(_, preview):
-            // The editor and the crop area label the photo for VoiceOver.
-            Image(uiImage: preview).resizable().accessibilityHidden(true)
+            Image(uiImage: preview).resizable().accessibilityHidden(true).transition(.opacity)
         case .video:
             StoryPlayerLayerView(player: model.previewPlayer.player, videoGravity: .resizeAspect)
         case nil:

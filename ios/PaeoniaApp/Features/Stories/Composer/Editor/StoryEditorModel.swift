@@ -18,6 +18,8 @@ final class StoryEditorModel {
     /// The photo's or the video's upright size. Its shape and the crop decide the frame's.
     let sourceSize: CGSize
     let isVideo: Bool
+    /// Stays under the photo, so the photo fades in over it and nothing behind them shows.
+    let still: UIImage?
     /// The destination's `mediaMayFill`.
     let mediaMayFill: Bool
     private(set) var edits: StoryEdits
@@ -48,8 +50,9 @@ final class StoryEditorModel {
     ) {
         self.composer = composer
         self.mediaMayFill = mediaMayFill
+        still = if case let .photoOnItsWay(still) = composer.media { still } else { nil }
         switch composer.media {
-        case let .photo(_, preview):
+        case let .photoOnItsWay(preview), let .photo(_, preview):
             sourceSize = preview.size
             isVideo = false
         case let .video(video):
@@ -282,9 +285,10 @@ final class StoryEditorModel {
         composer.removeMedia()
     }
 
-    /// The media as the composer holds it when nothing changed, which keeps an unedited share instant.
+    /// The media as the composer holds it when nothing changed, which keeps an unedited share
+    /// instant. It waits for a photo the camera is still finishing.
     private func renderedMedia() async -> StoryPostMedia? {
-        guard let media = composer.media, let original = composer.postMedia else { return nil }
+        guard let media = await composer.finishedMedia(), let original = media.post else { return nil }
         if edits.isEmpty { return original }
         if let rendered, rendered.edits == edits { return rendered.media }
         let edits = edits

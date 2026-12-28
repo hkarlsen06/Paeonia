@@ -17,6 +17,7 @@ enum StoryRender {
         _ media: StoryComposerModel.Media, edits: StoryEdits, into directory: URL
     ) async throws -> StoryPostMedia {
         switch media {
+        case .photoOnItsWay: throw StoryRenderError.unreadable
         case let .photo(data, _): .photo(try await photo(data, edits: edits))
         case let .video(video): .video(try await self.video(video, edits: edits, into: directory))
         }

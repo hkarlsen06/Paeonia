@@ -17,6 +17,7 @@ final class StoryComposerModel {
         case idle
         /// The finger is down and has not been held long enough for a video.
         case pressed
+        /// Only when there was no still to open the editor with.
         case takingPhoto
         /// Waiting for the answer to the microphone question.
         case startingVideo
@@ -26,8 +27,19 @@ final class StoryComposerModel {
     }
 
     enum Media {
+        /// The camera is still finishing the photo. The still is never sent or saved.
+        case photoOnItsWay(still: UIImage)
         case photo(Data, preview: UIImage)
         case video(Video)
+
+        /// What a destination posts. Nil before the photo is here.
+        var post: StoryPostMedia? {
+            switch self {
+            case .photoOnItsWay: nil
+            case let .photo(data, _): .photo(data)
+            case let .video(video): .video(video.prepared)
+            }
+        }
     }
 
     /// A recorded or picked video made ready to share, with the original it was made from.
@@ -85,12 +97,14 @@ final class StoryComposerModel {
     /// A new press must not start the microphone while the previous press is releasing it.
     @ObservationIgnored private var soundRelease: Task<Void, Never>?
     @ObservationIgnored private var prepareTask: Task<Void, Never>?
+    /// The photo the camera is taking. Cancelled once nobody waits for it.
+    @ObservationIgnored private var photoTask: Task<Media?, Never>?
     @ObservationIgnored private var isAppActive = true
     @ObservationIgnored private(set) var isClosed = false
     @ObservationIgnored private var hasExplainedSilentVideo = false
 
     init() {
-        let camera = StoryCamera(measuresTop: true)
+        let camera = StoryCamera(takesPhotos: true)
         self.camera = camera
         cameraPreview = StoryCameraPreview.PreviewView(camera: camera)
         cameraPreview.onPreviewingChange = { [weak self] isPreviewing in
@@ -125,8 +139,7 @@ final class StoryComposerModel {
     /// The files of composers from before this launch go once.
     private static var hasClearedOldFiles = false
 
-    /// The viewfinder dims while a video is made ready. While a photo is taken it holds still
-    /// instead (`StoryCamera.capture()`).
+    /// The viewfinder dims while a video is made ready.
     var isDimmed: Bool {
         isPreparing || failedRecording != nil
     }
@@ -175,6 +188,7 @@ final class StoryComposerModel {
         isClosed = true
         holdTask?.cancel()
         prepareTask?.cancel()
+        photoTask?.cancel()
         releaseSound()
         camera.stopRecording()
         stopCamera()
@@ -200,7 +214,7 @@ final class StoryComposerModel {
         }
         #endif
         camera.start()
-        if isTorchOn, !isViewfinderLive {
+        if isTorchOn, !isViewfinderLive, !isPhotoOnItsWay {
             isTorchOn = false
             Task { _ = await camera.setTorch(false) }
         }
@@ -260,8 +274,10 @@ final class StoryComposerModel {
         updateCamera(isAppActive: isAppActive)
     }
 
-    /// Back to the viewfinder. A video's files are deleted.
+    /// Back to the viewfinder. A video's files are deleted, and a photo on its way is dropped.
     func removeMedia() {
+        photoTask?.cancel()
+        photoTask = nil
         if case let .video(video) = media {
             Self.delete(video)
         }
@@ -273,13 +289,14 @@ final class StoryComposerModel {
         updateCamera(isAppActive: isAppActive)
     }
 
-    /// What the view model posts.
-    var postMedia: StoryPostMedia? {
-        switch media {
-        case let .photo(data, _): .photo(data)
-        case let .video(video): .video(video.prepared)
-        case nil: nil
-        }
+    /// The photo or video itself, once the camera is done with it. Nil when the photo failed.
+    func finishedMedia() async -> Media? {
+        guard isPhotoOnItsWay else { return media }
+        return await photoTask?.value
+    }
+
+    private var isPhotoOnItsWay: Bool {
+        if case .photoOnItsWay = media { true } else { false }
     }
 
     private func setPhoto(_ data: Data) {
@@ -383,6 +400,7 @@ extension StoryComposerModel {
         }
         guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
         shutter = .pressed
+        PaeoniaHaptics.preparePhoto()
         if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
             soundTask = Task { [camera, soundRelease] in
                 try? await Task.sleep(for: Self.soundThreshold)
@@ -405,7 +423,7 @@ extension StoryComposerModel {
         case .pressed:
             holdTask?.cancel()
             shutter = .idle
-            if !cancelled { Task { await takePhoto() } }
+            if !cancelled { takePhoto() }
             releaseSound()
         case .startingVideo:
             // The hold can end during permission or microphone setup.
@@ -437,21 +455,51 @@ extension StoryComposerModel {
         PaeoniaHaptics.selection()
     }
 
-    func takePhoto() async {
-        guard shutter == .idle, media == nil, failedRecording == nil else { return }
-        shutter = .takingPhoto
+    /// The haptic plays and the picture stands still at once, and the editor opens on that still. The
+    /// photo takes its place when the camera is done with it.
+    func takePhoto() {
+        guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
+        PaeoniaHaptics.photoTaken()
+        let photo = Task.immediate { await Self.photo(from: camera) }
+        if let still = still() {
+            cameraPreview.hold(still)
+            media = .photoOnItsWay(still: still)
+        } else {
+            shutter = .takingPhoto
+        }
+        photoTask = Task {
+            let photo = await photo.value
+            guard !Task.isCancelled, !isClosed else { return nil }
+            photoTask = nil
+            shutter = .idle
+            if let photo {
+                media = photo
+                updateCamera(isAppActive: isAppActive)
+            } else {
+                removeMedia()
+                onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
+            }
+            return photo
+        }
+    }
+
+    private func still() -> UIImage? {
         #if DEBUG
-        let data = if let picture = DeveloperCameraPicture.data { picture } else { await camera.capture() }
+        if let picture = DeveloperCameraPicture.image { return picture }
+        #endif
+        return showsLivePreview ? camera.still() : nil
+    }
+
+    private static func photo(from camera: StoryCamera) async -> Media? {
+        #if DEBUG
+        let data = if let picture = await DeveloperCameraPicture.taken() { picture } else { await camera.capture() }
         #else
         let data = await camera.capture()
         #endif
-        shutter = .idle
-        if let data {
-            PaeoniaHaptics.selection()
-            setPhoto(data)
-        } else {
-            onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
-        }
+        guard let data, let picture = await MemoryImageDecoding.downsample(
+            data, maxPixelSize: StoryPhotoView.maxPixelSize
+        ) else { return nil }
+        return .photo(data, preview: picture)
     }
 
     /// Records until `stopRecording()`. When the microphone question shows first, it records

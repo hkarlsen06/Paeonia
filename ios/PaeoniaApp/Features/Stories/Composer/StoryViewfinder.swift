@@ -4,9 +4,10 @@ import SwiftUI
 /// The story composer's camera, filling the whole screen. A tap focuses where it lands, a double
 /// tap switches camera, a pinch zooms and a swipe to the right closes it. The close button sits in
 /// the top left corner, and the switch-camera, flashlight and photo library buttons in a column in
-/// the top right, under the partner's avatar (`StoryTopRow`). The round shutter sits at the bottom center. The zoom slider shows above it while a pinch zooms, and
-/// fades a moment after. With extra controls it stays in reach without a pinch. The shutter's left side is
-/// kept clear for sliding to lock a video. Without camera access it says why and offers Settings.
+/// the top right, under the partner's avatar (`StoryTopRow`). The round shutter sits at the bottom
+/// center. The zoom slider shows above it while a pinch zooms, and fades a moment after. With extra
+/// controls it stays in reach without a pinch. The shutter's left side is kept clear for sliding to
+/// lock a video. Without camera access it says why and offers Settings.
 /// A recording that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
     let model: StoryComposerModel
@@ -288,7 +289,7 @@ struct StoryViewfinder: View {
                 onPressBegan: model.pressBegan,
                 onPressEnded: model.pressEnded,
                 onLock: model.lockRecording,
-                onTakePhoto: { Task { await model.takePhoto() } },
+                onTakePhoto: model.takePhoto,
                 onRecord: { Task { await model.recordVideo() } },
                 onStopRecording: model.stopRecording
             )

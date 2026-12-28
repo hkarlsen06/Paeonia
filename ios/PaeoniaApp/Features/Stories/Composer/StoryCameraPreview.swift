@@ -20,6 +20,7 @@ struct StoryCameraPreview: UIViewRepresentable {
         /// layer keeps its last frame.
         var onPreviewingChange: (Bool) -> Void = { _ in }
         private var previewingObservation: NSKeyValueObservation?
+        private let still = UIImageView()
 
         var previewLayer: AVCaptureVideoPreviewLayer {
             // swiftlint:disable:next force_cast
@@ -31,11 +32,32 @@ struct StoryCameraPreview: UIViewRepresentable {
             previewLayer.session = camera.session
             previewLayer.videoGravity = .resizeAspectFill
             camera.attach(previewLayer)
+            still.contentMode = .scaleAspectFill
+            still.clipsToBounds = true
+            still.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            still.frame = bounds
+            still.isHidden = true
+            addSubview(still)
             // The observation is the view's, so it must not keep the view.
             previewingObservation = previewLayer.observe(\.isPreviewing) { [weak self] layer, _ in
                 let isPreviewing = layer.isPreviewing
                 Task { @MainActor in self?.onPreviewingChange(isPreviewing) }
             }
+        }
+
+        /// Shows `picture` over the live frames in the screen's next frame, until the viewfinder goes.
+        func hold(_ picture: UIImage) {
+            still.image = picture
+            still.isHidden = false
+            // Not after the editor that opens now, which takes longer to build.
+            CATransaction.flush()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window == nil else { return }
+            still.isHidden = true
+            still.image = nil
         }
 
         /// Where the status bar lies on the camera's own unturned frame, from 0 to 1.
