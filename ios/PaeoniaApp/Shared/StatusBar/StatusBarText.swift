@@ -84,7 +84,21 @@ final class StatusBarText {
 extension View {
     /// Dark status bar text while this view is in front, and `isDark`.
     func darkStatusBarText(_ isDark: Bool) -> some View {
-        background(StatusBarTextAnchor(isDark: isDark))
+        modifier(DarkStatusBarText(isDark: isDark))
+    }
+}
+
+extension EnvironmentValues {
+    /// False while something above the picture, such as the offline notice, lies behind the status bar.
+    @Entry var isPictureBehindStatusBar = true
+}
+
+private struct DarkStatusBarText: ViewModifier {
+    let isDark: Bool
+    @Environment(\.isPictureBehindStatusBar) private var isPictureBehind
+
+    func body(content: Content) -> some View {
+        content.background(StatusBarTextAnchor(isDark: isDark && isPictureBehind))
     }
 }
 

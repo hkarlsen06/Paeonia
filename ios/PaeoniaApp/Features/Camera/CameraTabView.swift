@@ -28,7 +28,10 @@ struct CameraTabView: View {
                 .ignoresSafeArea()
             Color.clear
                 .onGeometryChange(for: StillRoom.Room.self) {
-                    StillRoom.Room(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom)
+                    StillRoom.Room(
+                        top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom,
+                        start: $0.frame(in: .global).minY - $0.safeAreaInsets.top
+                    )
                 } action: { room in
                     measuredRoom = room
                     if !isBarMoving, !model.isEditing { barRoom = room }
@@ -36,7 +39,7 @@ struct CameraTabView: View {
             if let composer = model.composer, let destination = model.destination {
                 if composer.media == nil {
                     StoryViewfinder(model: composer)
-                        .modifier(StillRoom(room: barRoom))
+                        .modifier(StillRoom(room: barRoom?.starting(at: measuredRoom.start)))
                 } else {
                     StoryEditorView(
                         model: composer, destination: destination,
@@ -44,10 +47,12 @@ struct CameraTabView: View {
                     )
                     .modifier(StillRoom(room: PaeoniaAppWindow.window.map {
                         StillRoom.Room(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom)
+                            .starting(at: measuredRoom.start)
                     }))
                 }
             }
         }
+        .environment(\.isPictureBehindStatusBar, measuredRoom.start <= 0)
         .modifier(CameraNoteLayer(note: model.note))
         .task(id: model.isEditing) {
             // Still true when the editor closes, so the way back is covered from its first frame.
@@ -89,6 +94,16 @@ private struct StillRoom: ViewModifier {
     nonisolated struct Room: Equatable {
         var top: CGFloat
         var bottom: CGFloat
+        /// How far down the window the tab starts. The offline notice above it takes the status bar's room.
+        var start: CGFloat = 0
+
+        /// The same room once the notice has come or gone.
+        @MainActor
+        func starting(at newStart: CGFloat) -> Room {
+            let statusBar = PaeoniaAppWindow.window?.safeAreaInsets.top ?? 0
+            let change = max(0, statusBar - newStart) - max(0, statusBar - start)
+            return Room(top: top + change, bottom: bottom, start: newStart)
+        }
     }
 
     /// Nil before the bar has been measured.
