@@ -467,6 +467,14 @@ extension StoryComposerModel {
         let withSound = await microphoneForRecording()
         _ = await preparedSound?.value
         guard !Task.isCancelled, shutter == .startingVideo, !isClosed else { return }
+        if withSound {
+            await camera.joinWaitingMicrophone()
+            guard !Task.isCancelled, shutter == .startingVideo, !isClosed else {
+                // The press ended meanwhile, and may have let go of the sound before this got it.
+                camera.releaseSound()
+                return
+            }
+        }
         soundTask = nil
         shutter = .recording(since: .now, isLocked: !isHeld)
         PaeoniaHaptics.selection()

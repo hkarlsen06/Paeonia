@@ -25,6 +25,8 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     /// The person turned the flashlight on and it should still be lit. iOS turns it off whenever the
     /// session changes, as when the microphone joins it for a video.
     private var wantsTorch = false
+    /// The sound is ready but the microphone, which waits for `joinWaitingMicrophone()`.
+    private var microphoneWaits = false
     private var torchObservation: NSKeyValueObservation?
     private var input: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
@@ -358,7 +360,23 @@ nonisolated extension StoryCamera {
         guard (try? await DailyVoiceAudioSession.configureForRecording()) != nil else { return }
         await withCheckedContinuation { continuation in
             queue.async {
-                if self.isConfigured, !self.wantsTorch { self.addMicrophone() }
+                if self.isConfigured {
+                    self.microphoneWaits = self.wantsTorch
+                    if !self.wantsTorch { self.addMicrophone() }
+                }
+                continuation.resume()
+            }
+        }
+    }
+
+    /// With the light on, `prepareSound()` leaves the microphone out, because the light blinks when it
+    /// joins and the press may still become a photo. This lets it in once the press is a video, so
+    /// the recording starts as soon as the shutter shows it.
+    func joinWaitingMicrophone() async {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                if self.microphoneWaits { self.addMicrophone() }
+                self.microphoneWaits = false
                 continuation.resume()
             }
         }
@@ -369,6 +387,7 @@ nonisolated extension StoryCamera {
     func releaseSound() {
         DailyVoiceAudioSession.deactivate()
         queue.async {
+            self.microphoneWaits = false
             if case .idle = self.recording { self.removeMicrophone() }
         }
     }
