@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { mutation } from "./lib/functions";
-import { getCurrentEntitledCoupleId } from "./lib/access";
+import { findCurrentCouple, getCurrentEntitledCoupleId, getEntitledCoupleIdForUser } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -224,15 +224,16 @@ export const post_story = mutation({
 });
 
 /**
- * Deletes the story `p_story_id` and the replies to it. Only its author may. A missing or already
- * deleted one is fine.
+ * Deletes the story `p_story_id` and the replies to it. Only its author may, also without a
+ * subscription. A missing or already deleted one is fine.
  */
 export const delete_story = mutation({
   args: { p_story_id: v.string(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const storyId = uuidArg(args.p_story_id);
-    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const coupleId = (await getEntitledCoupleIdForUser(ctx, userId)) ?? (await findCurrentCouple(ctx, userId))?.id;
+    if (!coupleId) return fail("42501", "active entitled couple access is required");
 
     const input = toClientOperation(args, {
       kind: "delete_story",

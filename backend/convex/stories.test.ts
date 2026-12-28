@@ -4,7 +4,7 @@ import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { failure, op, photo, sealedReservation, setMediaEnv, uploadAsset, video } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, endSubscriptions, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 
@@ -359,6 +359,23 @@ describe("delete_story", () => {
     const timestamp = await transactionClock(t);
     expect(asset?.deleted_at).toBe(timestamp(NOW));
     expect((await storyRows(t))[0].deleted_at).toBe(timestamp(NOW));
+  });
+
+  test("the author deletes it after the subscription ended, and a retry from before that is the same delete", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    const [early, late] = [await post(t, couple), await post(t, couple)];
+    await early.run();
+    await late.run();
+    const retried = { p_story_id: early.storyId, ...op() };
+    await couple.first.as.mutation(api.stories.delete_story, retried);
+    await endSubscriptions(t);
+
+    expect(await couple.first.as.mutation(api.stories.delete_story, retried)).toBeNull();
+    expect((await failure(remove(couple.second, late.storyId))).message).toBe("only the author can delete a story");
+    expect(await remove(couple.first, late.storyId)).toBeNull();
+    expect((await storyRows(t)).every((story) => story.deleted_at !== undefined)).toBe(true);
+    expect((await assetRow(t, late.up.assetId))?.storage_delete_status).toBe("pending");
   });
 
   test("a missing or already deleted story is fine", async () => {
