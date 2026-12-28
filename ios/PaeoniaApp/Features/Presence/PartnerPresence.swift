@@ -48,12 +48,15 @@ nonisolated enum TabPlace: String, Codable, Sendable {
     case us, questions, games, memories
     case you = "settings"
 
-    init(_ tab: MainTab) {
-        self = switch tab {
-        case .us: .us
-        case .questions: .questions
-        case .games: .games
-        case .memories: .memories
+    /// Nil for the camera. Versions up to 1.1 can't read it, and a picture being made for the
+    /// partner stays a surprise.
+    init?(_ tab: MainTab) {
+        switch tab {
+        case .camera: return nil
+        case .us: self = .us
+        case .questions: self = .questions
+        case .games: self = .games
+        case .memories: self = .memories
         }
     }
 

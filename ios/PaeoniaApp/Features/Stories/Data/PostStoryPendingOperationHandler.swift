@@ -9,9 +9,8 @@ nonisolated struct StoryDraft: Sendable {
     /// A delayed receipt can delete the outbox file while this editor is still open.
     /// Give the editor its own file in the directory it clears when dismissed.
     @concurrent
-    func copyForComposer() async throws -> StoryDraft {
+    func copyForComposer(in directory: URL) async throws -> StoryDraft {
         guard case let .video(video) = media else { return self }
-        let directory = StoryComposerModel.directory()
         try VideoPreparation.createOutgoingDirectory(directory)
         let copy = directory.appendingPathComponent(UUID().uuidString + "." + MediaUpload.videoFileExtension)
         try FileManager.default.copyItem(at: video.fileURL, to: copy)

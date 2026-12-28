@@ -7,7 +7,10 @@ struct StoryEditorIdleControls: View {
     let destination: any StoryComposerDestination
     let partnerName: String
     let explainer: LocalizedStringResource?
+    let isInCameraTab: Bool
     @Binding var isShowingDescription: Bool
+    /// Opens "Send to" (`CameraSendSheet`).
+    @Binding var isPickingPlaces: Bool
     let startText: () -> Void
     let discard: () -> Void
     let onPosted: () -> Void
@@ -27,7 +30,11 @@ struct StoryEditorIdleControls: View {
                 )
                 .accessibilityIdentifier("story.composer.discardMedia")
                 Spacer()
-                rail.partnerOverlayRegion(.avoid)
+                rail
+                    // As much room as the live camera's buttons take, so the partner's avatar stays put.
+                    .padding(isInCameraTab ? PaeoniaSpacing.space12 : 0)
+                    .partnerOverlayRegion(.avoid)
+                    .padding(isInCameraTab ? -PaeoniaSpacing.space12 : 0)
             }
             // An iPad window's own buttons sit in this corner.
             .containerCornerOffset(.leading, sizeToFit: true)
@@ -35,8 +42,10 @@ struct StoryEditorIdleControls: View {
             explanation
             actions.layoutPriority(1).partnerOverlayRegion(.controls)
         }
-        .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.vertical, PaeoniaSpacing.space8)
+        // In the camera tab the corner buttons take the live camera's places.
+        .padding(.horizontal, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space16)
+        .padding(.top, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space8)
+        .padding(.bottom, PaeoniaSpacing.space8)
         .disabled(editor.work != .idle || destination.isPosting)
     }
 
@@ -50,11 +59,19 @@ struct StoryEditorIdleControls: View {
                 systemImage: "square.and.arrow.down", label: .storiesEditorSave, isWorking: editor.work == .saving
             ) { Task { await editor.save() } }
             .accessibilityIdentifier("story.editor.save")
+            if let camera = destination as? CameraSendDestination {
+                StoryEditorButton(
+                    systemImage: editor.isInMemories ? "checkmark" : MainTab.memories.systemImage,
+                    label: editor.isInMemories ? .cameraSendMemoriesSaved : .cameraSaveToMemories,
+                    isWorking: editor.work == .remembering
+                ) { Task { await editor.remember(with: camera) } }
+                .accessibilityIdentifier("camera.saveToMemories")
+            }
             if let camera = destination as? ThreadChatViewOnceDestination, !dynamicTypeSize.isAccessibilitySize {
                 ThreadChatDeliveryPicker(camera: camera)
                     .layoutPriority(1)
             }
-            Spacer(minLength: 0)
+            if !isInCameraTab { Spacer(minLength: 0) }
             shareButton
         }
     }
@@ -120,6 +137,12 @@ struct StoryEditorIdleControls: View {
     private var shareButton: some View {
         let isSharing = editor.work == .sharing || destination.isPosting
         return Button {
+            if let camera = destination as? CameraSendDestination {
+                // Each time it opens, nothing is ticked.
+                camera.choice = CameraSendChoice(memoryTitle: CameraSendChoice.dayTitle(.now))
+                isPickingPlaces = true
+                return
+            }
             Task {
                 if await editor.share(to: destination) { onPosted() }
             }
@@ -135,13 +158,14 @@ struct StoryEditorIdleControls: View {
             }
             .font(PaeoniaTypography.button)
             .foregroundStyle(.paeoniaTextInverse)
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .frame(maxWidth: isInCameraTab ? .infinity : nil, minHeight: PaeoniaSpacing.compactButtonHeight)
             .modifier(PaeoniaButtonLoadingModifier(isLoading: isSharing, spinnerColor: .paeoniaTextInverse))
         }
         .buttonStyle(.glassProminent)
         .tint(.paeoniaAccentPrimary)
         .disabled(PhotoDescription.isTooLong(editor.accessibilityText))
         .accessibilityLabel(Text(destination.shareLabel(partnerName: partnerName)))
+        .accessibilityHint(destination.shareHint(partnerName: partnerName).map { Text($0) } ?? Text(verbatim: ""))
         .accessibilityIdentifier("story.composer.share")
     }
 }

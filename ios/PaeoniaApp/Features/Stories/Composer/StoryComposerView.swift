@@ -15,8 +15,6 @@ import UIKit
 struct StoryComposerView: View {
     let destination: any StoryComposerDestination
     let partnerName: String
-    /// Told whether closing would throw something away.
-    var onHoldsMedia: (Bool) -> Void = { _ in }
     /// Called once it is posted, before the composer closes. The caller plays its haptic, with
     /// the wave that follows.
     let onPosted: () -> Void
@@ -99,7 +97,6 @@ struct StoryComposerView: View {
             model.updateCamera(isAppActive: scenePhase == .active)
         }
         .onDisappear { model.close() }
-        .onChange(of: model.holdsMedia) { _, holds in onHoldsMedia(holds) }
         .onChange(of: scenePhase) { _, phase in model.updateCamera(isAppActive: phase == .active) }
         .onAppear { explainer = destination.explainer(partnerName: partnerName) }
     }

@@ -54,7 +54,6 @@
         if let session, model.media != nil {
           StoryEditorView(
             model: model, destination: session, partnerName: "Robin",
-            explainer: start == .photo ? .storiesComposerExplainer("Robin") : nil,
             onPosted: {}, edits: edits, mode: mode, textPart: start == .textBox ? .background : .words
           )
         }

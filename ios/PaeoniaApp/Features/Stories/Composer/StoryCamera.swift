@@ -13,6 +13,11 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private let queue = DispatchQueue(label: "no.paeonia.story-camera")
     private let photoOutput = AVCapturePhotoOutput()
     private let movieOutput = AVCaptureMovieFileOutput()
+    /// Nil for a camera whose picture doesn't lie behind the status bar.
+    private let topOutput: AVCaptureVideoDataOutput?
+    /// Told on the main actor a few times a second how bright the frame is behind the status bar, or
+    /// nil before `setTopRegion(_:)`. Set it before the camera starts.
+    @MainActor var onTopBrightness: (Double?) -> Void = { _ in }
     // Touched only on `queue`.
     private var input: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
@@ -24,8 +29,11 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
     private var callObserver: (any NSObjectProtocol)?
+    private var topRegion: CGRect?
+    private var lastTopMeasurement = CMTime.negativeInfinity
 
-    override init() {
+    init(measuresTop: Bool = false) {
+        topOutput = measuresTop ? AVCaptureVideoDataOutput() : nil
         super.init()
         // A call that starts or rings takes the microphone, so a video stops here and is kept as
         // far as it got.
@@ -299,6 +307,14 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
             movieOutput.maxRecordedDuration = CMTime(value: CMTimeValue(Story.maxVideoDurationMs), timescale: 1_000)
             session.addOutput(movieOutput)
         }
+        // Last, so a photo or a video never misses its output for this one.
+        if let topOutput, !session.outputs.contains(topOutput), session.canAddOutput(topOutput) {
+            topOutput.videoSettings = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            ]
+            topOutput.setSampleBufferDelegate(self, queue: queue)
+            session.addOutput(topOutput)
+        }
         return true
     }
 
@@ -410,6 +426,35 @@ nonisolated extension StoryCamera {
                 device.exposureMode = .continuousAutoExposure
             }
         }
+    }
+}
+
+// MARK: - Brightness behind the status bar
+
+nonisolated extension StoryCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
+    /// `region` is on the camera's own unturned frame, from 0 to 1 across it.
+    func setTopRegion(_ region: CGRect?) {
+        queue.async { self.topRegion = region }
+    }
+
+    /// Runs on `queue`, for every frame, and measures four a second.
+    func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        let time = sampleBuffer.presentationTimeStamp
+        guard (time - lastTopMeasurement).seconds >= 0.25, let frame = sampleBuffer.imageBuffer else { return }
+        lastTopMeasurement = time
+        let brightness = topRegion.flatMap { Self.brightness(of: frame, region: $0) }
+        Task { @MainActor in onTopBrightness(brightness) }
+    }
+
+    private static func brightness(of frame: CVPixelBuffer, region: CGRect) -> Double? {
+        CVPixelBufferLockBaseAddress(frame, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+        guard let plane = CVPixelBufferGetBaseAddressOfPlane(frame, 0) else { return nil }
+        return PictureBrightness.of(
+            plane: plane, width: CVPixelBufferGetWidthOfPlane(frame, 0),
+            height: CVPixelBufferGetHeightOfPlane(frame, 0),
+            bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(frame, 0), region: region
+        )
     }
 }
 

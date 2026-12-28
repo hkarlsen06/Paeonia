@@ -63,11 +63,6 @@ extension MainTabView {
             isPartnerStatusPresented = false
             closed = true
         }
-        // A photo or video that isn't sent stays up.
-        if camera != nil, !cameraHoldsMedia {
-            camera = nil
-            closed = true
-        }
         if models.recap.presented != nil, !deepLink.isRecap {
             models.recap.presented = nil
             closed = true

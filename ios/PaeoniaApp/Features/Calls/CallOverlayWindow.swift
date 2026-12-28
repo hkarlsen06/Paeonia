@@ -40,6 +40,7 @@ final class CallOverlayWindowController {
             DispatchQueue.main.async { if model.layer == layer { model.shownLayer = layer } }
         }
         window.rootViewController?.view.accessibilityViewIsModal = layer == .screen
+        StatusBarText.shared.isUnderCall = layer == .screen
         switch layer {
         case .hidden:
             // After the screen, the bubble or the pill has left.
@@ -64,6 +65,7 @@ final class CallOverlayWindowController {
     func remove() {
         hideTask?.cancel()
         window?.model?.coversAppDidChange = nil
+        StatusBarText.shared.isUnderCall = false
         hideApp(false)
         window?.isHidden = true
         window = nil

@@ -15,11 +15,14 @@ struct StoryEditorView: View {
     let partnerName: String
     /// The line above Share (`StoryComposerDestination.explainer`).
     let explainer: LocalizedStringResource?
+    /// In the camera tab the buttons take the live camera's and the tab bar's places.
+    let isInCameraTab: Bool
     /// Called once the story is posted. The composer then closes.
     let onPosted: () -> Void
 
     @State private var editor: StoryEditorModel
     @State private var isShowingDescription = false
+    @State private var isPickingPlaces = false
     @State private var isConfirmingDiscard = false
     /// How far a swipe down has moved the media.
     @State private var dismissal: CGFloat = 0
@@ -52,7 +55,8 @@ struct StoryEditorView: View {
         model: StoryComposerModel,
         destination: any StoryComposerDestination,
         partnerName: String,
-        explainer: LocalizedStringResource?,
+        explainer: LocalizedStringResource? = nil,
+        isInCameraTab: Bool = false,
         onPosted: @escaping () -> Void,
         edits: StoryEdits = StoryEdits(),
         mode: StoryEditorMode = .idle,
@@ -62,6 +66,7 @@ struct StoryEditorView: View {
         self.destination = destination
         self.partnerName = partnerName
         self.explainer = explainer
+        self.isInCameraTab = isInCameraTab
         self.onPosted = onPosted
         _editor = State(initialValue: StoryEditorModel(
             composer: model, mediaMayFill: destination.mediaMayFill, edits: edits, mode: mode, textPart: textPart
@@ -92,6 +97,20 @@ struct StoryEditorView: View {
         .sheet(isPresented: $isShowingDescription) {
             StoryDescriptionSheet(text: $editor.accessibilityText)
         }
+        .sheet(isPresented: $isPickingPlaces) {
+            if let camera = destination as? CameraSendDestination {
+                CameraSendSheet(
+                    camera: camera, isInMemories: editor.isInMemories,
+                    isSending: editor.work == .sharing
+                ) {
+                    Task {
+                        guard await editor.share(to: camera) else { return }
+                        isPickingPlaces = false
+                        posted()
+                    }
+                }
+            }
+        }
         .alert(Text(destination.discardTitle), isPresented: $isConfirmingDiscard) {
             Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
             Button(role: .destructive) { editor.discard() } label: { Text(.storiesComposerDiscardAction) }
@@ -100,6 +119,9 @@ struct StoryEditorView: View {
             Text(.storiesComposerDiscardMessage(partnerName))
         }
         .onAppear { editor.didAppear() }
+        // Measured where nothing dims or replaces the picture, and only when it looks different.
+        .task(id: editor.statusBarMeasurement) { await editor.measureStatusBar() }
+        .darkStatusBarText(model.wantsDarkStatusBar && editor.showsPictureBehindStatusBar && dismissal == 0)
         .onChange(of: isPastDismissal) { _, isPast in
             if isPast { PaeoniaHaptics.crossedActionThreshold() }
         }
@@ -271,8 +293,9 @@ struct StoryEditorView: View {
         case .idle:
             StoryEditorIdleControls(
                 editor: editor, destination: destination, partnerName: partnerName, explainer: explainer,
-                isShowingDescription: $isShowingDescription, startText: { startText(at: nil) },
-                discard: requestDiscard, onPosted: onPosted
+                isInCameraTab: isInCameraTab, isShowingDescription: $isShowingDescription,
+                isPickingPlaces: $isPickingPlaces, startText: { startText(at: nil) },
+                discard: requestDiscard, onPosted: posted
             )
             .opacity(1 - min(dismissal / 120, 1))
             // Nothing starts while the media is pulled away, words move or a pinch crops.
@@ -289,6 +312,12 @@ struct StoryEditorView: View {
     }
 
     // MARK: - Actions
+
+    /// The camera tab stays, so its camera comes back once the queue holds the photo or video.
+    private func posted() {
+        if isInCameraTab { editor.discard() }
+        onPosted()
+    }
 
     static func animate(_ reduceMotion: Bool, _ change: () -> Void) {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange, change)

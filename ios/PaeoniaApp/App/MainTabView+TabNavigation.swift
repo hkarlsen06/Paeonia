@@ -4,14 +4,14 @@ import UIKit
 extension MainTabView {
     var tabNavigation: some View {
         TabView(selection: tabViewSelection) {
-            ForEach(MainTabBarItem.all) { item in
-                Tab(value: item) {
-                    if case let .tab(tab) = item { tabScreen(tab) }
+            ForEach(MainTab.allCases) { tab in
+                Tab(value: tab) {
+                    tabScreen(tab)
                 } label: {
-                    Label(item.title, systemImage: item.systemImage)
+                    Label(tab.title, systemImage: tab.systemImage)
                 }
-                .badge(badgeCount(for: item))
-                .accessibilityIdentifier("mainTab.\(item.id)")
+                .badge(badgeCount(for: tab))
+                .accessibilityIdentifier("mainTab.\(tab.id)")
             }
         }
         .tabBarMinimizeBehavior(.never)

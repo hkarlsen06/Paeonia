@@ -79,12 +79,11 @@ enum DeveloperAvatarFixture {
         let snapshot = StoriesSnapshot(stories: stories, notes: [
             StoryNote(userID: DeveloperScenarioFixture.partnerUserID, text: "Thinking of you", createdAt: now)
         ])
-        let defaults = UserDefaults(suiteName: "avatar-scenario-\(UUID().uuidString)") ?? .standard
         let cache = DeveloperAvatarStoriesCache(snapshot)
         let viewModel = StoriesViewModel(
             cache: cache, gateway: DeveloperAvatarStoriesGateway(),
             pendingOperationStore: InMemoryPendingSyncOperationRepository(),
-            operationProvider: DeveloperScenarioOperationProvider(), defaults: defaults
+            operationProvider: DeveloperScenarioOperationProvider()
         )
         return (viewModel, cache)
     }

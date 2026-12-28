@@ -11,11 +11,14 @@ enum StoryRender {
     /// the upload makes it smaller still (`ImageCompressor`).
     static let maxPhotoSide = StoryPhotoView.maxPixelSize
 
-    /// Throws when the photo can't be read or the video can't be made again.
-    static func render(_ media: StoryComposerModel.Media, edits: StoryEdits) async throws -> StoryPostMedia {
+    /// Throws when the photo can't be read or the video can't be made again. `directory` is the
+    /// composer's, where a video's new file goes.
+    static func render(
+        _ media: StoryComposerModel.Media, edits: StoryEdits, into directory: URL
+    ) async throws -> StoryPostMedia {
         switch media {
         case let .photo(data, _): .photo(try await photo(data, edits: edits))
-        case let .video(video): .video(try await self.video(video, edits: edits))
+        case let .video(video): .video(try await self.video(video, edits: edits, into: directory))
         }
     }
 
@@ -41,8 +44,9 @@ enum StoryRender {
 
     /// Only the sound off copies the picture as it is. Anything drawn or cropped makes the video
     /// again from its original, so it is encoded once more instead of twice.
-    private static func video(_ video: StoryComposerModel.Video, edits: StoryEdits) async throws -> PreparedVideo {
-        let directory = StoryComposerModel.directory()
+    private static func video(
+        _ video: StoryComposerModel.Video, edits: StoryEdits, into directory: URL
+    ) async throws -> PreparedVideo {
         if edits.crop == nil, !edits.hasOverlay {
             return try await VideoPreparation.removingAudio(
                 from: video.prepared, into: directory, ticket: video.source.ticket
@@ -62,7 +66,7 @@ enum StoryRender {
     /// The words and the drawing at `pixelSize`, laid out at the frame's size on screen so they
     /// wrap and sit as the editor shows them. Nil when there are none. Throws rather than share
     /// the media without them.
-    private static func overlay(_ edits: StoryEdits, pixelSize: CGSize) throws -> CGImage? {
+    static func overlay(_ edits: StoryEdits, pixelSize: CGSize) throws -> CGImage? {
         guard edits.hasOverlay else { return nil }
         guard edits.frameSize.width > 0 else { throw StoryRenderError.unreadable }
         let scale = pixelSize.width / edits.frameSize.width

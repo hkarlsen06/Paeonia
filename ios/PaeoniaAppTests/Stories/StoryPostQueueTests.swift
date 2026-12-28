@@ -30,8 +30,7 @@ struct StoryPostQueueTests {
             gateway: gateway,
             pendingOperationStore: store,
             imageCache: nil,
-            operationProvider: MemoryTestOperationProvider(),
-            defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard
+            operationProvider: MemoryTestOperationProvider()
         )
         await model.configure(ownerUserID: owner, coupleID: couple)
         return model
@@ -81,12 +80,10 @@ struct StoryPostQueueTests {
 
     @Test func sharingAStoryQueuesItAndShowsItAtOnceAsSending() async throws {
         let model = await makeModel()
-        #expect(!model.hasPostedBefore)
 
         let posted = await model.post(.photo(Self.photo), caption: "  hello  ")
 
         #expect(posted)
-        #expect(model.hasPostedBefore)
         let shown = try #require(model.stories.first)
         #expect(model.stories.count == 1)
         #expect(shown.isSending)

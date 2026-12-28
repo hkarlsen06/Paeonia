@@ -56,6 +56,8 @@ extension MainTabView {
             MainTabUsRoot(root: self)
         case .questions:
             MainTabQuestionsRoot(root: self)
+        case .camera:
+            cameraTab
         case .games:
             MainTabGamesRoot(root: self)
         case .memories:
@@ -65,9 +67,8 @@ extension MainTabView {
 
     var mailViewModel: MailViewModel { models.mail }
 
-    func badgeCount(for item: MainTabBarItem) -> Int {
-        guard case let .tab(tab) = item else { return 0 }
-        return switch tab {
+    func badgeCount(for tab: MainTab) -> Int {
+        switch tab {
         // The server's counts, the same ones the app icon adds up. Questions includes
         // the unread memory and story chats, since its list shows them. Home counts
         // the stories and letters from this phone's own lists, so opening one clears it at once.
@@ -78,7 +79,7 @@ extension MainTabView {
                 + mailViewModel.waiting.count
                 // Shown on the You button too, whose page is on this tab.
                 + AppBadges.shared.counts.more
-        case .memories: 0
+        case .camera, .memories: 0
         }
     }
 

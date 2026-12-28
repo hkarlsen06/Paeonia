@@ -110,10 +110,11 @@ extension MainTabView {
             if case let .topic(key) = questionsPath.last { return .topic(key) }
         case .memories:
             if let memoryID = memoriesPath.last?.memoryID { return .memory(memoryID) }
-        case .us:
+        case .us, .camera:
             break
         }
-        return .tab(TabPlace(tab))
+        // The camera counts as the tab this person came from.
+        return .tab(TabPlace(tab) ?? TabPlace(cameraTabModel.previousTab) ?? .us)
     }
 
     /// This person's visit to Us, for the line that says the partner sees them too.
@@ -246,6 +247,7 @@ extension MainTabView {
             case .questions: questionsPath = []
             case .games: gamesPath = []
             case .memories: memoriesPath = []
+            case .camera: break
             }
             selection.wrappedValue = tab
         case .chat, .call:

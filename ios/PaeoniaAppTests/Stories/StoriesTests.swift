@@ -137,8 +137,7 @@ struct StoriesViewModelTests {
             gateway: gateway,
             pendingOperationStore: InMemoryPendingSyncOperationRepository(),
             imageCache: nil,
-            operationProvider: MemoryTestOperationProvider(),
-            defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard
+            operationProvider: MemoryTestOperationProvider()
         )
         await model.configure(ownerUserID: StoryFixture.me, coupleID: StoryFixture.couple)
         return model

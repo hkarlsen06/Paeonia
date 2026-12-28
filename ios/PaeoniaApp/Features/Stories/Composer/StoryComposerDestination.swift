@@ -10,6 +10,8 @@ protocol StoryComposerDestination: AnyObject {
     func restoreComposerDraft(_ receive: (StoryDraft) async -> Bool) async
     /// The line above Share, or nil when there is nothing to explain.
     func explainer(partnerName: String) -> LocalizedStringResource?
+    /// What VoiceOver says a share does, or nil when its label says it all.
+    func shareHint(partnerName: String) -> LocalizedStringResource?
     func shareLabel(partnerName: String) -> LocalizedStringResource
     var compactShareLabel: LocalizedStringResource { get }
     /// True when the viewer lets media close to the screen's shape fill it (`MediaFit`).
@@ -24,6 +26,8 @@ protocol StoryComposerDestination: AnyObject {
 
 extension StoryComposerDestination {
     var isCurrent: Bool { true }
+    func explainer(partnerName _: String) -> LocalizedStringResource? { nil }
+    func shareHint(partnerName _: String) -> LocalizedStringResource? { nil }
     func restoreComposerDraft(_: (StoryDraft) async -> Bool) {}
 }
 
@@ -45,7 +49,7 @@ final class StoryComposerSession: StoryComposerDestination, Identifiable {
 
     func restoreComposerDraft(_ receive: (StoryDraft) async -> Bool) async {
         await model.restoreComposerDraft(for: self) { draft in
-            let prepared = try await draft.copyForComposer()
+            let prepared = try await draft.copyForComposer(in: StoryComposerModel.draftDirectory())
             guard isCurrent, !Task.isCancelled, await receive(prepared) else {
                 if case let .video(video) = prepared.media {
                     try? FileManager.default.removeItem(at: video.fileURL)
@@ -61,9 +65,8 @@ final class StoryComposerSession: StoryComposerDestination, Identifiable {
         return await model.post(media, caption: caption, accessibilityText: accessibilityText)
     }
 
-    /// The first time, it explains that a story shows on Home for a day and then stays in Memories.
-    func explainer(partnerName: String) -> LocalizedStringResource? {
-        model.hasPostedBefore ? nil : .storiesComposerExplainer(partnerName)
+    func shareHint(partnerName: String) -> LocalizedStringResource? {
+        .storiesComposerShareHint(partnerName)
     }
 
     func shareLabel(partnerName: String) -> LocalizedStringResource {

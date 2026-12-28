@@ -2,10 +2,11 @@ import SwiftUI
 
 extension MainTab {
     /// The live feeds this tab needs while it is on screen.
-    var liveFeedTopic: LiveFeedTopic {
+    var liveFeedTopic: LiveFeedTopic? {
         switch self {
         case .us: .usTab
         case .questions: .questionsTab
+        case .camera: nil
         case .games: .gamesTab
         case .memories: .memoriesTab
         }
@@ -47,7 +48,7 @@ private struct LiveFeedDemandModifier: ViewModifier {
 
     private func publish() {
         LiveFeedDemand.shared.hold(
-            Set([visibleTab.liveFeedTopic]).union(retainedGames.map(LiveFeedTopic.partnerInGame)), for: .visibleTab
+            Set([visibleTab.liveFeedTopic].compactMap(\.self)).union(retainedGames.map(LiveFeedTopic.partnerInGame)), for: .visibleTab
         )
         var partnerTopics = Set(partnerGames.map(LiveFeedTopic.partnerInGame))
         if !partnerPlaceKnown {

@@ -69,6 +69,9 @@ final class StoryComposerModel {
     /// The preview shows live frames. Off from when the camera stops until its frames come back,
     /// because until then the preview holds the last frame, such as the photo just taken.
     private(set) var showsLivePreview = false
+    /// The picture behind the status bar, live or in the editor, is so bright that its text is dark.
+    var wantsDarkStatusBar: Bool { statusBarContrast.wantsDarkText }
+    private var statusBarContrast = StatusBarContrast()
     /// The words and description of a refused post the composer reopened, posted again unless
     /// the person changes them.
     var restoredCaption = ""
@@ -87,12 +90,13 @@ final class StoryComposerModel {
     @ObservationIgnored private var hasExplainedSilentVideo = false
 
     init() {
-        let camera = StoryCamera()
+        let camera = StoryCamera(measuresTop: true)
         self.camera = camera
         cameraPreview = StoryCameraPreview.PreviewView(camera: camera)
         cameraPreview.onPreviewingChange = { [weak self] isPreviewing in
             if isPreviewing { self?.showsLivePreview = true }
         }
+        camera.onTopBrightness = { [weak self] in self?.cameraMeasured($0) }
     }
 
     /// A touch held this long is a video, not a photo.
@@ -103,11 +107,22 @@ final class StoryComposerModel {
     /// when the sound got ready at the touch.
     static let soundThreshold: Duration = .milliseconds(150)
 
-    /// Where the composer keeps recordings and prepared videos. Inside the outgoing media
+    /// Where every composer keeps recordings and prepared videos. Inside the outgoing media
     /// folder, so the privacy purge clears it too.
-    nonisolated static func directory() -> URL {
+    private nonisolated static func baseDirectory() -> URL {
         PreparedVideo.outgoingMediaDirectoryURL().appendingPathComponent("stories", isDirectory: true)
     }
+
+    /// Where a refused story's video waits for the composer that takes it, which deletes it.
+    nonisolated static func draftDirectory() -> URL {
+        baseDirectory().appendingPathComponent("drafts", isDirectory: true)
+    }
+
+    /// This composer's own folder. The camera tab can hold a video while a chat's camera opens
+    /// and closes over it.
+    let directory = StoryComposerModel.baseDirectory().appendingPathComponent(UUID().uuidString, isDirectory: true)
+    /// The files of composers from before this launch go once.
+    private static var hasClearedOldFiles = false
 
     /// The viewfinder dims while a video is made ready. While a photo is taken it holds still
     /// instead (`StoryCamera.capture()`).
@@ -135,7 +150,17 @@ final class StoryComposerModel {
     /// asks for the microphone here too, because the question would end the first hold on
     /// the shutter before it records.
     func open() async {
-        await Self.deleteFiles()
+        if !Self.hasClearedOldFiles {
+            Self.hasClearedOldFiles = true
+            await Self.deleteFiles(in: Self.baseDirectory())
+        }
+        #if DEBUG
+        if DeveloperCameraPicture.image != nil {
+            availability = .ready
+            hasTorch = true
+            return
+        }
+        #endif
         availability = await camera.prepare()
         apply(await camera.currentControls())
         if availability == .ready, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
@@ -153,7 +178,8 @@ final class StoryComposerModel {
         camera.stopRecording()
         stopCamera()
         previewPlayer.stop()
-        Task.detached { await Self.deleteFiles() }
+        if case let .video(video) = media { Self.delete(video) }
+        Task.detached { [directory] in await Self.deleteFiles(in: directory) }
     }
 
     /// The camera runs while the composer is open and the app is in front, also behind a photo
@@ -165,6 +191,13 @@ final class StoryComposerModel {
             stopCamera()
             return
         }
+        #if DEBUG
+        if DeveloperCameraPicture.image != nil {
+            showsLivePreview = true
+            measureStandIn()
+            return
+        }
+        #endif
         camera.start()
         if isTorchOn, !isViewfinderLive {
             isTorchOn = false
@@ -182,11 +215,11 @@ final class StoryComposerModel {
             prepareTask = Task {
                 var kept: URL?
                 do {
-                    let source = try await VideoPreparation.keep(item, in: Self.directory(), ticket: ticket)
+                    let source = try await VideoPreparation.keep(item, in: directory, ticket: ticket)
                     kept = source
                     show(Video(
                         prepared: try await VideoPreparation.prepare(
-                            source: source, into: Self.directory(), cap: .oneMinute, ticket: ticket,
+                            source: source, into: directory, cap: .oneMinute, ticket: ticket,
                             keepsSource: .always
                         ),
                         source: Recording(fileURL: source, ticket: ticket)
@@ -233,6 +266,7 @@ final class StoryComposerModel {
         }
         previewPlayer.stop()
         media = nil
+        statusBarContrast = StatusBarContrast()
         restoredCaption = ""
         restoredAccessibilityText = ""
         updateCamera(isAppActive: isAppActive)
@@ -272,7 +306,7 @@ final class StoryComposerModel {
             do {
                 show(Video(
                     prepared: try await VideoPreparation.prepare(
-                        source: recording.fileURL, into: Self.directory(), cap: .oneMinute,
+                        source: recording.fileURL, into: directory, cap: .oneMinute,
                         ticket: recording.ticket, keepsSource: .always
                     ),
                     source: recording
@@ -333,8 +367,8 @@ final class StoryComposerModel {
     }
 
     @concurrent
-    private nonisolated static func deleteFiles() async {
-        try? FileManager.default.removeItem(at: directory())
+    private nonisolated static func deleteFiles(in directory: URL) async {
+        try? FileManager.default.removeItem(at: directory)
     }
 }
 
@@ -405,7 +439,11 @@ extension StoryComposerModel {
     func takePhoto() async {
         guard shutter == .idle, media == nil, failedRecording == nil else { return }
         shutter = .takingPhoto
+        #if DEBUG
+        let data = if let picture = DeveloperCameraPicture.data { picture } else { await camera.capture() }
+        #else
         let data = await camera.capture()
+        #endif
         shutter = .idle
         if let data {
             PaeoniaHaptics.selection()
@@ -431,7 +469,7 @@ extension StoryComposerModel {
         soundTask = nil
         shutter = .recording(since: .now, isLocked: !isHeld)
         PaeoniaHaptics.selection()
-        let file = await camera.record(into: Self.directory(), withSound: withSound)
+        let file = await camera.record(into: directory, withSound: withSound)
         shutter = .idle
         guard !isClosed else {
             if let file { try? FileManager.default.removeItem(at: file) }
@@ -500,6 +538,42 @@ extension StoryComposerModel {
         // The camera may have stopped meanwhile, which turned the flashlight off.
         isTorchOn = isOn && isViewfinderLive
     }
+
+    /// The camera's frame just now, or nil when it has not been told where the status bar is. A
+    /// flip or a turn moves that, so each frame answers for the next.
+    private func cameraMeasured(_ brightness: Double?) {
+        guard isViewfinderLive, showsLivePreview else { return }
+        camera.setTopRegion(cameraPreview.statusBarRegion)
+        if let brightness { measured(brightness) }
+    }
+
+    /// Changes the model only when the text does, because views read it.
+    private func measured(_ brightness: Double) {
+        var contrast = statusBarContrast
+        contrast.measured(brightness)
+        if contrast != statusBarContrast { statusBarContrast = contrast }
+    }
+
+    /// The editor's picture, which holds still, so one measurement decides.
+    func editorMeasured(_ brightness: Double) {
+        var contrast = StatusBarContrast()
+        contrast.measured(brightness)
+        if contrast != statusBarContrast { statusBarContrast = contrast }
+    }
+
+    #if DEBUG
+    private func measureStandIn() {
+        guard media == nil, let picture = DeveloperCameraPicture.image?.cgImage,
+              let screen = PaeoniaAppWindow.window?.bounds.size, let height = StatusBarText.height
+        else { return }
+        let size = CGSize(width: picture.width, height: picture.height)
+        let layout = StoryEditorLayout(sourceSize: size, crop: nil, screen: screen, mayFill: true)
+        let strip = CGRect(x: 0, y: 0, width: screen.width, height: height)
+        if let brightness = PictureBrightness.of(
+            picture, at: layout.source, visible: layout.frame, strip: strip
+        ) { measured(brightness) }
+    }
+    #endif
 
     private var isCameraArmed: Bool {
         !isClosed && !isPreparing && failedRecording == nil && availability == .ready && isAppActive

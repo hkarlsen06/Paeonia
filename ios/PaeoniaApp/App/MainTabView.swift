@@ -106,6 +106,7 @@ final class MainTabModels {
     lazy var reactions = dependencies.reactionStore ?? ReactionStore()
     lazy var dailyReply = DailyReplyModel(dailyChallenge: dailyChallenge)
     let youPage = YouPage()
+    lazy var cameraTab = CameraTabModel(stories: stories)
     lazy var topics = dependencies.topicsViewModel ?? TopicsViewModel()
     lazy var topicRounds = TopicRoundCoordinator(topics: topics, dailyChallenge: dailyChallenge)
     lazy var firstSteps = HomeFirstStepsModel(store: pairingCelebrationStore, memoryService: memories.memoryService)
@@ -248,12 +249,6 @@ struct MainTabView: View {
     @State var launchScreenGaveWay = false
     /// Today's question opened in place and is still being read or made.
     @State var isLoadingQuestionInPlace = false
-    /// The camera over the tabs (`MainTabView+Camera.swift`).
-    @State var camera: StoryComposerSession?
-    /// The camera holds a photo or video, which only the person may throw away.
-    @State var cameraHoldsMedia = false
-    /// A story went from the camera, so its wave plays once the camera has closed.
-    @State var cameraHasPosted = false
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -316,7 +311,7 @@ struct MainTabView: View {
     var body: some View {
         tellingRouterTheScreen(on: runningPresence(on: openingTodaysQuestion(on: presentingSearch(
             on: presentingTopicRounds(on: presentingDailyFlows(
-                on: followingFirstSteps(on: offeringPartnerName(on: presentingCamera(on: tabContent)))))))))
+                on: followingFirstSteps(on: offeringPartnerName(on: followingCamera(on: tabContent)))))))))
             // Outside the covers and sheets, so the Home drawing, the story viewer and every game
             // screen can show and take reactions.
             .environment(reactionStore)
@@ -493,15 +488,16 @@ extension MainTabView {
             || isLookBackDrawingHistoryPresented
             || models.mail.isHidingLetter
             || models.recap.presented != nil
-            || camera != nil
+            || isCameraBusy
             || isCoupleChatSlidOver
     }
 
     /// A swipe in from the right edge opens the couple chat everywhere but in a chat, whose
     /// rows swipe left. Over a game or the drawing screen it leaves them as they are, so the
-    /// person comes back to the same turn or the same stroke.
+    /// person comes back to the same turn or the same stroke. A photo or video in the camera takes
+    /// its own drags.
     var allowsCoupleChatSwipe: Bool {
-        visibleChatSubject == nil && !gameChatReturn.isPending
+        visibleChatSubject == nil && !gameChatReturn.isPending && !isCameraBusy
     }
 
     /// Home is in front with nothing over it, so the couple chat may peek in from the edge to

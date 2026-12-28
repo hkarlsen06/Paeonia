@@ -4,12 +4,13 @@ The developer names screens the way users see them. Code names often differ. Thi
 
 ## Tabs
 
-`MainTabBarItem` (`App/MainTab.swift`) lists what the bar shows, and `App/MainTabView+Tabs.swift` builds each `MainTab`. The camera (Kamera) in the middle is not a `MainTab`: it opens over the tab that is showing (`App/MainTabView+Camera.swift`).
+`MainTab` (`App/MainTab.swift`) lists the tabs, and `App/MainTabView+Tabs.swift` builds each one.
 
 | Users say (nb) | `MainTab` | Root view | Folder |
 |---|---|---|---|
 | Us (Oss) | `us` | `PairedHomeView` | `Features/Pairing/Home/` |
 | Chats (Chatter) | `questions` | `DailyChallengeScreen` in `DailyChallengeView.swift` | `Features/DailyChallenge/Challenge/` |
+| Camera (Kamera) | `camera` | `CameraTabView` | `Features/Camera/`, with the camera and its editor in `Features/Stories/Composer/` |
 | Games (Spill) | `games` | `GamesRootView`, `GamesHubView` | `Features/Games/Hub/` |
 | Memories (Minner) | `memories` | `MemoriesScreen` | `Features/Memories/Timeline/` |
 
@@ -22,7 +23,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 - Today's question: `Features/DailyPrompt/`. Answering opens `Features/DailyChallenge/AnswerFlow/`. After that the note (`DailyPromptNote`) takes the picture's place. Once both have answered, it shows `DailyQuestionExchange` until the next question, or until the person hides it on that phone, and a tap opens the question's chat over Us (`App/MainTabView+UsChat.swift`).
 - Drawing tile and the drawing screen: `Features/WidgetDrawing/`.
 - Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. "Ask for location" (Be om posisjon), there and in Just us: `Features/Location/Ask/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
-- Stories row, viewer and archive: `Features/Stories/`. The camera and its editor: `Features/Stories/Composer/`.
+- Stories row, viewer and archive: `Features/Stories/`.
 - Mail (Post) card and letters: `Features/Mail/`. The page that hides a letter for the first evening apart: `Features/Mail/Hide/`, offered by the visit card's row in `Features/Countdown/Visits/Goodbye/`.
 - Countdown tile and the Milestones sheet: `Features/Countdown/`, with visits in `Visits/` and countdowns and birthdays in `CoupleDates/`. The flower that opens toward the date: `Features/Flower/CountdownFlower.swift`.
 - Look-back card: `Features/LookBack/`. Anniversary recap: `Features/Recap/`.

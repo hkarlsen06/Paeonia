@@ -11,6 +11,7 @@ final class StoryEditorModel {
         case idle
         case sharing
         case saving
+        case remembering
     }
 
     let composer: StoryComposerModel
@@ -37,6 +38,7 @@ final class StoryEditorModel {
     @ObservationIgnored private var textColor = StoryEditorColors.white
     @ObservationIgnored private var textSize = StoryTextItem.defaultSize
     @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
+    private var rememberedEdits: StoryEdits?
     @ObservationIgnored private var isDiscarded = false
     @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
 
@@ -226,11 +228,28 @@ final class StoryEditorModel {
 
     /// True once the queue holds the story. The composer then closes.
     func share(to destination: any StoryComposerDestination) async -> Bool {
+        await share(to: destination, as: .sharing)
+    }
+
+    private func share(to destination: any StoryComposerDestination, as kind: Work) async -> Bool {
         guard work == .idle else { return false }
-        work = .sharing
+        work = kind
         defer { work = .idle }
         guard let media = await renderedMedia(), isStillWanted else { return false }
         return await destination.post(media, caption: caption, accessibilityText: accessibilityText)
+    }
+
+    /// The photo or video is in Memories the way it looks now. Another edit makes another picture.
+    var isInMemories: Bool { rememberedEdits == edits }
+
+    /// Saves it in Memories at once, with the day as its title. The editor stays open.
+    func remember(with camera: CameraSendDestination) async {
+        guard work == .idle, !isInMemories else { return }
+        let saved = edits
+        camera.choice = .memoriesOnly
+        guard await share(to: camera, as: .remembering) else { return }
+        rememberedEdits = saved
+        PaeoniaHaptics.selection()
     }
 
     func save() async {
@@ -269,7 +288,7 @@ final class StoryEditorModel {
         if let rendered, rendered.edits == edits { return rendered.media }
         let edits = edits
         do {
-            let result = try await StoryRender.render(media, edits: edits)
+            let result = try await StoryRender.render(media, edits: edits, into: composer.directory)
             discardRender()
             rendered = (edits, result)
             return result

@@ -10711,6 +10711,186 @@
         }
       }
     },
+    "camera.postToStory" : {
+      "comment" : "Button in the camera tab's editor that shares the photo or video to the person's story.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Post to your story"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg ut på storyen din"
+          }
+        }
+      }
+    },
+    "camera.saveToMemories" : {
+      "comment" : "VoiceOver label of the button beside Send to in the camera's editor. It saves the photo or video as a memory at once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Memories"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre i Minner"
+          }
+        }
+      }
+    },
+    "camera.send.justUs.kept" : {
+      "comment" : "Under Just us in the camera's Send to list, in place of Shown once, when the photo or video is also saved in Memories and so does not go away.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also in Memories"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligger også i Minner"
+          }
+        }
+      }
+    },
+    "camera.send.justUs.once" : {
+      "comment" : "Under Just us in the camera's Send to list. The partner can open the photo or video one time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown once"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vises én gang"
+          }
+        }
+      }
+    },
+    "camera.send.memories.detail" : {
+      "comment" : "Under Memories in the camera's Send to list. The couple keeps the photo or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You both keep it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere beholder den"
+          }
+        }
+      }
+    },
+    "camera.send.memories.saved" : {
+      "comment" : "Under Memories in the camera's Send to list once the photo or video is saved there already.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved in Memories"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligger i Minner"
+          }
+        }
+      }
+    },
+    "camera.send.questions" : {
+      "comment" : "Heading in the camera's Send to list, above the chats of questions both partners have answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent questions"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nylige spørsmål"
+          }
+        }
+      }
+    },
+    "camera.send.story.detail" : {
+      "comment" : "Under Your story in the camera's Send to list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible for 24 hours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synlig i 24 timer"
+          }
+        }
+      }
+    },
+    "camera.send.title" : {
+      "comment" : "Title of the list of places a photo or video from the camera can go.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send til"
+          }
+        }
+      }
+    },
+    "camera.sendTo" : {
+      "comment" : "Button in the editor of the camera in the tab bar. It opens the list of places the photo or video can go.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send til …"
+          }
+        }
+      }
+    },
     "camera.zoom" : {
       "comment" : "VoiceOver label of the slider that zooms the camera, on the call screen during a video call and in the story camera.",
       "extractionState" : "manual",
@@ -63716,24 +63896,6 @@
         }
       }
     },
-    "stories.composer.explainer" : {
-      "comment" : "Shown the first time someone shares a story. %@ is the partner's name. Memories is the tab name and Stories is a section in it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visible to %@ in Us for 24 hours, then saved in Memories."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synlig for %@ i Oss i 24 timer, deretter lagret i Minner."
-          }
-        }
-      }
-    },
     "stories.composer.flashlight" : {
       "comment" : "VoiceOver label for the button that turns the back camera's flashlight on or off in the story camera.",
       "extractionState" : "manual",
@@ -63856,6 +64018,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Del med %@"
+          }
+        }
+      }
+    },
+    "stories.composer.share.hint" : {
+      "comment" : "VoiceOver hint on the button that posts a story. %@ is the partner's name. Memories is the tab name and Stories is a section in it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible to %@ in Us for 24 hours, then saved in Memories."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synlig for %@ i Oss i 24 timer, deretter lagret i Minner."
           }
         }
       }
@@ -64630,24 +64810,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg til i storyen din"
-          }
-        }
-      }
-    },
-    "stories.home.addButton" : {
-      "comment" : "Visible label beside a plus icon below your profile photo. Opens the story composer.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Story"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Story"
           }
         }
       }

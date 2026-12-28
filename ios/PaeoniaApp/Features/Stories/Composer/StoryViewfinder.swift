@@ -11,8 +11,10 @@ import SwiftUI
 struct StoryViewfinder: View {
     let model: StoryComposerModel
     /// On the picture only, so it never takes the shutter's or the slider's drags.
-    let closeSwipe: StoryComposerSwipe
-    let onClose: () -> Void
+    var closeSwipe: StoryComposerSwipe?
+    /// Nil in the camera tab, which the person leaves with the tab bar. The bar then lies on the
+    /// picture, and the shutter above it.
+    var onClose: (() -> Void)?
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var focusMark: FocusMark?
@@ -42,12 +44,13 @@ struct StoryViewfinder: View {
         // The controls stay inside the safe area, and the picture behind them fills the screen.
         Color.clear
             .overlay { cameraStatus }
-            .overlay(alignment: .topLeading) { closeButton }
+            .overlay(alignment: .topLeading) { if let onClose { closeButton(onClose) } }
             .overlay(alignment: .topTrailing) { rail.partnerOverlayRegion(.avoid) }
             .overlay(alignment: .bottom) {
                 if isLive { shutterArea.partnerOverlayRegion(.controls) }
             }
-            .background { stage.gesture(closeSwipe).ignoresSafeArea() }
+            .darkStatusBarText(model.wantsDarkStatusBar && isLive && model.showsLivePreview && !model.isDimmed)
+            .background { stage.closing(with: closeSwipe).ignoresSafeArea() }
             .onChange(of: model.failedRecording != nil) { _, failed in
                 if failed {
                     AccessibilityNotification.Announcement(String(localized: .storiesComposerRecordingNotReady)).post()
@@ -110,7 +113,7 @@ struct StoryViewfinder: View {
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .padding(.top, Self.controlSize + PaeoniaSpacing.space24)
-            .gesture(closeSwipe)
+            .closing(with: closeSwipe)
         }
     }
 
@@ -119,7 +122,7 @@ struct StoryViewfinder: View {
     /// The live picture with its gestures. The focus square is drawn in the same frame as the
     /// picture, so a tap's spot is also the camera preview's own point.
     private var camera: some View {
-        StoryCameraPreview(view: model.cameraPreview)
+        preview
             .accessibilityHidden(true)
             // Black until the camera's frames are live, then they fade in.
             .overlay {
@@ -152,6 +155,19 @@ struct StoryViewfinder: View {
             .simultaneousGesture(pinch, isEnabled: isLive && model.zoom != nil)
     }
 
+    @ViewBuilder
+    private var preview: some View {
+        #if DEBUG
+        if let picture = DeveloperCameraPicture.image {
+            Color.clear.overlay { Image(uiImage: picture).resizable().scaledToFill() }.clipped()
+        } else {
+            StoryCameraPreview(view: model.cameraPreview)
+        }
+        #else
+        StoryCameraPreview(view: model.cameraPreview)
+        #endif
+    }
+
     /// Zooms from where the camera was when the pinch began, within its range. The slider reads
     /// the same zoom, so it follows.
     private var pinch: some Gesture {
@@ -175,8 +191,8 @@ struct StoryViewfinder: View {
 
     // MARK: - Controls
 
-    private var closeButton: some View {
-        Button(action: onClose) {
+    private func closeButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white)
@@ -280,6 +296,13 @@ struct StoryViewfinder: View {
 
     private static let controlSize = PaeoniaSpacing.compactButtonHeight
     private static let sliderWidth: CGFloat = 260
+}
+
+private extension View {
+    @ViewBuilder
+    func closing(with swipe: StoryComposerSwipe?) -> some View {
+        if let swipe { gesture(swipe) } else { self }
+    }
 }
 
 // MARK: - States without a picture

@@ -24,7 +24,7 @@ final class StoriesViewModel {
     /// A story push asks Home to open this story. The Home strip clears it once it has opened the
     /// story or found that it is gone.
     private(set) var openRequest: StoryOpenRequest?
-    /// Asks for the camera over the tabs (`MainTabView+Camera.swift`), which clears it once it opens.
+    /// Asks for the camera tab (`MainTabView+Camera.swift`), which clears it once it opens.
     private(set) var isComposerRequested = false
     /// The retry action and its explanation must refer to the same post.
     struct PostFailure: Equatable {
@@ -34,7 +34,7 @@ final class StoriesViewModel {
 
     private(set) var postFailure: PostFailure?
     private(set) var composerID: UUID?
-    /// Grows when a story went from the camera and Home shows, so the strip plays its wave.
+    /// Grows when Us shows for the first time since a story went from the camera, so the strip plays its wave.
     private(set) var postedWaves = 0
     @ObservationIgnored private var requestedPost: (post: PostStoryOperationPayload, stamp: WriteStamp)?
     /// `stories` holds this person's cached stories, so an empty list means there are none.
@@ -46,7 +46,6 @@ final class StoriesViewModel {
     @ObservationIgnored private let pendingOperationStore: any PendingSyncOperationPersisting
     @ObservationIgnored private let imageCache: (any MemoryMediaImageCacheWriting)?
     @ObservationIgnored private let operationProvider: any SyncClientOperationProviding
-    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var ownerUserID: UUID?
     @ObservationIgnored private var coupleID: UUID?
     @ObservationIgnored private var pendingNote: NoteAttempt?
@@ -60,15 +59,12 @@ final class StoriesViewModel {
     )
     #endif
 
-    private static let hasPostedKey = "stories.hasPosted"
-
     init(
         cache: (any StoriesCaching)? = nil,
         gateway: (any StoriesGateway)? = nil,
         pendingOperationStore: (any PendingSyncOperationPersisting)? = nil,
         imageCache: (any MemoryMediaImageCacheWriting)? = MemoryMediaImageDiskCache(),
-        operationProvider: (any SyncClientOperationProviding)? = nil,
-        defaults: UserDefaults = .standard
+        operationProvider: (any SyncClientOperationProviding)? = nil
     ) {
         self.cache = cache ?? FileStoriesCache.shared
         self.gateway = gateway ?? (try? LiveStoriesGateway.live())
@@ -76,7 +72,6 @@ final class StoriesViewModel {
             ?? SwiftDataPendingSyncOperationRepository(container: PaeoniaLocalStore.shared.container)
         self.imageCache = imageCache
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
-        self.defaults = defaults
     }
 
     func setSyncAfterLocalChange(_ handler: @escaping @MainActor () async -> Void) {
@@ -97,7 +92,6 @@ final class StoriesViewModel {
 
 extension StoriesViewModel {
     func requestComposer() {
-        guard composerID == nil else { return }
         isComposerRequested = true
     }
 
@@ -124,7 +118,9 @@ extension StoriesViewModel {
 
     /// Keep the durable copy while the camera opens, even if the app quits in the meantime.
     func retryRefusedPost() async {
-        guard let ownerUserID, !isComposerRequested, composerID == nil, !isPosting else { return }
+        // The camera holds something the person made and never replaces it, so it only opens.
+        guard composerID == nil else { return requestComposer() }
+        guard let ownerUserID, !isComposerRequested, !isPosting else { return }
         let stamp = await writeStamp()
         let snapshot = await cache.snapshot(ownerUserID: ownerUserID)
         guard let refused = snapshot.refusedPost, refused.upload.coupleID == stamp.coupleID,
@@ -158,11 +154,6 @@ extension StoriesViewModel {
             snapshot.unconfirmedPostID = nil
         }
         await reload()
-    }
-
-    /// False until this person has shared a story, so the composer explains how stories work once.
-    var hasPostedBefore: Bool {
-        defaults.bool(forKey: Self.hasPostedKey)
     }
 }
 
@@ -263,7 +254,6 @@ extension StoriesViewModel {
         }
         guard await enqueue(payload, ownerUserID: ownerUserID, privacy: privacy) else { return false }
         await cacheOwnCopy(of: payload, authorID: ownerUserID, videoGeneration: videoGeneration)
-        defaults.set(true, forKey: Self.hasPostedKey)
         await reload()
         // Its own task, so closing the composer doesn't cancel the send.
         let sync = syncAfterLocalChange

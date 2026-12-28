@@ -1,0 +1,11 @@
+#if DEBUG
+import UIKit
+
+/// Stands in for the live camera, which a simulator lacks: `-paeonia-scenario-camera-picture <path>`
+/// shows the photo in the viewfinder, and the shutter takes it.
+enum DeveloperCameraPicture {
+    static let data: Data? = UserDefaults.standard.string(forKey: "paeonia-scenario-camera-picture")
+        .flatMap { try? Data(contentsOf: URL(filePath: $0)) }
+    static let image: UIImage? = data.flatMap(UIImage.init(data:))
+}
+#endif

@@ -24,8 +24,7 @@ struct StoryRecoveryTests {
     private func model(_ cache: any StoriesCaching) async -> StoriesViewModel {
         let model = StoriesViewModel(
             cache: cache, gateway: gateway, pendingOperationStore: store, imageCache: nil,
-            operationProvider: MemoryTestOperationProvider(),
-            defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard
+            operationProvider: MemoryTestOperationProvider()
         )
         await model.configure(ownerUserID: owner, coupleID: couple)
         return model
