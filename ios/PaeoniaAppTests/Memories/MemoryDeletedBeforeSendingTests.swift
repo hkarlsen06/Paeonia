@@ -36,6 +36,22 @@ struct MemoryDeletedBeforeSendingTests {
         #expect(await phone.server.memories.keys.sorted { $0.uuidString < $1.uuidString } == [partners])
     }
 
+    /// Nothing can leave a phone without a network, so the queue looking at the memory there is no try.
+    @Test(arguments: [true, false])
+    func aMemoryMadeOfflineCanBeDeletedOffline(isDeleted: Bool) async throws {
+        let phone = try await DeletingPhone()
+        let memoryID = try await phone.phone.saveMemory(photos: 1)
+        for _ in 0 ..< 2 { try await phone.drain(isOffline: true) }
+        #expect(await phone.server.requests == 0)
+        #expect(try await phone.queued(.createMemory).map(\.hasFailedAttempt) == [true])
+
+        if isDeleted { _ = try await phone.delete(.memory, of: memoryID) }
+        try await phone.drain()
+        #expect(await phone.server.memories.keys.contains(memoryID) == !isDeleted)
+        #expect(await (phone.server.requests == 0) == isDeleted)
+        #expect(try await phone.isIdle())
+    }
+
     enum Interruption: CaseIterable {
         /// Every version up to 1.1 left both in the queue.
         case afterTheMemoryWasHidden

@@ -56,6 +56,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     private let operationTimeout: Duration
     private let foregroundStint: @Sendable () async -> Int?
     private let beginBackgroundTime: BeginBackgroundTime
+    private let isOffline: @Sendable () async -> Bool
     private let access: PendingSyncAccess?
     private let receiptLookup: OperationReceiptLookup?
     private let reloadWidgets: @Sendable (SyncPendingOperationKind?) -> Void
@@ -74,6 +75,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
             let token = BackgroundTaskToken(name: "Send saved changes")
             return { @MainActor in token.end() }
         },
+        isOffline: @escaping @Sendable () async -> Bool = { false },
         reloadWidgets: @escaping @Sendable (SyncPendingOperationKind?) -> Void = LockScreenWidgetReloader
             .reloadIfNotActive(after:)
     ) {
@@ -85,6 +87,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         self.operationTimeout = operationTimeout
         self.foregroundStint = foregroundStint
         self.beginBackgroundTime = beginBackgroundTime
+        self.isOffline = isOffline
         self.reloadWidgets = reloadWidgets
     }
 
@@ -183,6 +186,15 @@ nonisolated extension PendingSyncOperationDrainStream {
                 operation, afterSending: operation.lastFailureKind == .interrupted, policy: retryPolicy
             )
             return false
+        }
+        // Without a network nothing leaves the phone, so a new memory still counts as never tried. The person can
+        // delete it without anyone seeing it.
+        if operation.operationKind == .createMemory, !operation.hasBeenAttempted, await isOffline() {
+            try await recordRetryOrTerminalFailure(
+                operation: operation, attemptNumber: 1, failure: PendingSyncFailure(URLError(.notConnectedToInternet)),
+                nextRetryAt: nil, mayGiveUp: false, handler: handler, context: context
+            )
+            return true
         }
         try Task.checkCancellation()
         do {

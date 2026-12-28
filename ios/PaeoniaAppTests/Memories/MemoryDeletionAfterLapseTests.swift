@@ -405,7 +405,7 @@ struct DeletingPhone {
         await model.load()
     }
 
-    func drain(_ reason: SyncRequestReason = .manualRefresh) async throws {
+    func drain(_ reason: SyncRequestReason = .manualRefresh, isOffline: Bool = false) async throws {
         let (images, encryption) = (phone.images, phone.encryption)
         try await PendingSyncOperationDrainStream(
             handlers: [
@@ -424,7 +424,7 @@ struct DeletingPhone {
             ],
             access: PendingSyncAccess { try encryption.requireIdentity() },
             receiptLookup: { [server] operation, _, _ in try await server.receipt(for: operation) },
-            beginBackgroundTime: { {} }, reloadWidgets: { _ in }
+            beginBackgroundTime: { {} }, isOffline: { isOffline }, reloadWidgets: { _ in }
         ).push(context: phone.context(reason))
         await model.load()
     }

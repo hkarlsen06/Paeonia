@@ -44,6 +44,12 @@ nonisolated extension NetworkPathSnapshot {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// True only when iOS knows that nothing can leave the phone.
+    package static func isOffline() async -> Bool {
+        for await path in NWPathMonitor() { return path.status == .unsatisfied }
+        return false
+    }
 }
 
 /// Broadcasts network-path reconnects and foreground wake-ups from one shared `NWPathMonitor`,
