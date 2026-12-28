@@ -17,6 +17,14 @@ Each color has one job:
 
 `scripts/check-repo-rules.mjs` enforces the last two points.
 
+Every corner is a role in `PaeoniaRadius`, never a number:
+
+- A card has one corner (`card`, 20), whether it is tall, a tile or a single row. So does a text field or a photo that stands on its own.
+- What sits inside a card is sharper (`inside`, 8).
+- Only buttons and small labels are pills (`button`, `chip`). One line of text makes the pill, and a longer text keeps the same ends.
+- Paper that someone writes on has `paper` (12), and a panel that slides in has `panel` (28).
+- A real thing, such as an envelope, a letter, a board or the drawing canvas, keeps the shape it has.
+
 Use a card only when the frame means something, such as a distinct repeated item, a modal or a tool. Do not wrap ordinary screen content in cards. Feature cards compose `PaeoniaCard`. A screen that explains something before it asks, such as a permission or a consent, uses `PaeoniaPrimerLayout`, which draws the points in a `PaeoniaPointsCard`. `LocationSharingPrimerView` is the reference. These sheets fit on screen without scrolling at ordinary text sizes, in both languages, so keep each title to one line where you can and check the longer language with `--language nb`.
 
 A card or row that a tab badge counts wears a waiting edge for as long as it counts, wherever it shows, so the badge points at what it counts. The edge is pink (`.attention`), or lavender (`.partnerWaiting`) for a partner's answer that opens once this person answers too. The counts are `badgeCountsForUser` in `backend/convex/lib/badges.ts`. A story is the exception. An unseen story shows as the "New story" badge on the partner's avatar.

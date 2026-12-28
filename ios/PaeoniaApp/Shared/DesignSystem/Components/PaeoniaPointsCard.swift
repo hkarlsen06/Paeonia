@@ -39,7 +39,7 @@ package struct PaeoniaPointsCard: View {
         }
         .padding(spacing)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
+        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.card))
     }
 }
 

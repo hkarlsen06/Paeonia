@@ -101,7 +101,7 @@ private struct PaeoniaFilledButton: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.button, style: .continuous)
 
         configuration.label
             .font(PaeoniaTypography.button)

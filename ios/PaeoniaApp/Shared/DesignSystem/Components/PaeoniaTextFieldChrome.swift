@@ -4,7 +4,7 @@ import SwiftUI
 package enum PaeoniaTextFieldPlacement {
     /// A standalone field. A common radius keeps title and note fields aligned.
     case screen
-    /// Inside a card, so its corners follow the card's.
+    /// Inside a card.
     case card
     /// In a composer that draws the surface, so the field draws no box.
     case embedded
@@ -32,9 +32,7 @@ extension View {
                         .onTapGesture(perform: focus)
                 }
         case .screen, .card:
-            let radius = placement == .screen
-                ? PaeoniaRadius.radius20
-                : PaeoniaRadius.standard - PaeoniaSpacing.cardContentPadding
+            let radius = placement == .screen ? PaeoniaRadius.card : PaeoniaRadius.inside
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             padding(PaeoniaSpacing.cardContentPadding)
                 .tint(accent)

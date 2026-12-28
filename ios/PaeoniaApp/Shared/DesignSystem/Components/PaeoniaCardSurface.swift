@@ -22,8 +22,10 @@ extension View {
     }
 
     /// The plum tile of `PaeoniaCard` and the drawing widget, in one of its tones.
-    package func paeoniaTileSurface(_ tone: PaeoniaTileTone = .plain) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+    package func paeoniaTileSurface(
+        _ tone: PaeoniaTileTone = .plain, cornerRadius: CGFloat = PaeoniaRadius.card
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
         // The shadow comes from the filled shape, which has the card's outline. A shadow on the
         // whole card renders every card offscreen in each frame of a scroll.

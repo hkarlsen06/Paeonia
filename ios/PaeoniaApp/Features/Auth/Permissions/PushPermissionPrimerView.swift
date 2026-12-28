@@ -31,7 +31,7 @@ struct PushPermissionPrimerView: View {
     }
 
     private var offer: some View {
-        PaeoniaCard {
+        PaeoniaCard(cornerRadius: PaeoniaRadius.standard) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
                 Text(title)
                     .font(PaeoniaTypography.sectionTitle)

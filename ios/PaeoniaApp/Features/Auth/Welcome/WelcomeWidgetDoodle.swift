@@ -70,7 +70,7 @@ struct WelcomeWidgetDoodle: View {
         // The system's content margin on a widget.
         .padding(PaeoniaSpacing.space16)
         .aspectRatio(1, contentMode: .fit)
-        .paeoniaTileSurface()
+        .paeoniaTileSurface(cornerRadius: PaeoniaRadius.standard)
         .frame(minHeight: Self.minSide, idealHeight: Self.minSide, maxHeight: Self.maxSide)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(doodle == nil ? .welcomeDoodleAccessibility : .widgetDrawingCanvasLabel))

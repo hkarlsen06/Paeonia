@@ -19,19 +19,22 @@ package struct PaeoniaCard<Content: View>: View {
     private let content: Content
     private let padding: CGFloat
     private let surface: Surface
+    private let cornerRadius: CGFloat
 
     package init(
         padding: CGFloat = PaeoniaSpacing.cardContentPadding,
         surface: Surface = .tile,
+        cornerRadius: CGFloat = PaeoniaRadius.card,
         @ViewBuilder content: () -> Content
     ) {
         self.content = content()
         self.padding = padding
         self.surface = surface
+        self.cornerRadius = cornerRadius
     }
 
     package var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let padded = content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,7 +44,7 @@ package struct PaeoniaCard<Content: View>: View {
                 .clipShape(shape)
                 .paeoniaCardSurface(in: shape, fill: Color.paeoniaSurfacePrimary)
         } else {
-            padded.paeoniaTileSurface(tone)
+            padded.paeoniaTileSurface(tone, cornerRadius: cornerRadius)
         }
     }
 
