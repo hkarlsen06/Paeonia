@@ -50,6 +50,11 @@ final class CameraTabModel {
         if tab != .camera { previousTab = tab }
     }
 
+    /// The tab's screen is gone, as when the paywall takes the app's place while a picture is being sent.
+    func disappeared() {
+        isShowing = false
+    }
+
     /// Runs the camera while the tab shows. It ends the session on the way out only when nothing is held.
     func show(_ isShowing: Bool, banners: PaeoniaBannerCenter) async {
         self.isShowing = isShowing

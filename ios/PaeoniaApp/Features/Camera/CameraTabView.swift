@@ -90,6 +90,7 @@ struct CameraTabView: View {
         .task(id: isShowing) {
             await model.show(isShowing, banners: bannerCenter)
         }
+        .onDisappear(perform: model.disappeared)
         .task(id: model.destination?.choice.opensMemory) {
             if let choice = model.destination?.choice { await model.prepareMoment(for: choice) }
         }
