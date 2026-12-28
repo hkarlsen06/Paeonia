@@ -52,7 +52,7 @@ struct DailyNotePaper: View {
         case open
     }
 
-    nonisolated static let cornerRadius = PaeoniaRadius.radius8
+    nonisolated static let cornerRadius = PaeoniaRadius.paper
     /// How far the half behind shows under the one in front.
     private static let fold: CGFloat = 5
 

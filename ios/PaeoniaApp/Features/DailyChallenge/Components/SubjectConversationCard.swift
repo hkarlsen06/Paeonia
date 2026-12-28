@@ -47,11 +47,11 @@ struct SubjectConversationCard: View {
             MemoryMediaImageView(
                 media: media.withoutDuration, context: header.mediaContext,
                 height: Self.photoSize,
-                cornerRadius: PaeoniaRadius.radius12,
+                cornerRadius: PaeoniaRadius.inside,
                 allowsViewing: false
             )
         } else {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                 .fill(.paeoniaSurfaceSecondary)
                 .overlay {
                     Image(systemName: MainTab.memories.systemImage)

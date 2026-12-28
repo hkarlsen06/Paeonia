@@ -150,6 +150,7 @@ struct HomeWidgetCard: View {
     let partnerName: String?
     let onOpen: () -> Void
 
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
     @State private var model = HomeWidgetPreviewModel()
     @State private var showsWaiting = false
     @State private var pendingPublication: UUID?
@@ -363,8 +364,8 @@ struct HomeWidgetCard: View {
         // A raised canvas, so the sample sketch and the hidden state don't float on the map,
         // and a line drawing has as much weight as the solid calendar beside it.
         .background(.paeoniaSurfacePrimary)
-        .clipShape(DrawingCanvasShape())
-        .overlay { DrawingCanvasShape().stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault) }
+        .clipShape(shape)
+        .overlay { shape.stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault) }
     }
 }
 

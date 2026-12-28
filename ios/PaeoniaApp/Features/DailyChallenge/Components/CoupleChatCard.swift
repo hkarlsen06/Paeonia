@@ -17,7 +17,7 @@ struct CoupleChatCard: View {
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     var body: some View {
         Button(action: onOpen) { card }

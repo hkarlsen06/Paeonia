@@ -23,7 +23,7 @@ struct StoryBadgeStyle: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
         content
             .labelStyle(StoryActionLabelStyle(compact: dynamicTypeSize.isAccessibilitySize))
             .font(PaeoniaTypography.caption.weight(.semibold))

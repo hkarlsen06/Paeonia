@@ -48,7 +48,7 @@ struct DailyAnswerStepSkeleton: View {
     }
 
     private var composer: some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             VStack(alignment: .trailing, spacing: PaeoniaSpacing.space12) {
                 Text(verbatim: " ")

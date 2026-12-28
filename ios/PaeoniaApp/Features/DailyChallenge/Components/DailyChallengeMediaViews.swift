@@ -87,7 +87,7 @@ struct DailySendingAnswerView: View {
                 // Sized by the rectangle, with the photo as a clipped overlay — so a
                 // `scaledToFill` photo crops within these bounds rather than widening the
                 // card (same reason as `DailyAnswerImageView`).
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
                     .fill(.paeoniaSurfaceSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 220)
@@ -99,8 +99,8 @@ struct DailySendingAnswerView: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
                     .onTapGesture {
                         guard let uiImage else { return }
                         imageViewerSelection = PaeoniaImageViewerSelection(image: uiImage)
@@ -172,18 +172,18 @@ struct DailyAnswerImageView: View {
         // the photo rides as a clipped overlay. A `scaledToFill` image used as the base
         // view reports its oversized fill dimensions to layout and widens the whole
         // card; as an overlay it fills and crops within these bounds instead.
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
             .fill(.paeoniaSurfaceSecondary)
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .overlay { content }
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
             // The revealed photo (or the failure glyph) fades in over the quiet
             // placeholder instead of snapping into the frame when the download lands.
             .animation(PaeoniaMotion.stateChange, value: image != nil)
             .animation(PaeoniaMotion.stateChange, value: didFail)
             .task(id: loadKey) { await loadPhoto() }
-            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
             .onTapGesture {
                 guard threadChatMenu?.isPresented != true else { return }
                 if didFail {

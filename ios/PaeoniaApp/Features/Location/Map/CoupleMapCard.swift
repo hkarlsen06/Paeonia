@@ -278,9 +278,9 @@ struct CoupleMapCard: View {
     private func mapTileSurface<Content: View>(_ content: Content) -> some View {
         content
             .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                     .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 18, x: 0, y: 10)

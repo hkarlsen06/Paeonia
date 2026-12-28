@@ -71,7 +71,7 @@ private struct DailyChatAnswerReveal: ViewModifier {
     }
 
     private var glow: some View {
-        RoundedRectangle(cornerRadius: 22)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card)
             .fill(Color.paeoniaCelebration)
             .blur(radius: 18)
             .keyframeAnimator(initialValue: 0.0, trigger: landCount) { view, opacity in

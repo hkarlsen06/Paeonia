@@ -6,21 +6,24 @@ import SwiftUI
 /// shrinks a little to fit instead of being cut off.
 struct DailyQuestionCard<Header: View, Footer: View>: View {
     let prompt: String
+    private let cornerRadius: CGFloat
     private let header: Header
     private let footer: Footer
 
     init(
         prompt: String,
+        cornerRadius: CGFloat = PaeoniaRadius.card,
         @ViewBuilder header: () -> Header,
         @ViewBuilder footer: () -> Footer
     ) {
         self.prompt = prompt
+        self.cornerRadius = cornerRadius
         self.header = header()
         self.footer = footer()
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             header

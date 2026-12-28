@@ -115,7 +115,7 @@ struct MapEmptyState: View {
         .padding(.horizontal, PaeoniaSpacing.space12)
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .background(.paeoniaAccentPrimary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.button, style: .continuous))
         .buttonStyle(.plain)
         .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
     }

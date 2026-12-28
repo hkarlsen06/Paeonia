@@ -89,12 +89,12 @@ struct ThoughtBubble<Content: View>: View {
         VStack(alignment: dotsFromMiddle == nil ? .leading : .center, spacing: PaeoniaSpacing.space2) {
             content
                 .background(
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.chip * scale, style: .continuous)
                         .fill(.paeoniaSurfaceHighlight)
                 )
                 .overlay {
                     if dotSize == ThoughtBubbleMetrics.compactDotSize {
-                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
                             .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
                             .allowsHitTesting(false)
                     }

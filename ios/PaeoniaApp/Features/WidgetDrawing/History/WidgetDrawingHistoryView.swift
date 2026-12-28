@@ -279,9 +279,9 @@ private struct WidgetDrawingHistoryThumbnail: View {
             .fill(.paeoniaBackgroundPrimary)
             .aspectRatio(1, contentMode: .fit)
             .overlay { stateContent }
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                     .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             // Offer the share button only once the drawing is on screen, so the
@@ -370,7 +370,7 @@ private struct DrawingHistoryPlaceholder: View {
             ForEach([true, false], id: \.self) { isMine in
                 VStack(alignment: isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space8) {
                     PaeoniaSkeletonLine(width: 72)
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                         .fill(.paeoniaBackgroundPrimary)
                         .aspectRatio(1, contentMode: .fit)
                         .drawingPreviewWidth()

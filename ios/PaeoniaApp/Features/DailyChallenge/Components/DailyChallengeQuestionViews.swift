@@ -162,7 +162,7 @@ struct DailyPartnerChoicePicker: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 isSelected ? colors.selected : colors.control,
-                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12)
+                in: RoundedRectangle(cornerRadius: PaeoniaRadius.inside)
             )
         }
         .buttonStyle(.paeoniaPressableCard)

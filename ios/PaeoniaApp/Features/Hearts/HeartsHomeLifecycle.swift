@@ -69,7 +69,7 @@ private struct HeartsRetryButton: View {
             }
         }
         .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isRetrying))
-        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
+        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.button))
         .disabled(isRetrying)
     }
 }

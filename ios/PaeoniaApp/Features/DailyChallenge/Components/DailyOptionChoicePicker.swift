@@ -30,7 +30,7 @@ struct DailyOptionChoicePicker: View {
 
     private func card(_ option: DailyAnswerOption, position: Int) -> some View {
         let isSelected = selection == option
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
         return Button {
             PaeoniaHaptics.selection()
             onSelect(isSelected ? nil : option)

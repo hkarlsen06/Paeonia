@@ -11,7 +11,7 @@ struct TopicShelfCard: View {
     var isLoading = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     private var tint: Color {
         TopicStyle.tint(for: topic.id)

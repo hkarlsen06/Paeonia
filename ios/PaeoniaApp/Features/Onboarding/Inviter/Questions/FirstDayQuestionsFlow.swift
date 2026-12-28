@@ -75,7 +75,9 @@ struct FirstDayQuestionsFlow: View {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 closeButton
 
-                DailyQuestionCard(prompt: model.question.prompt(for: .current)) {
+                DailyQuestionCard(
+                    prompt: model.question.prompt(for: .current), cornerRadius: PaeoniaRadius.standard
+                ) {
                     EmptyView()
                 } footer: {
                     Label {

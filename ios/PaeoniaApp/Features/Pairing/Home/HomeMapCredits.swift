@@ -150,7 +150,7 @@ private struct HomeMapCreditLine: ViewModifier {
             .fixedSize(horizontal: false, vertical: true)
             // Dims a card behind the words, and nothing outside the line. On the bare page it doesn't show.
             .background {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
                     .fill(Color.paeoniaBackgroundPrimary)
                     .padding(.horizontal, -PaeoniaSpacing.space12)
                     .padding(.vertical, -PaeoniaSpacing.space2)

@@ -215,7 +215,7 @@ struct DailyVoicePlaybackView: View {
         .padding(PaeoniaSpacing.space12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(colors.control)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
         .task(id: LoadRequest(source: source, attempt: attempt)) { await load() }
         .onDisappear { player.stop() }
     }

@@ -25,7 +25,7 @@ struct TopicRoundPlayerCard: View {
     @ScaledMetric(relativeTo: .body) private var cardHeight: CGFloat = 132
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     private var isFaceUp: Bool {
         answer != nil

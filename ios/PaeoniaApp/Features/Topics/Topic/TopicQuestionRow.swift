@@ -13,7 +13,7 @@ struct TopicQuestionRow: View {
     var isSending = false
     var onBringBack: (() -> Void)?
 
-    private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     private var question: DailyChallengeQuestion {
         item.question

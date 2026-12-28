@@ -78,7 +78,7 @@ struct DailyPhotoAnswerComposer: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: isCompact ? PaeoniaRadius.radius8 : PaeoniaRadius.radius12))
+                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside))
                 .dailyRevealMorphPart(.answerPhoto)
         }
         .buttonStyle(.plain)
@@ -156,7 +156,7 @@ struct DailyPhotoAnswerComposer: View {
                 .tint(colors.accent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside))
         }
     }
 
@@ -193,7 +193,7 @@ private struct DailyPhotoPickerLabel: View {
         .font(PaeoniaTypography.body)
         .foregroundStyle(colors.foreground)
         .frame(maxWidth: .infinity, minHeight: isCompact ? 44 : 104)
-        .background(colors.control, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+        .background(colors.control, in: RoundedRectangle(cornerRadius: PaeoniaRadius.inside))
         .overlay {
             if isBusy { ProgressView().tint(colors.accent) }
         }

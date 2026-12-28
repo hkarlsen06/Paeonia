@@ -20,7 +20,7 @@ struct PickMatchCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         Group {
             if isSamePick {
                 samePick

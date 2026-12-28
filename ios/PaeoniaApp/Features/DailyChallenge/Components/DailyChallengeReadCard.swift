@@ -69,7 +69,7 @@ struct DailyChallengeReadCard: View {
         .zoomSource(question.id, in: isAnswerable ? zoomNamespace : nil)
         .overlay {
             if isHighlighted {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                     .strokeBorder(.paeoniaAccentPrimary, lineWidth: 2)
                     .allowsHitTesting(false)
             }

@@ -46,7 +46,7 @@ struct PartnerLastInApp: View {
             .padding(.vertical, PaeoniaSpacing.space4)
             .background(
                 Color.paeoniaBackgroundSecondary.paeoniaShade(.strong),
-                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                in: RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
             )
             .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
                 lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))

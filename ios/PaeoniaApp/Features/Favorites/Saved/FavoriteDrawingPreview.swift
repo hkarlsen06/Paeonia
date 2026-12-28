@@ -49,9 +49,9 @@ struct FavoriteDrawingPreview: View {
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: 640)
             .overlay { content }
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                     .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
     }

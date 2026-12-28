@@ -13,7 +13,7 @@ struct TopicsCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     var body: some View {
         Button(action: onOpen) {
@@ -92,7 +92,7 @@ struct TopicsCard: View {
             LinearGradient(
                 colors: [tint.paeoniaShade(.medium), .paeoniaSurfacePrimary], startPoint: .top, endPoint: .bottom
             ),
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous)
         )
         .accessibilityHidden(true)
     }

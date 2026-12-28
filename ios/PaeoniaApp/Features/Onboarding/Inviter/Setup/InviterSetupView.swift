@@ -179,7 +179,9 @@ struct InviterSetupQuestionStep: View {
                 ProgressView().tint(.paeoniaAccentPrimary)
             }
             if let question = model.draft?.question {
-                DailyQuestionCard(prompt: question.prompt(for: .current)) {
+                DailyQuestionCard(
+                    prompt: question.prompt(for: .current), cornerRadius: PaeoniaRadius.standard
+                ) {
                     EmptyView()
                 } footer: {
                     Label {

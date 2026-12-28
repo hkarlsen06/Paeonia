@@ -121,7 +121,7 @@ struct TopicScreen: View {
         .padding(.bottom, PaeoniaSpacing.space16)
         .background(alignment: .top) {
             LinearGradient(colors: [tint.paeoniaShade(.medium), .clear], startPoint: .top, endPoint: .bottom)
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                 .accessibilityHidden(true)
         }
     }
