@@ -284,10 +284,15 @@ struct MemoriesScreen: View {
             .scrollTargetLayout()
         }
     }
+}
 
-    private func memoryLink(_ record: MemoryRecord) -> some View {
-        NavigationLink(value: MemoriesDestination(memoryID: record.snapshot.memoryID, zoomsFromCard: true)) {
-            MemoryCardView(record: record)
+private extension MemoriesScreen {
+    func memoryLink(_ record: MemoryRecord) -> some View {
+        let memoryID = record.snapshot.memoryID
+        return NavigationLink(value: MemoriesDestination(memoryID: memoryID, zoomsFromCard: true)) {
+            MemoryCardView(record: record, sendAgain: viewModel.notSentMemoryIDs.contains(memoryID) ? {
+                Task { await viewModel.sendAgain(memoryID) }
+            } : nil)
                 .modifier(MemoryCardScrollDepth(isEnabled: !reduceMotion))
         }
         .buttonStyle(.paeoniaPressableCard)
@@ -299,9 +304,7 @@ struct MemoriesScreen: View {
         // Siri can tell which memory "this one" is from what is on screen.
         .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))
     }
-}
 
-private extension MemoriesScreen {
     func monthHeader(_ date: Date) -> some View {
         Text(date.formatted(MemoryDateStyle.month))
             .font(PaeoniaTypography.sectionTitle)

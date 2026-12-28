@@ -12,6 +12,13 @@
       var call: MemoryCall?
     }
 
+    private static let refusedTitle = "Den kvelden vi glemte tiden og bare tegnet"
+
+    /// The memory the server refused.
+    static func refused(in records: [MemoryRecord]) -> UUID? {
+      records.first { $0.snapshot.title == refusedTitle }?.snapshot.memoryID
+    }
+
     private static let longNote = """
       Vi skulle egentlig bare si god natt, men ble sittende og tegne og snakke om alt som hadde skjedd den dagen. \
       Plutselig var det langt over midnatt. Jeg ville ikke at kvelden skulle ta slutt, og du fant på stadig nye \
@@ -23,11 +30,7 @@
       let photos = DeveloperMemoriesMapFixture.records(withPlaces: true)
       let examples = [
         Example(title: "Bare oss", note: longNote, photoIndices: [0, 1, 2], showsPlace: true, isDirty: true),
-        Example(
-          title: "Den kvelden vi glemte tiden og bare tegnet",
-          note: longNote,
-          photoIndices: [1]
-        ),
+        Example(title: refusedTitle, note: longNote, photoIndices: [1], isDirty: true),
         Example(
           title: "Den kvelden vi glemte tiden og tegnet sammen helt til det nesten var morgen igjen, "
             + "og vi fremdeles hadde tusen små historier vi ville fortelle hverandre",

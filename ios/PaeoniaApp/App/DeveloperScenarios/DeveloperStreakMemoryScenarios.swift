@@ -125,7 +125,7 @@
     )
 
     /// `celebrates` opens the memory the way a save from the Us tab's visit photo card does.
-    init(celebrates: Bool = false, livePhotoMotionID: UUID? = nil) {
+    init(celebrates: Bool = false, livePhotoMotionID: UUID? = nil, isRefused: Bool = false) {
       let records = DeveloperMemoryGalleryFixture.records(livePhotoMotionID: livePhotoMotionID)
       _mediaImageProvider = State(initialValue: DeveloperMemoryGalleryImageProvider(
         failsFirstFullImageLoad: UserDefaults.standard.bool(forKey: "paeonia-scenario-gallery-retry")
@@ -133,7 +133,8 @@
       let memoryID = DeveloperMemoryGalleryFixture.memoryID
       self.memoryID = memoryID
       let viewModel = MemoriesViewModel(
-        memoryService: DeveloperScenarioMemoryDataService(records: records),
+        memoryService: DeveloperScenarioMemoryDataService(
+          records: records, refusedMemoryID: isRefused ? memoryID : nil),
         operationProvider: DeveloperScenarioOperationProvider(),
         attachesMedia: false,
         mediaImageCache: nil

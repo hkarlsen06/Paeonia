@@ -35,6 +35,9 @@ final class MemoriesViewModel {
 
     private(set) var timeline: [MemoryTimelineDay] = []
     private(set) var joinedMemoryIDs: [UUID: UUID] = [:]
+    /// The memories with something the server refused, which stays on this phone until the person sends it
+    /// again or deletes the memory.
+    private(set) var notSentMemoryIDs: Set<UUID> = []
     /// Whether the first cached load has settled, so the empty state never flashes
     /// before we've read what's on the device.
     private(set) var hasLoadedOnce = false
@@ -150,6 +153,7 @@ final class MemoriesViewModel {
         queuedCacheWrite = nil
         timeline = []
         joinedMemoryIDs = [:]
+        notSentMemoryIDs = []
         hasLoadedOnce = false
         loadFailure = nil
         mediaPreparation.reset()
@@ -174,9 +178,11 @@ final class MemoriesViewModel {
             let joins = await joinedMemories(
                 leaving: timeline.flatMap(\.memories), for: records, ownerUserID: currentUserID
             )
+            let notSent = try? await memoryService.memoriesNotSent(ownerUserID: currentUserID)
             guard generation == loadGeneration, currentUserID == self.currentUserID else { return }
             joinedMemoryIDs.merge(joins) { $1 }
             timeline = MemoryTimeline.grouped(records)
+            notSentMemoryIDs = notSent ?? notSentMemoryIDs
             hasLoadedOnce = true
             loadFailure = nil
         } catch {
@@ -184,21 +190,6 @@ final class MemoriesViewModel {
             loadFailure = PaeoniaFailure(error)
             if hasLoadedOnce { notice = .loadFailed }
             logFailure("Reading saved memories failed", error)
-        }
-    }
-
-    /// Re-reads the timeline whenever the local memory store changes, so a partner's new
-    /// memory, edit, note, photo, or delete shows up without a refresh. Runs until the
-    /// calling task is cancelled. Call it from a task tied to the screen.
-    func observeStoreChanges() async {
-        let changes = LocalStoreChanges.changes(in: .memories)
-        // `configure` does the first load. If it already finished, a write may have landed
-        // before this subscription started, so read again.
-        if hasLoadedOnce {
-            await load()
-        }
-        for await change in changes where change.ownerUserID == currentUserID {
-            await load()
         }
     }
 
@@ -325,6 +316,8 @@ final class MemoriesViewModel {
                     return await failedEditResult(edit, changed: changed)
                 }
             }
+            // Saving a memory the server refused also sends it again.
+            changed = await resendRefused(edit.base.snapshot.memoryID, permission) || changed
             await load()
             return .saved
         } catch {
@@ -345,6 +338,36 @@ final class MemoriesViewModel {
 
     func dismissNotice() {
         notice = nil
+    }
+}
+
+extension MemoriesViewModel {
+    /// Re-reads the timeline whenever the local memory store changes, so a partner's new
+    /// memory, edit, note, photo, or delete shows up without a refresh. Runs until the
+    /// calling task is cancelled. Call it from a task tied to the screen.
+    func observeStoreChanges() async {
+        let changes = LocalStoreChanges.changes(in: .memories, .pendingOperations)
+        // `configure` does the first load. If it already finished, a write may have landed
+        // before this subscription started, so read again.
+        if hasLoadedOnce {
+            await load()
+        }
+        for await change in changes where change.ownerUserID == currentUserID {
+            if change.domain == .memories {
+                await load()
+            } else {
+                await readNotSentMemories()
+            }
+        }
+    }
+
+    /// Every queued write of the app comes past here, so this leaves the timeline alone.
+    private func readNotSentMemories() async {
+        guard let currentUserID, coupleID != nil else { return }
+        let generation = loadGeneration
+        guard let notSent = try? await memoryService.memoriesNotSent(ownerUserID: currentUserID),
+              generation == loadGeneration, notSent != notSentMemoryIDs else { return }
+        notSentMemoryIDs = notSent
     }
 }
 

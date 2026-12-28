@@ -40,6 +40,8 @@ struct MemoryCardPreview<Details: View, Picture: View>: View {
 
 struct MemoryCardView: View {
     let record: MemoryRecord
+    /// "Try again" on a memory with something the server refused. Nil on any other memory.
+    var sendAgain: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ReactionStore.self) private var reactionStore: ReactionStore?
 
@@ -53,6 +55,7 @@ struct MemoryCardView: View {
                 if cover == nil, !record.snapshot.isUnavailable {
                     StoredReactionBadge(target: reactionTarget)
                 }
+                if let sendAgain { MemoryNotSentMark(sendAgain: sendAgain) }
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))

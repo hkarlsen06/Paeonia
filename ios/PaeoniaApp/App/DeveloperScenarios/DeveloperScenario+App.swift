@@ -35,7 +35,7 @@
       questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
       streakRestoreExpired, streakRestored, streakPaymentUnused, streakPaymentRefunded,
-      memoriesEmpty, memoriesPopulated, memoriesCards, memoryDetail, memoryCelebration, memoryLivePhoto,
+      memoriesEmpty, memoriesPopulated, memoriesCards, memoryDetail, memoryNotSent, memoryCelebration, memoryLivePhoto,
       mediaViewerPhoto, mediaViewerVideo,
       countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
       locationNotSharing, locationCurrentMissing, locationLive, locationStale, homeMapOutage, homeMapOffline,
@@ -383,11 +383,14 @@
     )
     static let memoriesCards = pairedApp(
       "memories-cards", "Memories · timeline cards",
-      "Short, long and extreme titles, photos, notes, a place and a queued memory", .memories
+      "Short, long and extreme titles, photos, notes, a place, a queued memory and one not sent", .memories
     )
     static let memoryDetail = DeveloperScenario(
       "memory-detail", "Memory · detail", "One memory with both partners' notes", .memories
     ) { _ in DeveloperMemoryDetailScenarioView() }
+    static let memoryNotSent = DeveloperScenario(
+      "memory-not-sent", "Memory · not sent", "One memory that the server refused", .memories
+    ) { _ in DeveloperMemoryDetailScenarioView(isRefused: true) }
 
     // MARK: Countdown and location
 

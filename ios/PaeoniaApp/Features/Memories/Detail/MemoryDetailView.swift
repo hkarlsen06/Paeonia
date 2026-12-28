@@ -164,6 +164,10 @@ struct MemoryDetailView: View {
         // only entrance.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: MemoryDetailShown(record.snapshot))
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit(for: record)?.dateRangeText())
+        .animation(
+            reduceMotion ? nil : PaeoniaMotion.stateChange,
+            value: viewModel.notSentMemoryIDs.contains(record.snapshot.memoryID)
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space32)
@@ -374,6 +378,10 @@ extension MemoryDetailView {
             }
 
             titleAndReaction(for: record)
+
+            if viewModel.notSentMemoryIDs.contains(record.snapshot.memoryID) {
+                MemoryNotSentMark { Task { await viewModel.sendAgain(record.snapshot.memoryID) } }
+            }
         }
         .accessibilityElement(children: .contain)
     }

@@ -137,7 +137,8 @@
       operationProvider: DeveloperScenarioOperationProvider
     ) -> MemoriesViewModel {
       MemoriesViewModel(
-        memoryService: DeveloperScenarioMemoryDataService(records: records),
+        memoryService: DeveloperScenarioMemoryDataService(
+          records: records, refusedMemoryID: DeveloperMemoryCardFixture.refused(in: records)),
         operationProvider: operationProvider,
         attachesMedia: false,
         mediaImageCache: nil
