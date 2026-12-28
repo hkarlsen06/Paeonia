@@ -346,7 +346,7 @@ private final class Phone {
     }
 
     func messages() async throws -> [PendingChatContent] {
-        try await queued().compactMap(PendingChatContent.init)
+        try await queued().compactMap { PendingChatContent($0) }
     }
 
     func queuedPlaces(question: UUID) async throws -> [Place] {
@@ -376,7 +376,7 @@ private final class Phone {
     func videoFiles() async throws -> [URL] {
         let operations = try await queued()
         return operations.flatMap { MemoryQueuedUploads.uploads(in: $0).flatMap(\.fileURLs) }
-            + operations.compactMap(PendingChatContent.init)
+            + operations.compactMap { PendingChatContent($0) }
             .flatMap { $0.message.attachments ?? [] }.compactMap(\.localFileURL)
     }
 
