@@ -177,7 +177,7 @@ struct MindMeldWriteView: View {
     }
 
     private var fieldShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
     }
 
     private var borderColor: Color {

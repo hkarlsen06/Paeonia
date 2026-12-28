@@ -25,7 +25,7 @@ struct PiccanteSizeChoices: View {
                     .padding(.vertical, PaeoniaSpacing.space16)
                     .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
                     .paeoniaCardSurface(
-                        in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16), fill: Color.paeoniaSurfaceSecondary)
+                        in: RoundedRectangle(cornerRadius: PaeoniaRadius.card), fill: Color.paeoniaSurfaceSecondary)
                 }
                 .buttonStyle(.paeoniaPressableCard)
                 .foregroundStyle(.paeoniaTextPrimary)

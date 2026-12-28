@@ -120,7 +120,7 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, PaeoniaSpacing.space12)
                     .padding(.vertical, PaeoniaSpacing.space4)
-                    .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+                    .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.chip))
             }
         }
         .boardPartnerLayout()

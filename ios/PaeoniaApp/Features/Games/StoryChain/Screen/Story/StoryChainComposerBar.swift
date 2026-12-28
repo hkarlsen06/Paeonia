@@ -70,7 +70,7 @@ struct StoryChainComposerBar: View {
 struct StoryChainWritingOptions: View {
     let viewModel: StoryChainViewModel
     let openDareSheet: () -> Void
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.button, style: .continuous)
 
     var body: some View {
         ViewThatFits(in: .horizontal) {

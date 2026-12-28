@@ -9,7 +9,7 @@ struct StoryChainHistoryRow: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     var body: some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {

@@ -28,7 +28,7 @@ struct GuessMySpotPhotoCaption: View {
             }
         }
         .background(.paeoniaSurfacePrimary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .accessibilityIdentifier("guessMySpot.photoCaption")
     }
 

@@ -112,7 +112,7 @@ struct ConsensioChooseView: View {
     }
 
     private var rowShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
     }
 
     // MARK: Write your own
@@ -204,7 +204,7 @@ struct ConsensioChooseView: View {
         .frame(maxWidth: .infinity, minHeight: 48)
         .background(
             .paeoniaSurfaceSecondary,
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         )
         .id(field)
     }
@@ -227,7 +227,7 @@ private struct ConsensioTopicRow: View {
     let isSelected: Bool
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
     }
 
     var body: some View {

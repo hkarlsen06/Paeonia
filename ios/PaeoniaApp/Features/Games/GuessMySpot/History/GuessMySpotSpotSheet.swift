@@ -72,7 +72,7 @@ struct GuessMySpotThumbnail: View {
             }
         }
         .frame(width: 48, height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
         .accessibilityHidden(true)
         .task(id: round.id) { image = await history.photo(of: round) }
     }

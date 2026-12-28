@@ -14,7 +14,7 @@ struct BoardGameResultPanel: View {
     @State private var hasRisen = false
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.panel, style: .continuous)
     }
 
     var body: some View {

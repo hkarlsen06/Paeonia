@@ -89,7 +89,7 @@ struct StoryChainDareSheet: View {
     }
 
     private var ownWordField: some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         // At the largest text sizes the button goes under the field, so the field keeps its width.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
@@ -146,7 +146,7 @@ struct StoryChainDareWordRow: View {
     let isSelected: Bool
     let action: () -> Void
 
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     var body: some View {
         Button(action: action) {

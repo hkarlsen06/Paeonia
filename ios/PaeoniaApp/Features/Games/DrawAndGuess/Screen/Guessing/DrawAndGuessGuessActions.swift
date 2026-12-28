@@ -64,7 +64,7 @@ struct DrawAndGuessGuessActions: View {
         } label: {
             Label(.gamesDrawAndGuessHint, systemImage: "lightbulb")
         }
-        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24))
+        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.button))
         .disabled(!viewModel.canShowLetter)
         .accessibilityIdentifier("draw.hint")
     }
@@ -75,7 +75,7 @@ struct DrawAndGuessGuessActions: View {
         } label: {
             Label(.gamesDrawAndGuessShowMe, systemImage: "eye")
         }
-        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24))
+        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.button))
         .disabled(!viewModel.phase.allowsHintsAndShowMe)
         .accessibilityIdentifier("draw.showMe")
     }

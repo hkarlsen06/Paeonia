@@ -25,8 +25,8 @@ struct DrawAndGuessOwnWordRow: View {
             .padding(PaeoniaSpacing.cardContentPadding)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .background(.paeoniaSurfaceSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         }
         .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("draw.choose.own")
@@ -77,9 +77,9 @@ struct DrawAndGuessOwnWordField: View {
         .padding(.trailing, PaeoniaSpacing.space4)
         .frame(minHeight: 64)
         .background(.paeoniaSurfaceSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                 .strokeBorder(.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
         }
     }

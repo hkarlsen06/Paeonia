@@ -165,7 +165,7 @@ private struct MindMeldHistoryRow: View {
     }
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
     }
 
     @ViewBuilder

@@ -29,12 +29,12 @@ struct PiccanteSniffResultCard: View {
         }
         .padding(PaeoniaSpacing.space20)
         .paeoniaCardSurface(
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20),
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.card),
             fill: sniff.hasChili ? Color.paeoniaWarning.paeoniaShade(.subtle) : Color.paeoniaSurfacePrimary
         )
         .overlay {
             if sniff.hasChili {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius20)
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card)
                     .strokeBorder(Color.paeoniaWarning, lineWidth: 1.5)
             }
         }

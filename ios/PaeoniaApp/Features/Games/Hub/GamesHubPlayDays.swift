@@ -37,6 +37,6 @@ struct GamesHubPlayDays: View {
         .font(PaeoniaTypography.caption.weight(.semibold))
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space4 + PaeoniaSpacing.space2)
-        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.card))
     }
 }

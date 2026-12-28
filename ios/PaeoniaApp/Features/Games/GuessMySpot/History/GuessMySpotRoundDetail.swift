@@ -30,7 +30,7 @@ struct GuessMySpotRoundDetail: View {
                 )
                     .frame(height: 300)
                     .background(.paeoniaSurfacePrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                 heading
                 map
                 caption
@@ -106,7 +106,7 @@ struct GuessMySpotRoundDetail: View {
                 accessibilityValue: .guessMySpotMapPinDropped
             )
             .frame(height: 220)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
             .onAppear { camera = GuessMySpotCamera.framing(guess, spot) }
         }
     }

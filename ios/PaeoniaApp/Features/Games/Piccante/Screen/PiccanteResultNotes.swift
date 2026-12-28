@@ -35,7 +35,7 @@ struct PiccanteResultNotes: View {
         .padding(.trailing, PaeoniaSpacing.space8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .paeoniaCardSurface(
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12),
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.paper),
             fill: PiccanteNoteColors.paper
         )
         .overlay(alignment: .topTrailing) {

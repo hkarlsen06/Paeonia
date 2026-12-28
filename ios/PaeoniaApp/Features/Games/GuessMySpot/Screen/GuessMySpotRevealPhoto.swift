@@ -22,7 +22,7 @@ struct GuessMySpotRevealPhoto: View {
                         : size.height * share - PaeoniaSpacing.space12)
                 )
                 .background(.paeoniaSurfacePrimary)
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space8)
                 .offset(

@@ -180,7 +180,7 @@ private extension View {
             : .paeoniaBackgroundSecondary
         return background(
             tint.paeoniaShade(.dense),
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         )
     }
 }

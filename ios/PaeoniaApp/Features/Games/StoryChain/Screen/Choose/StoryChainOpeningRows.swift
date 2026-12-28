@@ -54,7 +54,7 @@ private struct StoryChainChoiceRowFrame<Content: View>: View {
     var trailingSymbol: String?
     @ViewBuilder var content: Content
 
-    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {

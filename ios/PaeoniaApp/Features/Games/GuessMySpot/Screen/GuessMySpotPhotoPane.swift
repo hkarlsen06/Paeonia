@@ -45,7 +45,7 @@ struct GuessMySpotPhotoPane: View {
                     text: accessibilityText, editingTarget: editingTarget, isIconOnly: true
                 )
                 .foregroundStyle(.paeoniaAccentPrimary)
-                .background(.paeoniaBackgroundPrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+                .background(.paeoniaBackgroundPrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.button))
                 .padding(PaeoniaSpacing.space8)
             }
         }

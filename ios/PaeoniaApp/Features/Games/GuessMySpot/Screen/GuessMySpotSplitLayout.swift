@@ -88,6 +88,6 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.paeoniaSurfacePrimary)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
     }
 }

@@ -70,7 +70,7 @@ struct ExquisiteCorpseIdeaRow: View {
             }
         }
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24))
+        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.button))
         // A quick cross-fade of the text on a shuffle, and the chip resizing with it.
         .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: idea)
     }

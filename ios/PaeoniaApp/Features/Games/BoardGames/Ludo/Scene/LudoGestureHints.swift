@@ -20,7 +20,7 @@ struct LudoGestureHints: View {
         // Glass takes the pale board's color, and the text would fade into it.
         .background(
             Color.paeoniaBackgroundSecondary.paeoniaShade(.dense),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            in: RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
         )
         .allowsHitTesting(false)
         // The moves are for sight. VoiceOver reaches the pieces through its own layer.

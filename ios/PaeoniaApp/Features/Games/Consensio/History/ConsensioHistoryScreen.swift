@@ -5,7 +5,7 @@ import SwiftUI
 struct ConsensioHistoryScreen: View {
     let viewModel: ConsensioHistoryViewModel
 
-    static let cardShape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+    static let cardShape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 

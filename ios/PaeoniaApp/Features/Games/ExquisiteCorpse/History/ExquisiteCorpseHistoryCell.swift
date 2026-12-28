@@ -70,7 +70,7 @@ struct ExquisiteCorpseHistoryCell: View {
             StoredReactionBadge(target: .exquisiteCorpseFigure(figure.id), style: .photo)
                 .padding(PaeoniaSpacing.space8)
         }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
         .animation(PaeoniaMotion.stateChange, value: isStarred)
     }
 

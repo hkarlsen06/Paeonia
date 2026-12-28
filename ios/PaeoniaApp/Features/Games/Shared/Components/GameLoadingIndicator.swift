@@ -22,7 +22,7 @@ struct GameHistoryPlaceholder: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(PaeoniaSpacing.cardContentPadding)
-                    .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+                    .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.card))
                 }
             }
         }

@@ -35,7 +35,7 @@ struct DrawAndGuessHistoryCell: View {
         .accessibilityLabel(accessibilityText)
     }
 
-    private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
 
     private var shortDate: String {
         round.date.formatted(.dateTime.day().month(.abbreviated))
@@ -66,7 +66,7 @@ struct DrawAndGuessHistoryCell: View {
                 StoredReactionBadge(target: .drawAndGuessRound(round.id), style: .photo)
                     .padding(PaeoniaSpacing.space8)
             }
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
             .animation(PaeoniaMotion.stateChange, value: isStarred)
     }
 }

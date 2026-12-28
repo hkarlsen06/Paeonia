@@ -264,7 +264,7 @@ extension PiccanteScreen {
             .tint(PiccanteNoteColors.ink)
             .multilineTextAlignment(.leading)
             .padding(PaeoniaSpacing.space16)
-            .background(PiccanteNoteColors.paper, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+            .background(PiccanteNoteColors.paper, in: RoundedRectangle(cornerRadius: PaeoniaRadius.paper))
             .submitLabel(.done)
             .accessibilityIdentifier("piccante.note")
             // Capped here rather than in the view model, so SwiftUI sees the change and writes

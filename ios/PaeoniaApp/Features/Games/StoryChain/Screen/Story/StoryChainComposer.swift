@@ -108,7 +108,7 @@ struct StoryChainDareCapsule: View {
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space8)
         .overlay {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
                 .strokeBorder(
                     isUsed ? Color.paeoniaSuccess : Color.paeoniaCelebration,
                     lineWidth: PaeoniaRadius.strokeEmphasis
