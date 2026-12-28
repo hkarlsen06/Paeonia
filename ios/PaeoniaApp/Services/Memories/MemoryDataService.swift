@@ -74,8 +74,7 @@ nonisolated protocol MemoryDataServicing: Actor {
         -> MemoryRecord
     func memoriesNotSent(ownerUserID: UUID) async throws -> Set<UUID>
     func sendAgain(
-        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
-        caching cache: MemoryUploadCaching
+        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws
 }
 // swiftlint:enable function_parameter_count
@@ -103,14 +102,20 @@ nonisolated struct QueuedMemoryCacheWriteFailure: Error {
 actor MemoryDataService: MemoryDataServicing {
     let memoryStore: any MemoryRecordPersisting
     let pendingOperationStore: any PendingSyncOperationPersisting
+    let encryption: PaeoniaEncryption
+    let imageCache: any MemoryMediaImageCacheWriting
     let encoder = JSONEncoder()
 
     init(
         memoryStore: any MemoryRecordPersisting,
-        pendingOperationStore: any PendingSyncOperationPersisting
+        pendingOperationStore: any PendingSyncOperationPersisting,
+        encryption: PaeoniaEncryption = .shared,
+        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache()
     ) {
         self.memoryStore = memoryStore
         self.pendingOperationStore = pendingOperationStore
+        self.encryption = encryption
+        self.imageCache = imageCache
     }
 
     func loadCachedMemories(
@@ -183,6 +188,7 @@ actor MemoryDataService: MemoryDataServicing {
         )
         request.replacing = Set(refused.map(\.operation.id))
         try await pendingOperationStore.enqueue(request)
+        encryption.forgetSealedCopies(of: refused)
     }
 
     func request<Payload: Encodable>(

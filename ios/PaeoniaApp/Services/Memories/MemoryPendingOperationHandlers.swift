@@ -12,21 +12,24 @@ import Foundation
 // Any other failure is thrown, so the outbox retries later. Nothing is marked as a
 // conflict, because a conflicted record would never take server updates again.
 
-nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .createMemory
 
     private let gateway: any MemoryGateway
-    private let memoryStore: any MemoryRecordPersisting
+    let memoryStore: any MemoryRecordPersisting
     private let uploader: (any MemoryMediaUploading)?
+    let imageCache: any MemoryMediaImageCacheWriting
 
     init(
         gateway: any MemoryGateway,
         memoryStore: any MemoryRecordPersisting,
-        uploader: (any MemoryMediaUploading)? = nil
+        uploader: (any MemoryMediaUploading)? = nil,
+        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache()
     ) {
         self.gateway = gateway
         self.memoryStore = memoryStore
         self.uploader = uploader
+        self.imageCache = imageCache
     }
 
     func send(
@@ -48,7 +51,7 @@ nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHand
         let storedID: UUID
         do {
             var kept = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-            try await MemoryQueuedUploads.send(kept.uploads, with: uploader)
+            try await refresh.send(kept.uploads, with: uploader)
             // An upload can take minutes, and the person may have removed a photo meanwhile.
             kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
             storedID = try await create(kept, queued: payload, operation)
@@ -58,6 +61,9 @@ nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHand
             // same id for the memory of a call, so there it proves nothing.
             guard payload.callID == nil,
                   try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) != nil else {
+                if refusal == .upload, try await renewsUploads(operation, context: context) {
+                    return .retry(after: Date())
+                }
                 return try await refresh.refuseNewMemory(payload.memoryID, refusal, operation, context: context)
             }
             storedID = payload.memoryID
@@ -137,15 +143,6 @@ nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHand
                   to: id, than: operation, in: context.pendingOperationStore
               ) else { return }
         try await memoryStore.remove(ownerUserID: owner, memoryID: id)
-    }
-
-    // swiftlint:disable:next async_without_await
-    func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async {
-        MemoryQueuedUploads.deleteFiles(of: MemoryQueuedUploads.uploads(in: operation))
-    }
-
-    nonisolated func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration? {
-        MemoryQueuedUploads.timeLimit(for: MemoryQueuedUploads.uploads(in: operation))
     }
 }
 
@@ -328,8 +325,7 @@ nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandli
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
         if try await refresh.discardRefusedMemory(
-            payload.memoryID, owner: operation.ownerUserID, memoryStore: memoryStore,
-            pendingStore: context.pendingOperationStore
+            payload.memoryID, owner: operation.ownerUserID, memoryStore: memoryStore, context: context
         ) { return .succeeded }
 
         do {
@@ -363,21 +359,24 @@ nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandli
     }
 }
 
-nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandling {
+nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandling, MemoryUploadHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .attachMemoryMedia
 
     private let gateway: any MemoryGateway
-    private let memoryStore: any MemoryRecordPersisting
+    let memoryStore: any MemoryRecordPersisting
     private let uploader: (any MemoryMediaUploading)?
+    let imageCache: any MemoryMediaImageCacheWriting
 
     init(
         gateway: any MemoryGateway,
         memoryStore: any MemoryRecordPersisting,
-        uploader: (any MemoryMediaUploading)? = nil
+        uploader: (any MemoryMediaUploading)? = nil,
+        imageCache: any MemoryMediaImageCacheWriting = MemoryMediaImageDiskCache()
     ) {
         self.gateway = gateway
         self.memoryStore = memoryStore
         self.uploader = uploader
+        self.imageCache = imageCache
     }
 
     func send(
@@ -393,36 +392,35 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         do {
             payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-            try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
+            try await refresh.send(payload.uploads, with: uploader)
             // An upload can take minutes, and the person may have removed a photo meanwhile.
             payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
             guard !payload.optimisticMedia.isEmpty else { return .succeeded }
             _ = try await gateway.attachMemoryMedia(payload, operation: operation.operation)
         } catch {
-            return try await MemoryPendingOperationRefresh.settleRejectedWrite(
-                error,
-                memoryID: payload.memoryID,
-                operation,
-                gateway: gateway,
-                memoryStore: memoryStore,
+            // An earlier try whose answer was lost can have added the photos.
+            let photoIDs = Set(payload.optimisticMedia.map(\.memoryMediaID))
+            let isUploadRefused = MemoryRefusal(error) == .upload
+            if isUploadRefused, let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway),
+               photoIDs.isSubset(of: row.memoryMediaIDs) {
+                return try await refresh.succeeded(
+                    operation, gateway: gateway, memoryStore: memoryStore, context: context
+                )
+            }
+            let result = try await refresh.settleRejectedWrite(
+                error, memoryID: payload.memoryID, operation, gateway: gateway, memoryStore: memoryStore,
                 context: context
             )
+            guard isUploadRefused, case .refused = result, try await renewsUploads(operation, context: context)
+            else { return result }
+            return .retry(after: Date())
         }
-        return try await MemoryPendingOperationRefresh.succeeded(
+        return try await refresh.succeeded(
             operation,
             gateway: gateway,
             memoryStore: memoryStore,
             context: context
         )
-    }
-
-    // swiftlint:disable:next async_without_await
-    func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async {
-        MemoryQueuedUploads.deleteFiles(of: MemoryQueuedUploads.uploads(in: operation))
-    }
-
-    nonisolated func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration? {
-        MemoryQueuedUploads.timeLimit(for: MemoryQueuedUploads.uploads(in: operation))
     }
 }
 

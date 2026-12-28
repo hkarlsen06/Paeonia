@@ -2,7 +2,7 @@ import Foundation
 
 /// Why the server will never take a queued memory write as it is. The queue keeps it as the
 /// write's `lastError`, and "Try again" reads it (`MemoryDataService.sendAgain`).
-nonisolated enum MemoryRefusal: String, Sendable {
+nonisolated enum MemoryRefusal: String, Error, Sendable {
     /// A check on the server, such as too many photos in one memory.
     case check = "The server refused the memory"
     /// An upload the server did not take, or no longer has. It deletes one that nothing has used for a week.
@@ -11,6 +11,10 @@ nonisolated enum MemoryRefusal: String, Sendable {
     /// Nil when the same write may still get through, such as after a lost connection, too many
     /// requests, a missing key or a subscription that ended.
     init?(_ error: any Error) {
+        if let refusal = error as? Self {
+            self = refusal
+            return
+        }
         guard case let PaeoniaConvexError.server(code, message) = error else { return nil }
         let uploadIsGone = ["media upload reservation is not available", "media asset is not available"]
         if uploadIsGone.contains(message) {
@@ -39,7 +43,45 @@ nonisolated extension MemoryChangeHandling {
     }
 }
 
+/// A write that sends photos and videos before it names them.
+nonisolated protocol MemoryUploadHandling: PendingSyncOperationHandling {
+    var memoryStore: any MemoryRecordPersisting { get }
+    var imageCache: any MemoryMediaImageCacheWriting { get }
+}
+
+nonisolated extension MemoryUploadHandling {
+    /// Whether the write goes again with new uploads, in place of ones the server no longer has.
+    func renewsUploads(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        try await MemoryDataService(
+            memoryStore: memoryStore, pendingOperationStore: context.pendingOperationStore,
+            encryption: context.encryption, imageCache: imageCache
+        ).renewUploads(of: operation)
+    }
+
+    // swiftlint:disable:next async_without_await
+    func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async {
+        MemoryQueuedUploads.deleteFiles(of: MemoryQueuedUploads.uploads(in: operation))
+    }
+
+    func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration? {
+        MemoryQueuedUploads.timeLimit(for: MemoryQueuedUploads.uploads(in: operation))
+    }
+}
+
 extension MemoryPendingOperationRefresh {
+    /// Sends the photos and videos of a memory. The server refuses a repeated upload whose sealed bytes are
+    /// not the ones it has, such as after this phone lost its copies. That says nothing about the write that
+    /// names the upload, and only new ids help.
+    nonisolated static func send(
+        _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?
+    ) async throws {
+        do {
+            try await MemoryQueuedUploads.send(uploads, with: uploader)
+        } catch where isReplayOfRebasedWrite(error) {
+            throw MemoryRefusal.upload
+        }
+    }
+
     /// The writes to a memory that the server refused, in the order the person made them.
     nonisolated static func refusedWrites(
         on memoryID: UUID, owner: UUID, kinds: [SyncPendingOperationKind] = memoryWriteKinds,
@@ -90,9 +132,9 @@ extension MemoryPendingOperationRefresh {
     /// The person deleted a memory the server refused. The server never had it, so this phone's copy, its
     /// queued changes and its files go without asking the server. Returns false for any other memory.
     nonisolated static func discardRefusedMemory(
-        _ memoryID: UUID, owner: UUID, memoryStore: any MemoryRecordPersisting,
-        pendingStore: any PendingSyncOperationPersisting
+        _ memoryID: UUID, owner: UUID, memoryStore: any MemoryRecordPersisting, context: SyncContext
     ) async throws -> Bool {
+        let pendingStore = context.pendingOperationStore
         await MemoryWriteLock.shared.take([memoryID])
         defer { MemoryWriteLock.shared.release([memoryID]) }
         guard try await isRefused(memoryID, owner: owner, in: pendingStore) else { return false }
@@ -100,17 +142,19 @@ extension MemoryPendingOperationRefresh {
             + writesBehind(memoryID, owner: owner, in: pendingStore).filter { $0.commentedMemoryID == nil }
         // The refused memory leaves the queue last, so a crash before that runs this again.
         try await memoryStore.remove(ownerUserID: owner, memoryID: memoryID)
-        try await discard(writes, in: pendingStore)
+        try await discard(writes, in: pendingStore, encryption: context.encryption)
         return true
     }
 
-    /// Drops refused writes nobody can send any more, with their files.
+    /// Drops refused writes nobody can send any more, with their files and sealed copies.
     nonisolated static func discard(
-        _ writes: [PendingSyncOperationSnapshot], in pendingStore: any PendingSyncOperationPersisting
+        _ writes: [PendingSyncOperationSnapshot], in pendingStore: any PendingSyncOperationPersisting,
+        encryption: PaeoniaEncryption
     ) async throws {
         guard !writes.isEmpty else { return }
         try await pendingStore.discard(Set(writes.map(\.operation.id)))
         MemoryQueuedUploads.deleteFiles(of: writes.flatMap(MemoryQueuedUploads.uploads(in:)))
+        encryption.forgetSealedCopies(of: writes)
     }
 
     /// Whether a newer change that is still in line says everything a refused one did, so nothing of the
@@ -148,6 +192,28 @@ extension UpdateMemoryOperationPayload {
         let dateStands = memoryDate != baseMemoryDate && latest.memoryDate == memoryDate
         let described = Set(newer.flatMap(\.photoDescriptions).map(\.mediaAssetID))
         return !titleStands && !dateStands && photoDescriptions.allSatisfy { described.contains($0.mediaAssetID) }
+    }
+}
+
+extension PaeoniaEncryption {
+    /// Deletes the sealed copies of writes that nobody sends any more. The uploads in `kept` go up with
+    /// another write now. A copy that stays behind can only be read with this account's keys, and signing
+    /// out deletes it, so a failure here stops nothing.
+    nonisolated func forgetSealedCopies(
+        of writes: [PendingSyncOperationSnapshot], keeping kept: [MemoryQueuedUpload] = []
+    ) {
+        guard !writes.isEmpty, let identity = try? requireIdentity() else { return }
+        let uploads = writes.flatMap(MemoryQueuedUploads.uploads(in:)).flatMap(\.reservationIDs)
+        try? forgetStopped(
+            Set(writes.map(\.operation.id) + uploads), keeping: Set(kept.flatMap(\.reservationIDs)), for: identity
+        )
+    }
+}
+
+extension MemoryQueuedUpload {
+    /// The operations its photo or video, and a Live Photo's clip, are sealed under.
+    fileprivate nonisolated var reservationIDs: [UUID] {
+        [reserveOperation.id] + (motion.map { [$0.reserveOperation.id] } ?? [])
     }
 }
 

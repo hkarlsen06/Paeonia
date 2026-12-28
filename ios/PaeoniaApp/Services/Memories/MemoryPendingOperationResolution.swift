@@ -56,7 +56,7 @@ enum MemoryPendingOperationRefresh {
             memoryStore: memoryStore,
             ownerUserID: operation.ownerUserID,
             confirmed: operation,
-            pendingStore: context.pendingOperationStore
+            context: context
         )
         return .succeeded
     }
@@ -67,8 +67,9 @@ enum MemoryPendingOperationRefresh {
         memoryStore: any MemoryRecordPersisting,
         ownerUserID: UUID,
         confirmed operation: PendingSyncOperationSnapshot,
-        pendingStore: any PendingSyncOperationPersisting
+        context: SyncContext
     ) async throws {
+        let pendingStore = context.pendingOperationStore
         guard let memoryID = operation.requestData.flatMap(memoryID(in:)),
               let row = try await gateway.loadMemory(id: memoryID) else { return }
         // Read right before saving, so a write queued meanwhile counts too. A refused change shows until the
@@ -81,7 +82,7 @@ enum MemoryPendingOperationRefresh {
             ownerUserID: ownerUserID,
             mergePolicy: isStillWriting ? .preserveLocalChanges : .overwriteLocalChanges
         )
-        if !row.isVisibleMemory { try await discard(refused, in: pendingStore) }
+        if !row.isVisibleMemory { try await discard(refused, in: pendingStore, encryption: context.encryption) }
     }
 
     /// Every kind of queued memory write. Each payload names its memory as `memoryID`.
@@ -202,7 +203,7 @@ enum MemoryPendingOperationRefresh {
         context: SyncContext
     ) async throws -> PendingSyncOperationSendResult {
     // swiftlint:enable function_parameter_count
-        guard isServerRejection(error) else { throw error }
+        guard isServerRejection(error) || error is MemoryRefusal else { throw error }
         if isReplayOfRebasedWrite(error) {
             return try await succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
         }
@@ -232,7 +233,8 @@ enum MemoryPendingOperationRefresh {
         )
         let store = context.pendingOperationStore
         try await discard(
-            refusedWrites(on: row.memoryID, owner: operation.ownerUserID, in: store), in: store
+            refusedWrites(on: row.memoryID, owner: operation.ownerUserID, in: store), in: store,
+            encryption: context.encryption
         )
         return .terminalFailure("Memory no longer exists")
     }

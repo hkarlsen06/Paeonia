@@ -120,26 +120,6 @@ final class MemoryMediaPreparation {
         )
     }
 
-    /// Puts a queued photo or video that gets a new id into the caches, so the memory shows it before it
-    /// uploads.
-    func cache(_ upload: MemoryQueuedUpload, ownerUserID: UUID, token: LocalPrivacyWriteGuard.Token) async {
-        let videos = VideoFileCache.shared
-        let generation = await videos?.privacyGeneration ?? 0
-        guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
-        let context = MediaReadContext(.memory, parentID: upload.memoryMediaID, authorID: ownerUserID)
-        if case let .photo(data, _, _) = upload.local {
-            await imageCache?.cacheImageData(data, for: upload.mediaAssetID, context: context)
-        }
-        if let file = upload.videoFileURL {
-            await videos?.store(file, for: upload.mediaAssetID, context: context, privacyGeneration: generation)
-        }
-        if let motion = upload.motion {
-            await videos?.store(
-                motion.fileURL, for: motion.mediaAssetID, context: context, privacyGeneration: generation
-            )
-        }
-    }
-
     private func prepareMotion(
         _ clip: PreparedVideo, context: MediaReadContext, videoGeneration: UInt64
     ) async -> MemoryQueuedUpload.Motion {

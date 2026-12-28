@@ -73,7 +73,7 @@ struct MemoryRefusalTests {
     @Test func anEditedRefusedMemoryIsSentOnceAsItIsNow() async throws {
         let phone = try await RefusalPhone()
         await phone.server.refuse(Self.tooMany)
-        let memoryID = try await phone.saveMemory(photo: true)
+        let memoryID = try await phone.saveMemory(photos: 2)
         try await phone.drain()
         await phone.server.refuse(nil)
         let before = try #require(phone.model.record(for: memoryID))
@@ -97,12 +97,14 @@ struct MemoryRefusalTests {
         #expect([sent.payload.title, sent.payload.memoryDate, sent.payload.noteBody] == ["L", "2026-07-01", "Cold"])
         #expect(sent.payload.place == place)
         #expect(await phone.server.changes == 0)
-        // The description is sealed for the upload, so the photo goes up again under an id of its own.
-        #expect(sent.payload.mediaAssetIDs != [photo.mediaAssetID])
+        // The description is sealed for the upload, so that photo goes up again under an id of its own.
+        #expect(sent.payload.mediaAssetIDs.first != photo.mediaAssetID)
+        #expect(sent.payload.mediaAssetIDs.last == before.snapshot.visibleMediaAssetIDs.last)
         #expect(sent.payload.mediaAssetIDs == shown.visibleMediaAssetIDs)
         #expect(await phone.uploads.texts[sent.payload.mediaAssetIDs[0]] == "Two people by a lake")
         #expect(await phone.images.cachedMediaAssetIDs.contains(sent.payload.mediaAssetIDs[0]))
         #expect(try await phone.isIdle())
+        #expect(phone.sealedCopies.isEmpty)
     }
 
     @Test func whatWaitsForARefusedMemoryGoesRightAfterIt() async throws {
@@ -160,6 +162,7 @@ struct MemoryRefusalTests {
         #expect(try await phone.records.load(ownerUserID: phone.owner, memoryID: memoryID) == nil)
         #expect(!FileManager.default.fileExists(atPath: video.fileURL.path))
         #expect(await phone.server.hides == 0)
+        #expect(phone.sealedCopies.isEmpty)
     }
 
     /// The refused title also carried a new date. The shorter title must not lose it.
@@ -194,9 +197,9 @@ struct MemoryRefusalTests {
         try await phone.drain()
         await phone.uploads.refuse(Self.uploadGone)
         #expect(await phone.edit(memoryID, title: "Lake", date: "2026-06-30", video: try phone.makeVideo()))
-        let first = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMediaAssetIDs.first)
         try await phone.drain()
         #expect(phone.model.notSentMemoryIDs == [memoryID])
+        let first = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMediaAssetIDs.first)
 
         await phone.uploads.refuse(nil)
         await phone.model.sendAgain(memoryID)
@@ -205,6 +208,8 @@ struct MemoryRefusalTests {
 
         #expect(second != first)
         #expect(await phone.uploads.texts.keys.contains(second))
+        // Once as it was, once by itself under new IDs, and once more when the person asks.
+        #expect(await phone.uploads.tries == 3)
         #expect(await phone.server.attaches.map(\.mediaAssetIDs) == [[second]])
         #expect(try await phone.isIdle())
     }

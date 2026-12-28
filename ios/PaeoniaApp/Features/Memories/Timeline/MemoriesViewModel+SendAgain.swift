@@ -17,9 +17,7 @@ extension MemoriesViewModel {
         return await perform("Sending a refused memory again failed", notice: .createFailed, memoryID: memoryID) {
             try await memoryService.sendAgain(
                 ownerUserID: permission.userID, memoryID: memoryID, privacyToken: permission.token
-            ) { [mediaPreparation] upload, ownerUserID in
-                await mediaPreparation.cache(upload, ownerUserID: ownerUserID, token: permission.token)
-            }
+            )
         }
     }
 }

@@ -2,14 +2,16 @@ import Foundation
 import Testing
 import UIKit
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// The app's own store, view model, service and memory handlers, with a server in memory.
 @MainActor
 struct RefusalPhone {
-    let owner = UUID()
-    let couple = UUID()
+    let owner: UUID
+    let couple: UUID
+    let encryption: PaeoniaEncryption
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    let uploads = RefusingUploads()
+    let uploads: RefusingUploads
     let images = MemoryTestImageCache()
     let chat = ChatTestGateway(threadID: UUID(), messageID: UUID())
     let server: RefusingMemoryServer
@@ -19,11 +21,18 @@ struct RefusalPhone {
 
     init() async throws {
         let container = try PaeoniaLocalStore(inMemory: true).container
-        server = RefusingMemoryServer(owner: owner, couple: couple)
+        let pair = EncryptionFixture.Pair()
+        (owner, couple) = (pair.alice.id, pair.couple)
+        encryption = PaeoniaEncryption(retries: ContentRetryStore(directory: folder.appending(path: "seals")))
+        encryption.install(pair.session(for: pair.alice))
+        uploads = RefusingUploads(encryption: encryption)
+        server = RefusingMemoryServer(owner: owner, couple: couple, encryption: encryption)
         queue = SwiftDataPendingSyncOperationRepository(container: container)
         records = SwiftDataMemoryRecordRepository(container: container, mediaCache: nil)
         model = MemoriesViewModel(
-            memoryService: MemoryDataService(memoryStore: records, pendingOperationStore: queue),
+            memoryService: MemoryDataService(
+                memoryStore: records, pendingOperationStore: queue, encryption: encryption, imageCache: images
+            ),
             operationProvider: MemoryTestOperationProvider(), mediaImageCache: images, imageProvider: nil,
             draftStore: makeIsolatedMemoryDraftStore()
         )
@@ -31,19 +40,25 @@ struct RefusalPhone {
     }
 
     func context(_ reason: SyncRequestReason = .localChange) -> SyncContext {
-        SyncContext(session: SyncSession(userID: owner), reason: reason, pendingOperationStore: queue)
+        SyncContext(
+            session: SyncSession(userID: owner), reason: reason, pendingOperationStore: queue, encryption: encryption
+        )
     }
 
     /// One run of the queue, and what the screen shows after it.
     func drain(_ reason: SyncRequestReason = .localChange) async throws {
         try await PendingSyncOperationDrainStream(
             handlers: [
-                CreateMemoryPendingOperationHandler(gateway: server, memoryStore: records, uploader: uploads),
+                CreateMemoryPendingOperationHandler(
+                    gateway: server, memoryStore: records, uploader: uploads, imageCache: images
+                ),
                 UpdateMemoryPendingOperationHandler(gateway: server, memoryStore: records),
                 SetMemoryPlacePendingOperationHandler(gateway: server, memoryStore: records),
                 HideMemoryPendingOperationHandler(gateway: server, memoryStore: records),
                 UpsertMemoryNotePendingOperationHandler(gateway: server, memoryStore: records),
-                AttachMemoryMediaPendingOperationHandler(gateway: server, memoryStore: records, uploader: uploads),
+                AttachMemoryMediaPendingOperationHandler(
+                    gateway: server, memoryStore: records, uploader: uploads, imageCache: images
+                ),
                 RemoveMemoryMediaPendingOperationHandler(gateway: server, memoryStore: records),
                 CreateChatThreadOperationHandler(
                     gateway: chat, cache: FileThreadChatCache(directoryURL: folder)
@@ -52,6 +67,12 @@ struct RefusalPhone {
             beginBackgroundTime: { {} }, reloadWidgets: { _ in }
         ).push(context: context(reason))
         await model.load()
+    }
+
+    /// The sealed copies that the next try of a write would repeat.
+    var sealedCopies: [URL] {
+        let mine = folder.appending(path: "seals").appending(path: owner.encryptionID)
+        return (try? FileManager.default.contentsOfDirectory(at: mine, includingPropertiesForKeys: nil)) ?? []
     }
 
     /// Whether nothing is left to send or to decide about.
@@ -63,14 +84,25 @@ struct RefusalPhone {
         return true
     }
 
-    func saveMemory(photo: Bool = false, video: PreparedVideo? = nil) async throws -> UUID {
+    func saveMemory(photos: Int = 0, video: PreparedVideo? = nil) async throws -> UUID {
         let memoryID = UUID()
-        var media = photo ? MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)]) : []
+        var media = MemoryDraftMedia.photos(
+            (0 ..< photos).map { _ in makeMemoryTestImageData(color: .systemPink) }
+        )
         if let video { media.append(MemoryDraftMedia(content: .video(video))) }
         try #require(await model.createMemory(
             memoryID: memoryID, title: "Lake", date: "2026-06-30", note: "Cold water", media: media
         ))
         return memoryID
+    }
+
+    func addPhoto(to memoryID: UUID) async -> Bool {
+        guard let base = model.record(for: memoryID) else { return false }
+        return await model.saveEdits(MemoryEdit(
+            base: base, title: base.snapshot.title ?? "", date: base.snapshot.memoryDate, note: "Cold water",
+            newMedia: MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)]), removedMedia: [],
+            place: nil
+        )).isSaved
     }
 
     func edit(_ memoryID: UUID, title: String, date: String, video: PreparedVideo? = nil) async -> Bool {
@@ -110,8 +142,13 @@ actor RefusingMemoryServer: MemoryGateway {
 
     private let owner: UUID
     private let couple: UUID
+    private let encryption: PaeoniaEncryption
     private var refusal: (any Error)?
+    private var photoRefusal: (any Error)?
+    private var losesPhotoAnswer = false
     private(set) var memories: [UUID: MemoryRemoteRow] = [:]
+    /// The photos of each memory, by their asset ids.
+    private(set) var photos: [UUID: Set<UUID>] = [:]
     /// Every try, refused ones too.
     private(set) var creates: [Create] = []
     private(set) var updates: [UpdateMemoryOperationPayload] = []
@@ -121,12 +158,18 @@ actor RefusingMemoryServer: MemoryGateway {
     /// Every change to a memory that got through.
     private(set) var changes = 0
 
-    init(owner: UUID, couple: UUID) {
+    init(owner: UUID, couple: UUID, encryption: PaeoniaEncryption) {
         self.owner = owner
         self.couple = couple
+        self.encryption = encryption
     }
 
     func refuse(_ error: (any Error)?) { refusal = error }
+
+    func refuseMorePhotos(_ error: (any Error)?) { photoRefusal = error }
+
+    /// Adds the next photos, and the phone never hears about it.
+    func loseNextPhotoAnswer() { losesPhotoAnswer = true }
 
     func partnerDeletes(_ memoryID: UUID) {
         keep(memoryID, title: memories[memoryID]?.title, deletedAt: Date())
@@ -142,12 +185,12 @@ actor RefusingMemoryServer: MemoryGateway {
     }
 
     /// Like the server, which has no memory to change before it took the create.
-    private func change(_ memoryID: UUID) throws {
+    private func change(_ memoryID: UUID, adding: [UUID] = []) throws {
         if let refusal { throw refusal }
         guard let memory = memories[memoryID] else {
             throw PaeoniaConvexError.server(code: "42501", message: "active entitled memory access is required")
         }
-        keep(memoryID, title: memory.title)
+        keep(memoryID, title: memory.title, media: memory.memoryMediaIDs + adding)
         changes += 1
     }
 
@@ -155,7 +198,11 @@ actor RefusingMemoryServer: MemoryGateway {
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
         creates.append(Create(operationID: operation.id, payload: payload))
+        _ = try encryption.sealText(payload.title, for: ContentBinding(
+            "memory_title", object: payload.memoryID.encryptionID, revision: operation.id.encryptionID
+        ))
         if let refusal { throw refusal }
+        photos[payload.memoryID] = Set(payload.mediaAssetIDs)
         keep(payload.memoryID, title: payload.title, media: payload.optimisticMedia.map(\.memoryMediaID))
         return payload.memoryID
     }
@@ -164,6 +211,10 @@ actor RefusingMemoryServer: MemoryGateway {
         _ payload: UpdateMemoryOperationPayload, operation _: SyncClientOperation
     ) throws -> MemoryRevisionResponse? {
         updates.append(payload)
+        if let refusal { throw refusal }
+        guard photos[payload.memoryID, default: []].isSuperset(of: payload.photoDescriptions.map(\.mediaAssetID)) else {
+            throw PaeoniaConvexError.server(code: "42501", message: "photo description is not writable")
+        }
         try change(payload.memoryID)
         return nil
     }
@@ -197,8 +248,14 @@ actor RefusingMemoryServer: MemoryGateway {
     func attachMemoryMedia(
         _ payload: AttachMemoryMediaOperationPayload, operation _: SyncClientOperation
     ) throws -> [UUID] {
-        try change(payload.memoryID)
+        if let photoRefusal { throw photoRefusal }
+        try change(payload.memoryID, adding: payload.optimisticMedia.map(\.memoryMediaID))
+        photos[payload.memoryID, default: []].formUnion(payload.mediaAssetIDs)
         attaches.append(payload)
+        if losesPhotoAnswer {
+            losesPhotoAnswer = false
+            throw URLError(.networkConnectionLost)
+        }
         return payload.optimisticMedia.map(\.memoryMediaID)
     }
 
@@ -209,19 +266,39 @@ actor RefusingMemoryServer: MemoryGateway {
     }
 }
 
+/// Remembers the sealed bytes of every upload, like the server. The same operation with other bytes is
+/// refused, because each seal is new unless the phone repeats the one it kept.
 actor RefusingUploads {
+    private let encryption: PaeoniaEncryption
     private var refusal: (any Error)?
+    private var sealed: [UUID: String] = [:]
+    private var deleted: Set<UUID> = []
+    private(set) var tries = 0
     /// The description of every upload the server took, by its asset id.
     private(set) var texts: [UUID: String] = [:]
 
+    init(encryption: PaeoniaEncryption) { self.encryption = encryption }
+
     func refuse(_ error: (any Error)?) { refusal = error }
+
+    /// What the server does with uploads that nothing has used for a week.
+    func deleteUnused() { deleted.formUnion(sealed.keys) }
 
     func uploadMedia(
         _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID _: UUID,
-        reserveOperation _: SyncClientOperation, finalizeOperation _: SyncClientOperation
+        reserveOperation: SyncClientOperation, finalizeOperation _: SyncClientOperation
     ) throws -> MemoryMediaUploadResult {
+        tries += 1
         if let refusal { throw refusal }
         let id = media.mediaAssetID ?? UUID()
+        let intent = try encryption.sealText("1", for: ContentBinding(
+            "media_reserve_memory_photo", object: id.encryptionID, revision: reserveOperation.id.encryptionID
+        ))
+        guard sealed[reserveOperation.id, default: intent] == intent else {
+            throw PaeoniaConvexError.server(code: "23505", message: "client operation replay hash mismatch")
+        }
+        guard !deleted.contains(reserveOperation.id) else { throw MemoryRefusalTests.uploadGone }
+        sealed[reserveOperation.id] = intent
         texts[id] = media.accessibilityText ?? ""
         return MemoryMediaUploadResult(memoryMediaID: memoryMediaID, mediaAssetID: id)
     }

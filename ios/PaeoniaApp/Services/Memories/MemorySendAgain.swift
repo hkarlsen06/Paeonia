@@ -1,8 +1,5 @@
 import Foundation
 
-/// Puts a photo or video that gets a new id into the local caches, so the memory shows it before it uploads.
-typealias MemoryUploadCaching = @MainActor @Sendable (_ upload: MemoryQueuedUpload, _ ownerUserID: UUID) async -> Void
-
 extension MemoryDataService {
     /// The memories with something the server refused, either the memory itself or a change to it.
     func memoriesNotSent(ownerUserID: UUID) async throws -> Set<UUID> {
@@ -21,8 +18,7 @@ extension MemoryDataService {
     /// now, under a new operation ID, because the encryption never seals two texts for one ID. The server
     /// made nothing of the old one, so there can't be two memories.
     func sendAgain(
-        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
-        caching cache: MemoryUploadCaching
+        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws {
         await MemoryWriteLock.shared.take([memoryID])
         defer { MemoryWriteLock.shared.release([memoryID]) }
@@ -31,17 +27,46 @@ extension MemoryDataService {
             on: memoryID, owner: ownerUserID, in: pendingOperationStore
         ) {
             let record = try await requireMemory(ownerUserID: ownerUserID, memoryID: memoryID)
-            let isResent = switch write.operationKind {
-            case .createMemory:
-                try await resendMemory(write, record, privacyToken: privacyToken, caching: cache)
-            case .attachMemoryMedia:
-                try await resendPhotos(write, record, privacyToken: privacyToken, caching: cache)
-            default:
-                false
+            let isUploadGone = write.lastError.flatMap(MemoryRefusal.init(rawValue:)) == .upload
+            if try await !resend(write, record, renewing: isUploadGone, privacyToken: privacyToken) {
+                unchanged.insert(write.operation.id)
             }
-            if !isResent { unchanged.insert(write.operation.id) }
         }
         try await pendingOperationStore.requeue(unchanged)
+    }
+
+    /// The server no longer has an upload of a write that is sending, such as after more than a week offline.
+    /// The phone still has the photo, so it goes up under new ids without a word. Returns false when that has
+    /// been tried, or when the person deleted the memory, because the write is then refused like any other.
+    func renewUploads(of write: PendingSyncOperationSnapshot) async throws -> Bool {
+        // A renewed upload is newer than its write, which keeps its place in line.
+        let isFirstTime = MemoryQueuedUploads.uploads(in: write).contains {
+            $0.reserveOperation.localCreatedAt <= write.operation.localCreatedAt
+        }
+        guard isFirstTime, let memoryID = write.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:))
+        else { return false }
+        let token = LocalPrivacyWriteGuard.shared.ownWorkToken(ownerUserID: write.ownerUserID)
+        await MemoryWriteLock.shared.take([memoryID])
+        defer { MemoryWriteLock.shared.release([memoryID]) }
+        guard let record = try await memoryStore.load(ownerUserID: write.ownerUserID, memoryID: memoryID),
+              record.snapshot.isVisible, record.syncStatus != .pendingDelete, !record.snapshot.isUnavailable
+        else { return false }
+        return try await resend(write, record, renewing: true, privacyToken: token)
+    }
+
+    /// Returns false when the write can go as it is.
+    private func resend(
+        _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord, renewing: Bool,
+        privacyToken: LocalPrivacyWriteGuard.Token
+    ) async throws -> Bool {
+        switch write.operationKind {
+        case .createMemory:
+            try await resendMemory(write, record, renewing: renewing, privacyToken: privacyToken)
+        case .attachMemoryMedia:
+            try await resendPhotos(write, record, renewing: renewing, privacyToken: privacyToken)
+        default:
+            false
+        }
     }
 
     /// The refused writes of these kinds, which a new change to the memory takes the place of.
@@ -55,8 +80,8 @@ extension MemoryDataService {
 
     /// Returns false when the memory can go as it is.
     private func resendMemory(
-        _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord,
-        privacyToken: LocalPrivacyWriteGuard.Token?, caching cache: MemoryUploadCaching
+        _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord, renewing: Bool,
+        privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws -> Bool {
         let decoder = JSONDecoder()
         let queued = try decoder.decodeQueuedPayload(
@@ -64,7 +89,7 @@ extension MemoryDataService {
         )
         let owner = write.ownerUserID
         var memory = queued
-        var photos = PhotosToResend(queued.uploads)
+        var photos = PhotosToResend(queued.uploads, in: record)
         for change in try await MemoryPendingOperationRefresh.writesBehind(
             queued.memoryID, owner: owner, in: pendingOperationStore
         ) {
@@ -73,32 +98,32 @@ extension MemoryDataService {
             case .updateMemory:
                 let edit = try decoder.decodeQueuedPayload(UpdateMemoryOperationPayload.self, from: data)
                 (memory.title, memory.memoryDate) = (edit.title, edit.memoryDate)
-                photos.take(edit, change.operation, sendsWords: true)
+                photos.take(edit, change, sendsWords: true)
             // The memory of a call goes up with photos only, so its place and note stay in line behind it.
             case .setMemoryPlace where queued.callID == nil:
                 memory.place = try decoder.decodeQueuedPayload(SetMemoryPlaceOperationPayload.self, from: data).place
-                photos.replaced.insert(change.operation.id)
+                photos.replaced.append(change)
             case .upsertMemoryNote where queued.callID == nil:
                 memory.noteBody = try decoder
                     .decodeQueuedPayload(UpsertMemoryNoteOperationPayload.self, from: data).body
-                photos.replaced.insert(change.operation.id)
+                photos.replaced.append(change)
             default:
                 continue
             }
         }
-        photos.renew(after: write)
+        photos.renew(all: renewing, for: write)
         memory.uploads = photos.uploads
         memory.optimisticMedia = photos.shown(memory.optimisticMedia)
         memory.mediaAssetIDs = memory.optimisticMedia.map(\.mediaAssetID)
         guard memory != queued else { return false }
-        try await resend(memory, .createMemory, photos, write, record, privacyToken: privacyToken, caching: cache)
+        try await resend(memory, .createMemory, photos, write, record, privacyToken: privacyToken)
         return true
     }
 
     /// Returns false when the photos can go as they are.
     private func resendPhotos(
-        _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord,
-        privacyToken: LocalPrivacyWriteGuard.Token?, caching cache: MemoryUploadCaching
+        _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord, renewing: Bool,
+        privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws -> Bool {
         let decoder = JSONDecoder()
         let queued = try decoder.decodeQueuedPayload(
@@ -110,23 +135,23 @@ extension MemoryDataService {
         let removed = Set(queued.optimisticMedia.map(\.memoryMediaID)).subtracting(visible)
         var attach = queued.without(removed)
         guard !attach.optimisticMedia.isEmpty else {
-            try await refresh.discard([write], in: pendingOperationStore)
+            try await refresh.discard([write], in: pendingOperationStore, encryption: encryption)
             return true
         }
-        var photos = PhotosToResend(attach.uploads)
+        var photos = PhotosToResend(attach.uploads, in: record)
         let edits = try await pendingOperationStore.inFlightOperations(ownerUserID: owner, kind: .updateMemory)
             + pendingOperationStore.refusedOperations(ownerUserID: owner, kind: .updateMemory)
         for change in edits.sorted(by: { $0.isOlder(than: $1) }) {
             guard let data = change.requestData, refresh.memoryID(in: data) == queued.memoryID else { continue }
             let edit = try decoder.decodeQueuedPayload(UpdateMemoryOperationPayload.self, from: data)
-            photos.take(edit, change.operation, sendsWords: false)
+            photos.take(edit, change, sendsWords: false)
         }
-        photos.renew(after: write)
+        photos.renew(all: renewing, for: write)
         attach.uploads = photos.uploads
         attach.optimisticMedia = photos.shown(attach.optimisticMedia)
         attach.mediaAssetIDs = attach.optimisticMedia.map(\.mediaAssetID)
         guard attach != queued else { return false }
-        try await resend(attach, .attachMemoryMedia, photos, write, record, privacyToken: privacyToken, caching: cache)
+        try await resend(attach, .attachMemoryMedia, photos, write, record, privacyToken: privacyToken)
         MemoryQueuedUploads.deleteFiles(of: queued.uploads.filter { removed.contains($0.memoryMediaID) })
         return true
     }
@@ -136,11 +161,11 @@ extension MemoryDataService {
     private func resend(
         _ payload: some Encodable, _ kind: SyncPendingOperationKind, _ photos: PhotosToResend,
         _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord,
-        privacyToken: LocalPrivacyWriteGuard.Token?, caching cache: MemoryUploadCaching
+        privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws {
     // swiftlint:enable function_parameter_count
         let owner = write.ownerUserID
-        for upload in photos.renewed { await cache(upload, owner) }
+        for upload in photos.renewed { await cache(upload, ownerUserID: owner, token: privacyToken) }
         let scope = "memory:\(record.snapshot.memoryID.uuidString.lowercased())"
         // These go in line before what they replace leaves it, so a crash in between loses no text.
         for edit in photos.leftEdits {
@@ -154,7 +179,7 @@ extension MemoryDataService {
             ownerUserID: owner, operation: operation, kind: kind, scope: write.idempotencyScope,
             payload: payload, privacyToken: privacyToken
         )
-        request.replacing = photos.replaced.union([write.operation.id])
+        request.replacing = Set(photos.replaced.map(\.operation.id) + [write.operation.id])
         let media = photos.shown(record.snapshot.media)
         let now = SyncClientOperation(
             id: operation.id, clientID: operation.clientID, clientSequence: operation.clientSequence
@@ -164,6 +189,28 @@ extension MemoryDataService {
             visibleMediaAssetIDs: media.filter(\.isVisible).map(\.mediaAssetID), media: media
         )
         try await memoryStore.saveLocal(next, sending: request, in: pendingOperationStore)
+        encryption.forgetSealedCopies(of: photos.replaced + [write], keeping: photos.uploads)
+    }
+
+    /// Puts a photo or video that gets a new id into the caches, so the memory shows it before it uploads.
+    private func cache(
+        _ upload: MemoryQueuedUpload, ownerUserID: UUID, token: LocalPrivacyWriteGuard.Token
+    ) async {
+        let videos = VideoFileCache.shared
+        let generation = await videos?.privacyGeneration ?? 0
+        guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
+        let context = MediaReadContext(.memory, parentID: upload.memoryMediaID, authorID: ownerUserID)
+        if case let .photo(data, _, _) = upload.local {
+            await imageCache.cacheImageData(data, for: upload.mediaAssetID, context: context)
+        }
+        if let file = upload.videoFileURL {
+            await videos?.store(file, for: upload.mediaAssetID, context: context, privacyGeneration: generation)
+        }
+        if let motion = upload.motion {
+            await videos?.store(
+                motion.fileURL, for: motion.mediaAssetID, context: context, privacyGeneration: generation
+            )
+        }
     }
 }
 
@@ -176,39 +223,46 @@ private nonisolated struct PhotosToResend {
     /// The uploads that got new ids.
     private(set) var renewed: [MemoryQueuedUpload] = []
     /// Queued changes that go up with the refused write now.
-    var replaced: Set<UUID> = []
+    var replaced: [PendingSyncOperationSnapshot] = []
     /// What is left of a replaced edit.
     private(set) var leftEdits: [(operation: SyncClientOperation, payload: UpdateMemoryOperationPayload)] = []
-    private var descriptions: [UUID: String] = [:]
+    /// What the photos' descriptions are now. An edit that described one can have gone up without it.
+    private let descriptions: [UUID: String]
 
-    init(_ uploads: [MemoryQueuedUpload]) {
+    init(_ uploads: [MemoryQueuedUpload], in record: MemoryRecord) {
         self.uploads = uploads
+        descriptions = Dictionary(
+            record.snapshot.media.compactMap { photo in photo.accessibilityText.map { (photo.mediaAssetID, $0) } },
+            uniquingKeysWith: { $1 }
+        )
     }
 
     /// Takes the descriptions of these photos out of a queued edit, because they go up with the photos.
     /// `sendsWords` says that the refused write also sends the edit's title and date.
-    mutating func take(_ edit: UpdateMemoryOperationPayload, _ operation: SyncClientOperation, sendsWords: Bool) {
+    mutating func take(
+        _ edit: UpdateMemoryOperationPayload, _ write: PendingSyncOperationSnapshot, sendsWords: Bool
+    ) {
         let assetIDs = Set(uploads.map(\.mediaAssetID))
-        let mine = edit.photoDescriptions.filter { assetIDs.contains($0.mediaAssetID) }
-        guard sendsWords || !mine.isEmpty else { return }
-        for description in mine { descriptions[description.mediaAssetID] = description.text }
-        replaced.insert(operation.id)
+        guard sendsWords || edit.photoDescriptions.contains(where: { assetIDs.contains($0.mediaAssetID) })
+        else { return }
+        replaced.append(write)
         let left = edit.describing(edit.photoDescriptions.filter { !assetIDs.contains($0.mediaAssetID) })
         let hasWords = left.title != left.baseTitle || left.memoryDate != left.baseMemoryDate
         guard !left.photoDescriptions.isEmpty || (hasWords && !sendsWords) else { return }
-        leftEdits.append((operation.inTheSamePlace(), left))
+        leftEdits.append((write.operation.inTheSamePlace(), left))
     }
 
-    /// Gives an upload new ids when the server no longer has it, or when its description changed. The
-    /// description is sealed for the upload's operation, like every other text.
-    mutating func renew(after write: PendingSyncOperationSnapshot) {
-        let isGone = write.lastError.flatMap(MemoryRefusal.init(rawValue:)) == .upload
+    /// Gives an upload new ids when the server no longer has it, which `all` says about every one, or when
+    /// its description changed. The description is sealed for the upload's operation, like every other text.
+    mutating func renew(all: Bool, for write: PendingSyncOperationSnapshot) {
         let cutoff = Date().addingTimeInterval(-Self.uploadLifetime)
         uploads = uploads.map { upload in
             let text = descriptions[upload.mediaAssetID] ?? upload.accessibilityText
-            guard isGone || upload.reserveOperation.localCreatedAt < cutoff || text != upload.accessibilityText
+            guard all || upload.reserveOperation.localCreatedAt < cutoff || text != upload.accessibilityText
             else { return upload }
-            let next = upload.withNewIDs(describedAs: text)
+            // Newer than its write even when the phone's clock went back, or `renewUploads` would never end.
+            let date = max(Date(), write.operation.localCreatedAt.addingTimeInterval(1))
+            let next = upload.withNewIDs(describedAs: text, at: date)
             renewed.append(next)
             return next
         }
@@ -239,16 +293,17 @@ extension UpdateMemoryOperationPayload {
 }
 
 extension MemoryQueuedUpload {
-    fileprivate nonisolated func withNewIDs(describedAs text: String) -> Self {
+    fileprivate nonisolated func withNewIDs(describedAs text: String, at date: Date) -> Self {
         Self(
             mediaAssetID: UUID(), memoryMediaID: memoryMediaID, coupleID: coupleID, local: local, width: width,
             height: height, durationMs: durationMs, accessibilityText: text,
-            reserveOperation: reserveOperation.madeAgain(), finalizeOperation: finalizeOperation.madeAgain(),
+            reserveOperation: reserveOperation.madeAgain(at: date),
+            finalizeOperation: finalizeOperation.madeAgain(at: date),
             motion: motion.map { clip in
                 Motion(
                     mediaAssetID: UUID(), fileName: clip.fileName, width: clip.width, height: clip.height,
-                    durationMs: clip.durationMs, reserveOperation: clip.reserveOperation.madeAgain(),
-                    finalizeOperation: clip.finalizeOperation.madeAgain()
+                    durationMs: clip.durationMs, reserveOperation: clip.reserveOperation.madeAgain(at: date),
+                    finalizeOperation: clip.finalizeOperation.madeAgain(at: date)
                 )
             }
         )
@@ -269,8 +324,8 @@ extension MemoryMediaSnapshot {
 }
 
 extension SyncClientOperation {
-    fileprivate nonisolated func madeAgain() -> Self {
-        Self(clientID: clientID, clientSequence: clientSequence)
+    fileprivate nonisolated func madeAgain(at date: Date) -> Self {
+        Self(clientID: clientID, clientSequence: clientSequence, localCreatedAt: date)
     }
 
     /// Another operation that is sent when this one would have been.

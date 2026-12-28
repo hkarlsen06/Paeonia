@@ -379,11 +379,9 @@
       try await service.memoriesNotSent(ownerUserID: ownerUserID)
     }
     func sendAgain(
-      ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
-      caching cache: MemoryUploadCaching
+      ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws {
-      try await service.sendAgain(
-        ownerUserID: ownerUserID, memoryID: memoryID, privacyToken: privacyToken, caching: cache)
+      try await service.sendAgain(ownerUserID: ownerUserID, memoryID: memoryID, privacyToken: privacyToken)
     }
   }
 

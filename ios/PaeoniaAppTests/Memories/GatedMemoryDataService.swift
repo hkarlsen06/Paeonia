@@ -222,12 +222,9 @@ actor GatedMemoryDataService {
     }
 
     func sendAgain(
-        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token?,
-        caching cache: MemoryUploadCaching
+        ownerUserID: UUID, memoryID: UUID, privacyToken: LocalPrivacyWriteGuard.Token
     ) async throws {
-        try await base.sendAgain(
-            ownerUserID: ownerUserID, memoryID: memoryID, privacyToken: privacyToken, caching: cache
-        )
+        try await base.sendAgain(ownerUserID: ownerUserID, memoryID: memoryID, privacyToken: privacyToken)
     }
 }
 
