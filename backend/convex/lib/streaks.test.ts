@@ -447,16 +447,22 @@ describe("mutual participation", () => {
         expect(await state()).toMatchObject({ current_count: 7, last_qualified_date: dates[3], restorable_count: 0 });
       });
 
-      test("never goes to another streak that broke since, short or long", async () => {
-        const short = await broken();
-        await short.both("2026-10-13");
+      test("restores the old streak when only a short new one broke since", async () => {
+        const skipped = await broken();
+        await skipped.both("2026-10-13");
         // Nobody shows up on 2026-10-14, so the new streak of one day is over.
         vi.setSystemTime(new Date("2026-10-15T09:00:00.000Z"));
-        expect(await short.pay("late", paidInTime)).toEqual(unusable("gone"));
-        await short.both("2026-10-16");
-        expect(await short.pay("late", paidInTime)).toEqual(unusable("gone"));
-        expect(await short.state()).toMatchObject({ current_count: 1, last_qualified_date: "2026-10-16" });
+        expect(await skipped.pay("late", paidInTime)).toEqual({ ok: true, restoredCount: 3, replayed: false });
+        expect(await skipped.state()).toMatchObject({ current_count: 3, last_qualified_date: "2026-10-14" });
 
+        const startedAgain = await broken();
+        await startedAgain.both("2026-10-13");
+        await startedAgain.both("2026-10-16");
+        expect(await startedAgain.pay("late", paidInTime)).toEqual({ ok: true, restoredCount: 4, replayed: false });
+        expect(await startedAgain.state()).toMatchObject({ current_count: 4, last_qualified_date: "2026-10-16" });
+      });
+
+      test("never goes to a longer streak that broke since", async () => {
         const long = await broken();
         for (const date of ["2026-10-13", "2026-10-14", "2026-10-15"]) await long.both(date);
         // 2026-10-16 is missed, 2026-10-17 is its free save day, and the new streak can be bought back now.

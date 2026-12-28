@@ -400,6 +400,36 @@ describe("streak restore recording from an app that closes a payment it can't us
     });
   });
 
+  test("a new streak that breaks while the couple has no subscription leaves the payment waiting", async () => {
+    const { t, couple, token } = await brokenStreakSetup();
+    const pay = () =>
+      t.mutation(internal.storekit.record_verified_streak_restore, {
+        ...restoreArgs(couple.first.userId, token),
+        p_closes_unused: true,
+      });
+    const setGrants = (status: "active" | "revoked") =>
+      t.run(async (ctx) => {
+        for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.patch(grant._id, { status });
+      });
+    const waits = { ok: false, error: "No entitled couple for this user", status: 403 };
+    await t.run(async (ctx) => {
+      const state = await ctx.db.query("streak_states").first();
+      await ctx.db.patch(state!._id, {
+        current_count: 1,
+        last_qualified_date: "2026-10-10",
+        next_activity_deadline_at: hoursFromNow(30),
+      });
+    });
+    await setGrants("revoked");
+    expect(await pay()).toEqual(waits);
+
+    vi.setSystemTime(new Date(hoursFromNow(31)));
+    expect(await pay()).toEqual(waits);
+    expect(await t.run((ctx) => ctx.db.query("streak_states").first())).toMatchObject({ current_count: 0 });
+    await setGrants("active");
+    expect(await pay()).toMatchObject({ ok: true, restoredCount: 5 });
+  });
+
   describe("a couple with one app that closes payments and one that doesn't", () => {
     async function couplePays() {
       const { t, couple, token } = await brokenStreakSetup();

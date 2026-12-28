@@ -445,11 +445,8 @@ export async function applyCoupleActivity(
     if (offer.restorable_through_date === existing.last_qualified_date) {
       offer = offerNow(offer, brokeRests, freezeOnGap);
     }
-    // The offer of the streak that just broke stays for a late payment. One for a streak before that is
-    // over once it closed, because the streak between them broke too.
-    if (offer.restorable_through_date !== existing.last_qualified_date && !offerOpenAt(offer, qualifiedAt)) {
-      offer = NO_OFFER;
-    }
+    // An offer that closed stays for a payment made in time, until a streak of MIN_PROTECTED_STREAK or
+    // more breaks and leaves its own.
     const savesStreak =
       offer.restorable_through_date === existing.last_qualified_date &&
       offer.save_deadline !== undefined &&
@@ -900,7 +897,7 @@ async function refreshAfterTimeZoneChange(ctx: WriterCtx, userId: string): Promi
  * such a payment and tells the buyer once, so every other failure has to say something else.
  */
 export const UNUSABLE_STREAK_PAYMENT = {
-  /** Paid in time, but the couple has lost another streak since. */
+  /** Paid in time, but the couple has lost another streak of MIN_PROTECTED_STREAK or more since. */
   gone: "This payment's streak can no longer be restored",
   late: "This payment came after the time to restore the streak",
   alreadyBack: "This payment's streak was already restored",
@@ -939,13 +936,12 @@ const STREAK_NOT_OPEN_YET = { ok: false as const, error: "No streak is available
  * could be bought back then, by the deadlines of the break or by where together days moved them since
  * (`offer`). A phone whose clock is ahead sells the restore on the free save day, so that day counts too.
  * No older streak could still be bought back then, because this one ran for days after that offer closed.
- * A newer streak that started and broke after the payment took the old one with it.
+ * A short new streak that broke since leaves the offer, because the couple may have been without a
+ * subscription. A longer one replaced it (`streakBreakChange`).
  */
 function paymentCovers(state: Doc<"streak_states">, offer: StreakOffer, paidAt: string): boolean {
   if (state.save_deadline === undefined || !offerOpenAt(offer, paidAt)) return false;
-  if (paidAt < addHours(state.save_deadline, -24)) return false;
-  const newStreakBroke = !isStoredBreak(state) && state.current_count === 0;
-  return !newStreakBroke || (state.next_activity_deadline_at ?? "") <= paidAt;
+  return paidAt >= addHours(state.save_deadline, -24);
 }
 
 /** Why a payment made at `paidAt` restores nothing, when no open offer in `state` was bought with it. */
@@ -1006,8 +1002,8 @@ export async function streakPaymentRefusal(ctx: WriterCtx, coupleId: string, pai
 
 /**
  * Brings back the streak a payment was for, and never another one. Apple's purchase time decides, not when
- * the payment arrives: it counts if the streak could be bought back then, as long as no other streak has
- * broken since. Every other payment fails with a reason in `UNUSABLE_STREAK_PAYMENT`.
+ * the payment arrives: it counts if the streak could be bought back then, as long as no other streak of
+ * MIN_PROTECTED_STREAK or more has broken since. Every other payment fails with a reason in `UNUSABLE_STREAK_PAYMENT`.
  */
 export async function applyStreakRestore(
   ctx: WriterCtx,
