@@ -9,6 +9,11 @@ struct CameraTabView: View {
     let people: StoryPeople
     let questions: [CameraQuestion]
 
+    /// The room below the shutter with the tab bar up.
+    @State private var barRoom: CGFloat?
+    /// The same as measured now, also while the bar comes and goes.
+    @State private var measuredRoom: CGFloat = 0
+    @State private var isBarMoving = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
@@ -21,18 +26,34 @@ struct CameraTabView: View {
         ZStack {
             Color.black
                 .ignoresSafeArea()
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { room in
+                    measuredRoom = room
+                    if !isBarMoving, !model.isEditing { barRoom = room }
+                }
             if let composer = model.composer, let destination = model.destination {
                 if composer.media == nil {
                     StoryViewfinder(model: composer)
+                        .modifier(StillBottom(room: barRoom))
                 } else {
                     StoryEditorView(
                         model: composer, destination: destination,
                         partnerName: people.partnerName, isInCameraTab: true, onPosted: model.posted
                     )
+                    .modifier(StillBottom(room: PaeoniaAppWindow.window?.safeAreaInsets.bottom))
                 }
             }
         }
         .modifier(CameraNoteLayer(note: model.note))
+        .task(id: model.isEditing) {
+            // Still true when the editor closes, so the way back is covered from its first frame.
+            guard !model.isEditing else { return isBarMoving = true }
+            guard isBarMoving else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            isBarMoving = false
+            barRoom = measuredRoom
+        }
         // The words being typed make room for the keyboard themselves, and the picture stays put.
         .ignoresSafeArea(.keyboard)
         .toolbarVisibility(model.isEditing ? .hidden : .automatic, for: .tabBar)
@@ -55,5 +76,18 @@ struct CameraTabView: View {
                 bannerCenter.dismiss(for: .cameraSend)
             }
         }
+    }
+}
+
+/// The tab bar takes its room with it over a few frames as it hides and comes back. The camera and its
+/// editor swap at once, so each keeps the room it has when the bar is still, and its buttons never move.
+private struct StillBottom: ViewModifier {
+    /// Nil before the bar has been measured.
+    let room: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaPadding(.bottom, room ?? 0)
+            .ignoresSafeArea(.container, edges: room == nil ? [] : .bottom)
     }
 }

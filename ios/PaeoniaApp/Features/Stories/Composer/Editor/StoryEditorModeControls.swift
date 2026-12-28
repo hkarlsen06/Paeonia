@@ -16,6 +16,7 @@ struct StoryEditorIdleControls: View {
     let startText: () -> Void
     let discard: () -> Void
     let onPosted: () -> Void
+    @State private var hasAppeared = false
 
     @Environment(\.partnerOverlayTabIsActive) private var isFrontTab
     @AccessibilityPresentation(.media) private var showsMediaDescriptions
@@ -43,7 +44,10 @@ struct StoryEditorIdleControls: View {
             // On an iPad the row stays short, in the middle where the shutter was.
             .frame(maxWidth: isInCameraTab ? 480 : .infinity)
             .padding(.horizontal, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space16)
+            // The tab bar still shows here in the editor's first frame.
+            .opacity(isInCameraTab && !hasAppeared ? 0 : 1)
         }
+        .onAppear { withAnimation(.linear(duration: 0.12)) { hasAppeared = true } }
         .padding(.bottom, PaeoniaSpacing.space8)
         .disabled(editor.work != .idle || destination.isPosting)
     }
