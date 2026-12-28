@@ -157,7 +157,7 @@ struct MemoryReceiptReconciliationTests {
         let create = try #require(try await phone.queued(.createMemory).first)
         let data = try #require(create.requestData)
         let payload = try JSONDecoder().decode(CreateMemoryOperationPayload.self, from: data)
-        let joined = await phone.server.createMemory(payload, operation: create.operation)
+        let joined = try await phone.server.createMemory(payload, operation: create.operation)
         _ = try await phone.service.upsertMemoryNote(
             ownerUserID: pair.me, memoryID: pair.waitingID, expectedRevision: nil, body: "Rain all week",
             operation: phone.nextOperation()
@@ -234,7 +234,7 @@ struct MemoryReceiptReconciliationTests {
         #expect(try await phone.store.load(ownerUserID: pair.me, memoryID: pair.waitingID) != nil)
         let data = try #require(create.requestData)
         let payload = try JSONDecoder().decode(CreateMemoryOperationPayload.self, from: data)
-        _ = await phone.server.createMemory(payload, operation: create.operation)
+        _ = try await phone.server.createMemory(payload, operation: create.operation)
 
         let result = try await phone.createHandler.reconcile(receipt, for: create, context: phone.context)
 

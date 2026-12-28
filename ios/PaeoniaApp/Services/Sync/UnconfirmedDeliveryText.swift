@@ -71,10 +71,10 @@ nonisolated enum UnconfirmedDeliveryText {
             let created = try decoder.decode(CreateMemoryOperationPayload.self, from: data)
             guard scope == "memory:\(created.memoryID.encryptionID)",
                   created.mediaAssetIDs == created.optimisticMedia.map(\.mediaAssetID),
-                  owns(created.optimisticMedia, uploads: created.uploads, owner: operation.ownerUserID)
+                  owns(created.without(), owner: operation.ownerUserID)
             else { return [] }
             return [created.callID == nil ? created.title : nil, created.noteBody]
-                + created.uploads.map(\.accessibilityText)
+                + created.without().uploads.map(\.accessibilityText)
         case .updateMemory:
             let edit = try decoder.decode(UpdateMemoryOperationPayload.self, from: data)
             guard scope == "memory:\(edit.memoryID.encryptionID)" else { return [] }
@@ -83,17 +83,16 @@ nonisolated enum UnconfirmedDeliveryText {
             let edit = try decoder.decode(AttachMemoryMediaOperationPayload.self, from: data)
             guard scope == "memory-media:\(edit.memoryID.encryptionID)",
                   edit.mediaAssetIDs == edit.optimisticMedia.map(\.mediaAssetID),
-                  owns(edit.optimisticMedia, uploads: edit.uploads, owner: operation.ownerUserID) else { return [] }
-            return edit.uploads.map(\.accessibilityText)
+                  owns(edit.without(), owner: operation.ownerUserID) else { return [] }
+            return edit.without().uploads.map(\.accessibilityText)
         default:
             return []
         }
     }
 
-    private static func owns(
-        _ media: [MemoryMediaSnapshot], uploads: [MemoryQueuedUpload], owner: UUID
-    ) -> Bool {
-        media.allSatisfy { $0.ownerUserID == owner && $0.isVisible } && uploads.allSatisfy { upload in
+    private static func owns(_ write: some MemoryPhotosPayload, owner: UUID) -> Bool {
+        let media = write.optimisticMedia
+        return media.allSatisfy { $0.ownerUserID == owner && $0.isVisible } && write.uploads.allSatisfy { upload in
             media.contains { $0.mediaAssetID == upload.mediaAssetID && $0.memoryMediaID == upload.memoryMediaID }
         }
     }

@@ -24,7 +24,9 @@ actor VisitJoinServer: MemoryGateway {
     private(set) var photos: [Photo] = []
     private(set) var placeWrites = 0
     private(set) var attachedAssetIDs: [UUID] = []
-    private var joinedCreates: Set<UUID> = []
+    /// The request each create was taken with.
+    private var joinedCreates: [UUID: Data] = [:]
+    private var losesCreateAnswer = false
     private var updatedAt = Date(timeIntervalSince1970: 100)
     private var onNextLoad: (@Sendable () async throws -> Void)?
     /// Refuses every attach the way the server refuses a photo whose upload it can't use.
@@ -63,6 +65,10 @@ actor VisitJoinServer: MemoryGateway {
         onNextLoad = hook
     }
 
+    func loseNextCreateAnswer() {
+        losesCreateAnswer = true
+    }
+
     func refuseAttach() {
         refusesAttach = true
     }
@@ -71,13 +77,22 @@ actor VisitJoinServer: MemoryGateway {
         photos.filter { $0.owner == owner && !$0.isRemoved }.map(\.assetID)
     }
 
-    func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) -> UUID {
+    func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
         if encryptedJoin, payload.joinedFrom != nil,
            payload.visitID == nil || CreateMemoryRequest(payload: payload, operation: operation).keepSeparate == true {
             separate = payload
             return payload.memoryID
         }
-        guard joinedCreates.insert(operation.id).inserted else { return joinedID }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let request = try encoder.encode(CreateMemoryRequest(payload: payload, operation: operation))
+        if let taken = joinedCreates[operation.id] {
+            guard taken == request else {
+                throw PaeoniaConvexError.server(code: "23505", message: "client operation replay hash mismatch")
+            }
+            return joinedID
+        }
+        joinedCreates[operation.id] = request
         // A call's photos join an earlier call's memory and bring nothing else.
         let note = [payload.title == title ? nil : payload.title, payload.noteBody].compactMap(\.self)
         if !encryptedJoin, payload.callID == nil, !note.isEmpty { notes[me] = (note.joined(separator: "\n\n"), 1) }
@@ -86,6 +101,8 @@ actor VisitJoinServer: MemoryGateway {
         }
         if !encryptedJoin, place == nil { place = payload.place }
         touch()
+        defer { losesCreateAnswer = false }
+        if losesCreateAnswer { throw URLError(.networkConnectionLost) }
         return joinedID
     }
 
@@ -170,7 +187,9 @@ actor VisitJoinServer: MemoryGateway {
         operation: SyncClientOperation
     ) throws -> UUID {
         guard let index = photos.firstIndex(where: { $0.linkID == payload.memoryMediaID }),
-              photos[index].owner == me, !photos[index].isRemoved, !isDeleted else { throw Self.notWritable }
+              photos[index].owner == me, !photos[index].isRemoved, !isDeleted else {
+            throw PaeoniaConvexError.server(code: "42501", message: "memory media is not removable")
+        }
         photos[index].isRemoved = true
         touch()
         return payload.memoryMediaID
@@ -227,16 +246,19 @@ actor VisitJoinServer: MemoryGateway {
 actor HookedPendingStore: PendingSyncOperationPersisting {
     struct Crash: Error {}
 
-    private let inner: InMemoryPendingSyncOperationRepository
+    private let inner: any PendingSyncOperationPersisting
     private var hook: (@Sendable () async throws -> Void)?
-    /// The launch cleanup has asked which files the queue names. This queue names none.
+    /// The launch cleanup has asked which files the queue names.
     private(set) var isReadForCleanup = false
+    /// Whether the phone has room to change the writes in line.
+    private let isFull: Bool
 
     init(
-        _ inner: InMemoryPendingSyncOperationRepository = InMemoryPendingSyncOperationRepository(),
+        _ inner: any PendingSyncOperationPersisting = InMemoryPendingSyncOperationRepository(), isFull: Bool = false,
         onFirstFailure hook: @escaping @Sendable () async throws -> Void = {}
     ) {
         self.inner = inner
+        self.isFull = isFull
         self.hook = hook
     }
 
@@ -268,10 +290,25 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
     }
 
     func operationsForMediaRetention(
-        ownerUserID _: UUID, kind _: SyncPendingOperationKind
-    ) -> [PendingSyncOperationSnapshot]? {
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) async throws -> [PendingSyncOperationSnapshot]? {
         isReadForCleanup = true
-        return []
+        return try await inner.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind)
+    }
+
+    func markRefused(clientOperationID: UUID, errorDescription: String, at date: Date) async throws {
+        try await inner.markRefused(clientOperationID: clientOperationID, errorDescription: errorDescription, at: date)
+    }
+
+    func refusedOperations(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) async throws -> [PendingSyncOperationSnapshot] {
+        try await inner.refusedOperations(ownerUserID: ownerUserID, kind: kind)
+    }
+
+    func rewrite(_ requestData: [UUID: Data], discarding: Set<UUID>) async throws {
+        if isFull { throw CocoaError(.fileWriteOutOfSpace) }
+        try await inner.rewrite(requestData, discarding: discarding)
     }
 
     func markSending(clientOperationID: UUID, at date: Date) async throws {

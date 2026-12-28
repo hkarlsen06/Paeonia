@@ -1,0 +1,188 @@
+import Foundation
+
+/// A queued write that sends photos and videos, alone or with their new memory.
+nonisolated protocol MemoryPhotosPayload: Codable, Equatable, Sendable {
+    var mediaAssetIDs: [UUID] { get set }
+    var optimisticMedia: [MemoryMediaSnapshot] { get set }
+    var uploads: [MemoryQueuedUpload] { get set }
+}
+
+extension CreateMemoryOperationPayload: MemoryPhotosPayload {
+    /// The server refuses a memory with no photo and no note.
+    nonisolated var isEmpty: Bool { optimisticMedia.isEmpty && noteBody == nil }
+}
+
+extension AttachMemoryMediaOperationPayload: MemoryPhotosPayload {}
+
+nonisolated extension MemoryPhotosPayload {
+    /// The same write without the photos the person removed after they queued it: the ones in `removed`,
+    /// and the ones the write remembers itself.
+    func without(_ removed: Set<UUID> = []) -> Self {
+        let gone = removed.union(optimisticMedia.filter { $0.deletedAt != nil }.map(\.memoryMediaID))
+        guard optimisticMedia.contains(where: { gone.contains($0.memoryMediaID) }) else { return self }
+        var left = self
+        left.optimisticMedia.removeAll { gone.contains($0.memoryMediaID) }
+        left.mediaAssetIDs = left.optimisticMedia.map(\.mediaAssetID)
+        left.uploads.removeAll { gone.contains($0.memoryMediaID) }
+        return left
+    }
+
+    /// The same write, remembering that the person removed the photo. It still names the photo, because a
+    /// try whose answer was lost can only be repeated word for word.
+    func remembering(removalOf photo: UUID, at date: Date) -> Self {
+        var next = self
+        next.optimisticMedia = optimisticMedia.map { item in
+            item.memoryMediaID == photo && item.deletedAt == nil ? item.removed(at: date) : item
+        }
+        return next
+    }
+}
+
+/// What removing a photo does to the queued writes that name it. The memory on the phone can forget the
+/// removal, such as after a new key, and the queued removal is gone once it is done. So the writes remember.
+private nonisolated struct PhotoRemoval {
+    let photo: UUID
+    let date: Date
+    /// The new data of the writes that stay in line.
+    private(set) var changed: [UUID: Data] = [:]
+    /// Refused writes that have nothing left to send.
+    private(set) var emptied: [PendingSyncOperationSnapshot] = []
+    /// What refused writes would have sent of the photo.
+    private(set) var uploads: [MemoryQueuedUpload] = []
+
+    init(of photo: UUID, at date: Date) { (self.photo, self.date) = (photo, date) }
+
+    /// The server answered a refused write, so it has nothing that a repeat must match, and the photo leaves
+    /// the write. Any other write may have arrived, or be on its way now, so it only remembers the removal.
+    mutating func take(_ write: PendingSyncOperationSnapshot) throws {
+        switch write.operationKind {
+        case .createMemory: try take(write, CreateMemoryOperationPayload.self)
+        case .attachMemoryMedia: try take(write, AttachMemoryMediaOperationPayload.self)
+        default: return
+        }
+    }
+
+    private mutating func take<Payload: MemoryPhotosPayload>(
+        _ write: PendingSyncOperationSnapshot, _: Payload.Type
+    ) throws {
+        // Nobody can send a write that can't be read.
+        guard let payload = write.requestData.flatMap({ try? JSONDecoder().decode(Payload.self, from: $0) }),
+              payload.optimisticMedia.contains(where: { $0.memoryMediaID == photo }) else { return }
+        let isRefused = write.status == .refused
+        let next = isRefused ? payload.without([photo]) : payload.remembering(removalOf: photo, at: date)
+        guard next != payload else { return }
+        if isRefused {
+            let left = Set(next.uploads.map(\.memoryMediaID))
+            uploads += payload.uploads.filter { !left.contains($0.memoryMediaID) }
+        }
+        if next.optimisticMedia.isEmpty, write.operationKind == .attachMemoryMedia {
+            emptied.append(write)
+        } else {
+            changed[write.operation.id] = try JSONEncoder().encode(next)
+        }
+    }
+}
+
+// This mirrors `MemoryDataServicing`, which mirrors the backend functions' arguments.
+extension MemoryDataService {
+    func removeMemoryMedia(
+        ownerUserID: UUID,
+        memoryID: UUID,
+        memoryMediaID: UUID,
+        operation: SyncClientOperation
+    ) async throws -> MemoryRecord {
+        await MemoryWriteLock.shared.take([memoryID])
+        defer { MemoryWriteLock.shared.release([memoryID]) }
+        let existing = try await requireMemory(ownerUserID: ownerUserID, memoryID: memoryID)
+        let payload = RemoveMemoryMediaOperationPayload(
+            memoryID: memoryID,
+            memoryMediaID: memoryMediaID
+        )
+        let media = existing.snapshot.media.map { item in
+            item.memoryMediaID == memoryMediaID ? item.removed(at: operation.localCreatedAt) : item
+        }
+        let next = record(
+            from: existing,
+            operation: operation,
+            syncStatus: .dirty,
+            visibleMemoryMediaIDs: media.filter(\.isVisible).map(\.memoryMediaID),
+            visibleMediaAssetIDs: media.filter(\.isVisible).map(\.mediaAssetID),
+            media: media
+        )
+        let removal = try await removal(of: memoryMediaID, ownerUserID: ownerUserID, at: operation.localCreatedAt)
+        var request = try request(
+            ownerUserID: ownerUserID,
+            operation: operation,
+            kind: .removeMemoryMedia,
+            scope: "memory-media:\(memoryMediaID.uuidString.lowercased())",
+            payload: payload
+        )
+        request.changing = removal.changed
+        request.replacing = Set(removal.emptied.map(\.operation.id))
+        try await pendingOperationStore.enqueue(request)
+        forgetFiles(of: removal)
+        try await cacheQueuedRecord(next)
+        return next
+    }
+
+    /// The server has no such photo now, and the removal is about to leave the queue. A write the server
+    /// refused after the person removed the photo, or one from an earlier build, can still name it.
+    func finishRemoval(_ payload: RemoveMemoryMediaOperationPayload, ownerUserID: UUID) async throws {
+        await MemoryWriteLock.shared.take([payload.memoryID])
+        defer { MemoryWriteLock.shared.release([payload.memoryID]) }
+        let removal = try await removal(of: payload.memoryMediaID, ownerUserID: ownerUserID, at: Date())
+        guard !removal.changed.isEmpty || !removal.emptied.isEmpty else { return }
+        try await pendingOperationStore.rewrite(
+            removal.changed, discarding: Set(removal.emptied.map(\.operation.id))
+        )
+        forgetFiles(of: removal)
+    }
+
+    /// What the removal does to the photo's queued writes. The person can have sent the photo to a memory that
+    /// has joined another since, so this reads all of them.
+    private func removal(of photo: UUID, ownerUserID: UUID, at date: Date) async throws -> PhotoRemoval {
+        var removal = PhotoRemoval(of: photo, at: date)
+        for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia] {
+            for write in try await MemoryPendingOperationRefresh.unfinished(
+                kind, owner: ownerUserID, in: pendingOperationStore
+            ) {
+                try removal.take(write)
+            }
+        }
+        return removal
+    }
+
+    private func forgetFiles(of removal: PhotoRemoval) {
+        MemoryQueuedUploads.deleteFiles(of: removal.uploads)
+        encryption.forgetSealedCopies(of: removal.uploads)
+        encryption.forgetSealedCopies(of: removal.emptied)
+    }
+}
+
+extension MemoryPendingOperationRefresh {
+    /// The photos the person removed whose removal is not done. One that stopped without an answer counts
+    /// too, because the person still removed the photo.
+    nonisolated static func removedPhotoIDs(
+        _ ownerUserID: UUID, in store: any PendingSyncOperationPersisting
+    ) async throws -> Set<UUID> {
+        Set(try await unfinished(.removeMemoryMedia, owner: ownerUserID, in: store).compactMap { removal in
+            removal.requestData.flatMap {
+                try? JSONDecoder().decode(RemoveMemoryMediaOperationPayload.self, from: $0).memoryMediaID
+            }
+        })
+    }
+
+    /// Every write of a kind that is not over, also a refused one and one that stopped without an answer.
+    fileprivate nonisolated static func unfinished(
+        _ kind: SyncPendingOperationKind, owner: UUID, in store: any PendingSyncOperationPersisting
+    ) async throws -> [PendingSyncOperationSnapshot] {
+        if let all = try await store.operationsForMediaRetention(ownerUserID: owner, kind: kind) { return all }
+        return try await store.inFlightOperations(ownerUserID: owner, kind: kind)
+    }
+
+    /// The server looks for the photo before anything else, and no memory has it.
+    nonisolated static func isMissingPhoto(_ error: any Error) -> Bool {
+        guard case let PaeoniaConvexError.server(_, message) = error else { return false }
+        return message == "memory media is not removable"
+    }
+}

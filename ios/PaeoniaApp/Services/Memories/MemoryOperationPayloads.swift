@@ -19,19 +19,6 @@ nonisolated struct CreateMemoryOperationPayload: Codable, Equatable, Sendable {
     var joinedFrom: UUID?
     /// The photos and videos saved on this phone, sent before the memory.
     var uploads: [MemoryQueuedUpload] = []
-
-    /// The same memory without the photos the person removed after they queued it. The server
-    /// refuses a memory with no photo and no note, so one that would end up empty stays whole,
-    /// and the queued removals follow it.
-    func without(_ removed: Set<UUID>) -> Self {
-        let kept = optimisticMedia.filter { !removed.contains($0.memoryMediaID) }
-        guard kept.count < optimisticMedia.count, !kept.isEmpty || noteBody != nil else { return self }
-        return Self(
-            memoryID: memoryID, coupleID: coupleID, title: title, memoryDate: memoryDate, noteBody: noteBody,
-            mediaAssetIDs: kept.map(\.mediaAssetID), optimisticMedia: kept, place: place, visitID: visitID,
-            callID: callID, joinedFrom: joinedFrom, uploads: uploads.filter { !removed.contains($0.memoryMediaID) }
-        )
-    }
 }
 
 nonisolated struct MemoryPhotoDescription: Codable, Equatable, Sendable {
@@ -90,16 +77,6 @@ nonisolated struct AttachMemoryMediaOperationPayload: Codable, Equatable, Sendab
     var callID: UUID?
     /// The photos and videos saved on this phone, sent before they are attached.
     var uploads: [MemoryQueuedUpload] = []
-
-    /// The same write without the photos the person removed after they queued it.
-    func without(_ removed: Set<UUID>) -> Self {
-        let kept = optimisticMedia.filter { !removed.contains($0.memoryMediaID) }
-        guard kept.count < optimisticMedia.count else { return self }
-        return Self(
-            memoryID: memoryID, mediaAssetIDs: kept.map(\.mediaAssetID), optimisticMedia: kept, callID: callID,
-            uploads: uploads.filter { !removed.contains($0.memoryMediaID) }
-        )
-    }
 }
 
 nonisolated struct RemoveMemoryMediaOperationPayload: Codable, Equatable, Sendable {

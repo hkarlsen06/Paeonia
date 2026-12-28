@@ -291,11 +291,13 @@ struct MemoryPendingOperationHandlerTests {
         }
     }
 
-    /// The server refuses a memory with no photo and no note, and the person kept the memory.
-    @Test func aNewMemoryWhoseOnlyPhotoWasRemovedIsStillSent() async throws {
+    /// Both phones pick the same ID for a call's memory, and the partner's photo made it on the server.
+    @Test func aCallPhotoRemovedBeforeItWentLeavesThePartnersMemoryAsItIs() async throws {
         let pendingStore = InMemoryPendingSyncOperationRepository()
         let photo = queuedPhoto()
-        let creating = try await enqueue(.createMemory, creating([photo]), sequence: 1, in: pendingStore)
+        var memory = creating([photo])
+        memory.callID = UUID()
+        let creating = try await enqueue(.createMemory, memory, sequence: 1, in: pendingStore)
         let removal = RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: photo.memoryMediaID)
         _ = try await enqueue(.removeMemoryMedia, removal, sequence: 2, in: pendingStore)
         let gateway = ScriptedMemoryGateway(rows: [serverRow(title: "Trip", revision: 1)])
@@ -305,7 +307,7 @@ struct MemoryPendingOperationHandlerTests {
         ).send(creating, context: context(pendingStore: pendingStore))
 
         #expect(created == .succeeded)
-        #expect(await gateway.creates.map(\.mediaAssetIDs) == [[photo.mediaAssetID]])
+        #expect(await gateway.creates.isEmpty)
     }
 
     @Test func aNewerEditWaitsForAnOlderEditThatIsRetrying() async throws {

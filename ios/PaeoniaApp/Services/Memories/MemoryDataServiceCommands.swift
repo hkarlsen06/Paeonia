@@ -346,41 +346,5 @@ extension MemoryDataService {
         try await cacheQueuedRecord(next, privacyToken: privacyToken)
         return next
     }
-
-    func removeMemoryMedia(
-        ownerUserID: UUID,
-        memoryID: UUID,
-        memoryMediaID: UUID,
-        operation: SyncClientOperation
-    ) async throws -> MemoryRecord {
-        await MemoryWriteLock.shared.take([memoryID])
-        defer { MemoryWriteLock.shared.release([memoryID]) }
-        let existing = try await requireMemory(ownerUserID: ownerUserID, memoryID: memoryID)
-        let payload = RemoveMemoryMediaOperationPayload(
-            memoryID: memoryID,
-            memoryMediaID: memoryMediaID
-        )
-        let media = existing.snapshot.media.map { item in
-            item.memoryMediaID == memoryMediaID ? item.removed(at: operation.localCreatedAt) : item
-        }
-        let next = record(
-            from: existing,
-            operation: operation,
-            syncStatus: .dirty,
-            visibleMemoryMediaIDs: media.filter(\.isVisible).map(\.memoryMediaID),
-            visibleMediaAssetIDs: media.filter(\.isVisible).map(\.mediaAssetID),
-            media: media
-        )
-
-        try await enqueue(
-            ownerUserID: ownerUserID,
-            operation: operation,
-            kind: .removeMemoryMedia,
-            scope: "memory-media:\(memoryMediaID.uuidString.lowercased())",
-            payload: payload
-        )
-        try await cacheQueuedRecord(next)
-        return next
-    }
 }
 // swiftlint:enable function_parameter_count

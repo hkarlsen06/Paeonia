@@ -182,17 +182,6 @@ enum MemoryPendingOperationRefresh {
         return nil
     }
 
-    /// The photos the person removed whose removal hasn't gone through yet.
-    nonisolated static func removedPhotoIDs(_ ownerUserID: UUID, context: SyncContext) async throws -> Set<UUID> {
-        let removals = try await context.pendingOperationStore
-            .inFlightOperations(ownerUserID: ownerUserID, kind: .removeMemoryMedia)
-        return Set(removals.compactMap { removal in
-            removal.requestData.flatMap {
-                try? JSONDecoder().decode(RemoveMemoryMediaOperationPayload.self, from: $0).memoryMediaID
-            }
-        })
-    }
-
     /// When to try a write again that waits for `older`: right after the older one's own
     /// retry, or in a few seconds if it is being sent now.
     nonisolated static func retryDate(after older: PendingSyncOperationSnapshot) -> Date {

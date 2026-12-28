@@ -37,7 +37,7 @@ extension MemoryRefusalTests {
         let phone = try await RefusalPhone()
         let memoryID = try await phone.saveMemory()
         try await phone.drain()
-        if arrived { await phone.server.loseNextPhotoAnswer() } else { await phone.server.refuse(Self.internalError) }
+        if arrived { await phone.server.loseNextAnswer() } else { await phone.server.refuse(Self.internalError) }
         #expect(await phone.addPhoto(to: memoryID))
         try await phone.drain()
         for copy in phone.sealedCopies { try FileManager.default.removeItem(at: copy) }

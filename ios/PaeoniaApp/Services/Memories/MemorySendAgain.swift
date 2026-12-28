@@ -54,6 +54,29 @@ extension MemoryDataService {
         return try await resend(write, record, renewing: true, privacyToken: token)
     }
 
+    /// Sends a new memory that has no photo left and no note with what the person added to it since. Returns
+    /// false when they added nothing, or when something is left of the memory itself.
+    func refill(_ write: PendingSyncOperationSnapshot) async throws -> Bool {
+        let queued = try JSONDecoder()
+            .decodeQueuedPayload(CreateMemoryOperationPayload.self, from: write.requestData ?? Data())
+        let token = LocalPrivacyWriteGuard.shared.ownWorkToken(ownerUserID: write.ownerUserID)
+        await MemoryWriteLock.shared.take([queued.memoryID])
+        defer { MemoryWriteLock.shared.release([queued.memoryID]) }
+        guard let record = try await memoryStore.load(ownerUserID: write.ownerUserID, memoryID: queued.memoryID),
+              record.snapshot.isVisible, record.syncStatus != .pendingDelete,
+              try await queued.without(removedPhotos(from: record)).isEmpty
+        else { return false }
+        return try await resendMemory(write, record, renewing: false, privacyToken: token)
+    }
+
+    /// The photos the person removed from the memory. After a new key the memory on the phone can lack one
+    /// they removed, and also one that waits. So a photo that is only missing is not removed.
+    private func removedPhotos(from record: MemoryRecord) async throws -> Set<UUID> {
+        try await MemoryPendingOperationRefresh
+            .removedPhotoIDs(record.snapshot.ownerUserID, in: pendingOperationStore)
+            .union(record.snapshot.media.filter { !$0.isVisible }.map(\.memoryMediaID))
+    }
+
     /// Returns false when the write can go as it is.
     private func resend(
         _ write: PendingSyncOperationSnapshot, _ record: MemoryRecord, renewing: Bool,
@@ -87,12 +110,15 @@ extension MemoryDataService {
         let queued = try decoder.decodeQueuedPayload(
             CreateMemoryOperationPayload.self, from: write.requestData ?? Data()
         )
-        let owner = write.ownerUserID
-        var memory = queued
-        var photos = PhotosToResend(queued.uploads, of: queued.optimisticMedia, in: record)
-        for change in try await MemoryPendingOperationRefresh.writesBehind(
-            queued.memoryID, owner: owner, in: pendingOperationStore
-        ) {
+        let removed = try await removedPhotos(from: record)
+        let behind = try await MemoryPendingOperationRefresh.writesBehind(
+            queued.memoryID, owner: write.ownerUserID, in: pendingOperationStore
+        )
+        var memory = queued.without(removed)
+        let added = memory.isEmpty ? memory.takePhotos(from: behind, without: removed) : nil
+        var photos = PhotosToResend(memory.uploads, of: memory.optimisticMedia, in: record)
+        photos.replaced += [added].compactMap(\.self)
+        for change in behind {
             guard let data = change.requestData else { continue }
             switch change.operationKind {
             case .updateMemory:
@@ -115,7 +141,7 @@ extension MemoryDataService {
         memory.uploads = photos.uploads
         memory.optimisticMedia = photos.shown(memory.optimisticMedia)
         memory.mediaAssetIDs = memory.optimisticMedia.map(\.mediaAssetID)
-        guard memory != queued || !photos.missing.isEmpty else { return false }
+        guard !memory.isEmpty, memory != queued || !photos.missing.isEmpty else { return false }
         try await resend(memory, .createMemory, photos, write, record, privacyToken: privacyToken)
         return true
     }
@@ -131,10 +157,7 @@ extension MemoryDataService {
         )
         let refresh = MemoryPendingOperationRefresh.self
         let owner = write.ownerUserID
-        // The memory on the phone can lack a photo that waits, such as after a new key. Only one it keeps and
-        // no longer shows is gone.
-        let removed = Set(record.snapshot.media.filter { !$0.isVisible }.map(\.memoryMediaID))
-        var attach = queued.without(removed)
+        var attach = queued.without(try await removedPhotos(from: record))
         guard !attach.optimisticMedia.isEmpty else {
             // A write that is being sent leaves the photos out by itself.
             guard write.status == .refused else { return false }
@@ -155,7 +178,6 @@ extension MemoryDataService {
         attach.mediaAssetIDs = attach.optimisticMedia.map(\.mediaAssetID)
         guard attach != queued || !photos.missing.isEmpty else { return false }
         try await resend(attach, .attachMemoryMedia, photos, write, record, privacyToken: privacyToken)
-        MemoryQueuedUploads.deleteFiles(of: queued.uploads.filter { removed.contains($0.memoryMediaID) })
         return true
     }
 
@@ -193,7 +215,12 @@ extension MemoryDataService {
             visibleMediaAssetIDs: media.filter(\.isVisible).map(\.mediaAssetID), media: media
         )
         try await memoryStore.saveLocal(next, sending: request, in: pendingOperationStore)
-        encryption.forgetSealedCopies(of: photos.replaced + [write], keeping: photos.uploads)
+        let replaced = photos.replaced + [write]
+        let sent = Set(photos.uploads.map(\.memoryMediaID))
+        MemoryQueuedUploads.deleteFiles(
+            of: replaced.flatMap(MemoryQueuedUploads.uploads(in:)).filter { !sent.contains($0.memoryMediaID) }
+        )
+        encryption.forgetSealedCopies(of: replaced, keeping: photos.uploads)
     }
 
     /// Puts a photo or video that gets a new id into the caches, so the memory shows it before it uploads.
@@ -282,6 +309,22 @@ private nonisolated struct PhotosToResend {
     func shown(_ media: [MemoryMediaSnapshot]) -> [MemoryMediaSnapshot] {
         let byID = Dictionary(uploads.map { ($0.memoryMediaID, $0) }, uniquingKeysWith: { $1 })
         return media.map { item in byID[item.memoryMediaID].map(item.uploading) ?? item }
+    }
+}
+
+extension CreateMemoryOperationPayload {
+    /// Takes the photos of the first queued add that has any left. Returns the add.
+    fileprivate nonisolated mutating func takePhotos(
+        from writes: [PendingSyncOperationSnapshot], without removed: Set<UUID>
+    ) -> PendingSyncOperationSnapshot? {
+        for write in writes where write.operationKind == .attachMemoryMedia {
+            guard let data = write.requestData,
+                  let add = try? JSONDecoder().decode(AttachMemoryMediaOperationPayload.self, from: data)
+                    .without(removed), !add.optimisticMedia.isEmpty else { continue }
+            (optimisticMedia, mediaAssetIDs, uploads) = (add.optimisticMedia, add.mediaAssetIDs, add.uploads)
+            return write
+        }
+        return nil
     }
 }
 

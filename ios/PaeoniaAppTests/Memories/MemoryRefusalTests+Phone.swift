@@ -14,10 +14,12 @@ struct RefusalPhone {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     let uploads: RefusingUploads
     let images = MemoryTestImageCache()
+    let evictions = EvictedMedia()
     let chat = ChatTestGateway(threadID: UUID(), messageID: UUID())
     let server: RefusingMemoryServer
     let queue: SwiftDataPendingSyncOperationRepository
     let records: SwiftDataMemoryRecordRepository
+    let service: MemoryDataService
     let model: MemoriesViewModel
     private let container: ModelContainer
 
@@ -30,25 +32,31 @@ struct RefusalPhone {
         uploads = RefusingUploads(encryption: encryption)
         server = RefusingMemoryServer(owner: owner, couple: couple, encryption: encryption)
         queue = SwiftDataPendingSyncOperationRepository(container: container)
-        records = SwiftDataMemoryRecordRepository(container: container, mediaCache: nil)
+        records = SwiftDataMemoryRecordRepository(container: container, mediaCache: evictions)
+        service = MemoryDataService(
+            memoryStore: records, pendingOperationStore: queue, encryption: encryption, imageCache: images
+        )
         model = MemoriesViewModel(
-            memoryService: MemoryDataService(
-                memoryStore: records, pendingOperationStore: queue, encryption: encryption, imageCache: images
-            ),
+            memoryService: service,
             operationProvider: MemoryTestOperationProvider(), mediaImageCache: images, imageProvider: nil,
             draftStore: makeIsolatedMemoryDraftStore()
         )
         await model.configure(currentUserID: owner, coupleID: couple)
     }
 
-    func context(_ reason: SyncRequestReason = .localChange) -> SyncContext {
+    func context(
+        _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil
+    ) -> SyncContext {
         SyncContext(
-            session: SyncSession(userID: owner), reason: reason, pendingOperationStore: queue, encryption: encryption
+            session: SyncSession(userID: owner), reason: reason, pendingOperationStore: store ?? queue,
+            encryption: encryption
         )
     }
 
     /// One run of the queue, and what the screen shows after it.
-    func drain(_ reason: SyncRequestReason = .localChange) async throws {
+    func drain(
+        _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil
+    ) async throws {
         try await PendingSyncOperationDrainStream(
             handlers: [
                 CreateMemoryPendingOperationHandler(
@@ -69,7 +77,7 @@ struct RefusalPhone {
                 ),
             ],
             beginBackgroundTime: { {} }, reloadWidgets: { _ in }
-        ).push(context: context(reason))
+        ).push(context: context(reason, through: store))
         await model.load()
     }
 
@@ -101,25 +109,42 @@ struct RefusalPhone {
         return true
     }
 
-    func saveMemory(photos: Int = 0, video: PreparedVideo? = nil) async throws -> UUID {
+    func saveMemory(photos: Int = 0, video: PreparedVideo? = nil, note: String = "Cold water") async throws -> UUID {
         let memoryID = UUID()
         var media = MemoryDraftMedia.photos(
             (0 ..< photos).map { _ in makeMemoryTestImageData(color: .systemPink) }
         )
         if let video { media.append(MemoryDraftMedia(content: .video(video))) }
         try #require(await model.createMemory(
-            memoryID: memoryID, title: "Lake", date: "2026-06-30", note: "Cold water", media: media
+            memoryID: memoryID, title: "Lake", date: "2026-06-30", note: note, media: media
         ))
         return memoryID
     }
 
     func addPhoto(to memoryID: UUID) async -> Bool {
+        await add(MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)]), to: memoryID)
+    }
+
+    func add(
+        _ media: [MemoryDraftMedia], to memoryID: UUID, removing removed: [MemoryMediaSnapshot] = []
+    ) async -> Bool {
         guard let base = model.record(for: memoryID) else { return false }
         return await model.saveEdits(MemoryEdit(
-            base: base, title: base.snapshot.title ?? "", date: base.snapshot.memoryDate, note: "Cold water",
-            newMedia: MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)]), removedMedia: [],
-            place: nil
+            base: base, title: base.snapshot.title ?? "", date: base.snapshot.memoryDate,
+            note: base.snapshot.ownNote?.visibleBody ?? "", newMedia: media, removedMedia: removed, place: nil
         )).isSaved
+    }
+
+    func twoPhotos() -> [MemoryDraftMedia] {
+        MemoryDraftMedia.photos([UIColor.systemPink, .systemTeal].map { makeMemoryTestImageData(color: $0) })
+    }
+
+    /// The removal alone, as when the app quits before the rest of the edit.
+    func remove(_ photo: UUID, from memoryID: UUID) async throws {
+        _ = try await service.removeMemoryMedia(
+            ownerUserID: owner, memoryID: memoryID, memoryMediaID: photo,
+            operation: SyncClientOperation(clientID: UUID(), clientSequence: 50)
+        )
     }
 
     func edit(_ memoryID: UUID, title: String, date: String, video: PreparedVideo? = nil) async -> Bool {
@@ -134,8 +159,9 @@ struct RefusalPhone {
     func removePhotos(from memoryID: UUID, count: Int) async {
         guard let base = model.record(for: memoryID) else { return }
         _ = await model.saveEdits(MemoryEdit(
-            base: base, title: base.snapshot.title ?? "", date: base.snapshot.memoryDate, note: "Cold water",
-            newMedia: [], removedMedia: Array(base.snapshot.visibleMedia.prefix(count)), place: nil
+            base: base, title: base.snapshot.title ?? "", date: base.snapshot.memoryDate,
+            note: base.snapshot.ownNote?.visibleBody ?? "", newMedia: [],
+            removedMedia: Array(base.snapshot.visibleMedia.prefix(count)), place: nil
         ))
     }
 
@@ -170,10 +196,16 @@ actor RefusingMemoryServer: MemoryGateway {
     private let encryption: PaeoniaEncryption
     private var refusal: (any Error)?
     private var photoRefusal: (any Error)?
-    private var losesPhotoAnswer = false
+    private var losesAnswer = false
+    /// What the server took under each operation ID.
+    private var taken: [UUID: Data] = [:]
+    /// Every photo a memory ever had, by its memory media id. The partner may have seen it.
+    private(set) var everShown: Set<UUID> = []
     private(set) var memories: [UUID: MemoryRemoteRow] = [:]
     /// The photos of each memory, by their asset ids.
     private(set) var photos: [UUID: Set<UUID>] = [:]
+    /// The asset id of every photo a memory ever had, by its memory media id.
+    private var assetIDs: [UUID: UUID] = [:]
     /// Every try, refused ones too.
     private(set) var creates: [Create] = []
     private(set) var updates: [UpdateMemoryOperationPayload] = []
@@ -193,8 +225,28 @@ actor RefusingMemoryServer: MemoryGateway {
 
     func refuseMorePhotos(_ error: (any Error)?) { photoRefusal = error }
 
-    /// Adds the next photos, and the phone never hears about it.
-    func loseNextPhotoAnswer() { losesPhotoAnswer = true }
+    /// Takes the next photos or new memory, and the phone never hears about it.
+    func loseNextAnswer() { losesAnswer = true }
+
+    /// Does the work of a request once. A repeat only gets the answer again, and the same operation with
+    /// another request is refused.
+    private func once(_ operation: SyncClientOperation, _ request: some Encodable, work: () throws -> Void) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(request)
+        guard taken[operation.id, default: data] == data else {
+            throw PaeoniaConvexError.server(code: "23505", message: "client operation replay hash mismatch")
+        }
+        if taken[operation.id] == nil { try work() }
+        taken[operation.id] = data
+        defer { losesAnswer = false }
+        if losesAnswer { throw URLError(.networkConnectionLost) }
+    }
+
+    private func add(_ media: [MemoryMediaSnapshot], to memoryID: UUID) {
+        photos[memoryID, default: []].formUnion(media.map(\.mediaAssetID))
+        for photo in media { assetIDs[photo.memoryMediaID] = photo.mediaAssetID }
+    }
 
     func partnerDeletes(_ memoryID: UUID) {
         keep(memoryID, title: memories[memoryID]?.title, deletedAt: Date())
@@ -202,6 +254,7 @@ actor RefusingMemoryServer: MemoryGateway {
     }
 
     private func keep(_ memoryID: UUID, title: String?, media: [UUID] = [], deletedAt: Date? = nil) {
+        everShown.formUnion(media)
         memories[memoryID] = .fixture(
             ownerUserID: owner, memoryID: memoryID, coupleID: couple, title: title,
             revision: (memories[memoryID]?.revision ?? 0) + 1, deletedAt: deletedAt, memoryMediaIDs: media,
@@ -227,8 +280,13 @@ actor RefusingMemoryServer: MemoryGateway {
             "memory_title", object: payload.memoryID.encryptionID, revision: operation.id.encryptionID
         ))
         if let refusal { throw refusal }
-        photos[payload.memoryID] = Set(payload.mediaAssetIDs)
-        keep(payload.memoryID, title: payload.title, media: payload.optimisticMedia.map(\.memoryMediaID))
+        guard payload.noteBody != nil || !payload.mediaAssetIDs.isEmpty else {
+            throw PaeoniaConvexError.server(code: "23514", message: "memory must include a note or media")
+        }
+        try once(operation, CreateMemoryRequest(payload: payload, operation: operation)) {
+            add(payload.optimisticMedia, to: payload.memoryID)
+            keep(payload.memoryID, title: payload.title, media: payload.optimisticMedia.map(\.memoryMediaID))
+        }
         return payload.memoryID
     }
 
@@ -271,15 +329,14 @@ actor RefusingMemoryServer: MemoryGateway {
     }
 
     func attachMemoryMedia(
-        _ payload: AttachMemoryMediaOperationPayload, operation _: SyncClientOperation
+        _ payload: AttachMemoryMediaOperationPayload, operation: SyncClientOperation
     ) throws -> [UUID] {
         if let photoRefusal { throw photoRefusal }
-        try change(payload.memoryID, adding: payload.optimisticMedia.map(\.memoryMediaID))
-        photos[payload.memoryID, default: []].formUnion(payload.mediaAssetIDs)
-        attaches.append(payload)
-        if losesPhotoAnswer {
-            losesPhotoAnswer = false
-            throw URLError(.networkConnectionLost)
+        if let refusal { throw refusal }
+        try once(operation, AttachMemoryMediaRequest(payload: payload, operation: operation)) {
+            try change(payload.memoryID, adding: payload.optimisticMedia.map(\.memoryMediaID))
+            add(payload.optimisticMedia, to: payload.memoryID)
+            attaches.append(payload)
         }
         return payload.optimisticMedia.map(\.memoryMediaID)
     }
@@ -287,7 +344,13 @@ actor RefusingMemoryServer: MemoryGateway {
     func removeMemoryMedia(
         _ payload: RemoveMemoryMediaOperationPayload, operation _: SyncClientOperation
     ) throws -> UUID {
-        throw PaeoniaConvexError.server(code: "42501", message: "memory media is not writable")
+        if let refusal { throw refusal }
+        guard let memory = memories.values.first(where: { $0.memoryMediaIDs.contains(payload.memoryMediaID) }) else {
+            throw PaeoniaConvexError.server(code: "42501", message: "memory media is not removable")
+        }
+        keep(memory.memoryID, title: memory.title, media: memory.memoryMediaIDs.filter { $0 != payload.memoryMediaID })
+        if let assetID = assetIDs[payload.memoryMediaID] { photos[memory.memoryID]?.remove(assetID) }
+        return payload.memoryMediaID
     }
 }
 
@@ -300,6 +363,8 @@ actor RefusingUploads {
     private var sealed: [UUID: String] = [:]
     private var deleted: Set<UUID> = []
     private(set) var tries = 0
+    /// The photo of every try, refused ones too, by its memory media id.
+    private(set) var tried: [UUID] = []
     /// The description of every upload the server took, by its asset id.
     private(set) var texts: [UUID: String] = [:]
 
@@ -318,6 +383,7 @@ actor RefusingUploads {
         reserveOperation: SyncClientOperation, finalizeOperation _: SyncClientOperation
     ) async throws -> MemoryMediaUploadResult {
         tries += 1
+        tried.append(memoryMediaID)
         await meanwhile?()
         if let refusal { throw refusal }
         let id = media.mediaAssetID ?? UUID()
@@ -335,3 +401,12 @@ actor RefusingUploads {
 }
 
 extension RefusingUploads: MemoryMediaUploading {}
+
+/// What left the caches for photos and videos.
+actor EvictedMedia {
+    private(set) var assetIDs: Set<UUID> = []
+
+    func evict(mediaAssetIDs: [UUID]) { assetIDs.formUnion(mediaAssetIDs) }
+}
+
+extension EvictedMedia: MediaCacheEvicting {}

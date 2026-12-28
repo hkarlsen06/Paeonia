@@ -83,6 +83,18 @@ struct UnconfirmedDeliveryTextTests {
         #expect(try attached(media(upload(couple: couple), author: owner)) == nil)
     }
 
+    /// The write still names a photo the person removed. Only its own description leaves with it.
+    @Test func aRemovedPhotoHidesNothingElseThePersonWrote() throws {
+        let videos = [upload(couple: couple), upload(couple: couple)]
+        let created = CreateMemoryOperationPayload(
+            memoryID: memory, coupleID: couple, title: "Summer", memoryDate: "2026-07-05", noteBody: "Added",
+            mediaAssetIDs: videos.map(\.mediaAssetID), optimisticMedia: videos.map { media($0, author: owner) },
+            place: nil, uploads: videos
+        ).remembering(removalOf: videos[0].memoryMediaID, at: .now)
+        let scope = "memory:\(memory.encryptionID)"
+        #expect(try read(queued(.createMemory, scope, created)) == "Summer\n\nAdded\n\nVideo")
+    }
+
     @Test func aDateEditDoesNotRepeatThePartnersTitle() throws {
         let scope = "memory:\(memory.encryptionID)"
         var edit = UpdateMemoryOperationPayload(

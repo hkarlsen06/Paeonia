@@ -50,22 +50,23 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
         }
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
+        let pendingStore = context.pendingOperationStore
+        var kept = payload.without()
         let storedID: UUID
         do {
-            var kept = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-            try await refresh.send(kept.uploads, with: uploader)
+            try await refresh.send(kept.uploads, with: uploader, for: operation, context: context)
             // An upload can take minutes, and the person may have removed a photo meanwhile.
-            kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, in: pendingStore))
+            // The server refuses an empty memory, and a photo the person removed is never sent.
+            guard !kept.isEmpty else { throw MemoryRefusal.check }
             storedID = try await create(kept, queued: payload, operation)
         } catch {
             guard let refusal = MemoryRefusal(error) else { throw error }
             // An earlier try whose answer was lost can have made the memory. Both partners' phones pick the
-            // same id for the memory of a call, so there it proves nothing.
-            guard payload.callID == nil,
+            // same id for the memory of a call, so there it proves nothing, unless nothing is left to add.
+            guard payload.callID == nil || kept.isEmpty,
                   try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) != nil else {
-                if refusal == .upload, try await renewsUploads(operation, context: context) {
-                    return .retry(after: Date())
-                }
+                if try await goesAgain(after: refusal, operation, context: context) { return .retry(after: Date()) }
                 return try await refresh.refuseNewMemory(payload.memoryID, refusal, operation, context: context)
             }
             storedID = payload.memoryID
@@ -73,6 +74,15 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
         return try await reconcile(
             OperationAcknowledgment(committed: true, memoryID: storedID), for: operation, context: context
         )
+    }
+
+    /// Whether the refused memory goes again under a new ID, with new uploads or with what the person added
+    /// after they removed every photo.
+    private func goesAgain(
+        after refusal: MemoryRefusal, _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> Bool {
+        if refusal == .upload, try await renewsUploads(operation, context: context) { return true }
+        return try await dataService(in: context).refill(operation)
     }
 
     /// Sends the memory as `kept`. A mismatch means an earlier try, whose answer was lost, already
@@ -381,18 +391,19 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
         }
 
         let refresh = MemoryPendingOperationRefresh.self
-        var payload = try JSONDecoder().decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData)
+        let (owner, pendingStore) = (operation.ownerUserID, context.pendingOperationStore)
+        var payload = try JSONDecoder()
+            .decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData).without()
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         do {
-            payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
-            try await refresh.send(payload.uploads, with: uploader)
+            try await refresh.send(payload.uploads, with: uploader, for: operation, context: context)
             // An upload can take minutes, and the person may have removed a photo meanwhile.
-            payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            payload = payload.without(try await refresh.removedPhotoIDs(owner, in: pendingStore))
             guard !payload.optimisticMedia.isEmpty else { return .succeeded }
             _ = try await gateway.attachMemoryMedia(payload, operation: operation.operation)
         } catch {
             // The person may have removed the photos while they went up.
-            payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            payload = payload.without(try await refresh.removedPhotoIDs(owner, in: pendingStore))
             guard !payload.optimisticMedia.isEmpty else { return .succeeded }
             // An earlier try whose answer was lost can have added the photos.
             let photoIDs = Set(payload.optimisticMedia.map(\.memoryMediaID))
@@ -415,7 +426,9 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
     }
 }
 
-nonisolated struct RemoveMemoryMediaPendingOperationHandler: MemoryChangeHandling {
+/// A removal waits for the write that sends the photo, and never for a new memory the server refused. An
+/// earlier try, whose answer was lost, can have put the photo into the partner's memory of the same visit.
+nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .removeMemoryMedia
 
     private let gateway: any MemoryGateway
@@ -444,23 +457,30 @@ nonisolated struct RemoveMemoryMediaPendingOperationHandler: MemoryChangeHandlin
         do {
             _ = try await gateway.removeMemoryMedia(payload, operation: operation.operation)
         } catch {
-            // A photo that is already gone (removed on another device, or by moderation)
-            // needs no more work.
-            guard refresh.isServerRejection(error),
-                  let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway),
-                  row.isVisibleMemory,
-                  !row.memoryMediaIDs.contains(payload.memoryMediaID)
-            else {
+            guard try await isGone(payload, error) else {
                 return try await refresh.settleRejectedWrite(
-                    error,
-                    memoryID: payload.memoryID,
-                    operation,
-                    gateway: gateway,
-                    memoryStore: memoryStore,
+                    error, memoryID: payload.memoryID, operation, gateway: gateway, memoryStore: memoryStore,
                     context: context
                 )
             }
         }
+        // Before the removal leaves the queue, so there is always something that remembers it.
+        try await MemoryDataService(
+            memoryStore: memoryStore, pendingOperationStore: context.pendingOperationStore,
+            encryption: context.encryption
+        ).finishRemoval(payload, ownerUserID: operation.ownerUserID)
         return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
+    }
+
+    /// A photo that is already gone (never sent, removed on another device, or by moderation) needs no more
+    /// work on the server.
+    private func isGone(_ payload: RemoveMemoryMediaOperationPayload, _ error: any Error) async throws -> Bool {
+        let refresh = MemoryPendingOperationRefresh.self
+        guard refresh.isServerRejection(error) else { return false }
+        guard let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) else {
+            // The server never made the memory. It looked for the photo in every other one too.
+            return refresh.isMissingPhoto(error)
+        }
+        return row.isVisibleMemory && !row.memoryMediaIDs.contains(payload.memoryMediaID)
     }
 }

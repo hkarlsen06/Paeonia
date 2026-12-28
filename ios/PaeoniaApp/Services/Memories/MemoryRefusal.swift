@@ -53,10 +53,14 @@ nonisolated protocol MemoryUploadHandling: PendingSyncOperationHandling {
 nonisolated extension MemoryUploadHandling {
     /// Whether the write goes again with new uploads, in place of ones the server no longer has.
     func renewsUploads(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
-        try await MemoryDataService(
+        try await dataService(in: context).renewUploads(of: operation)
+    }
+
+    func dataService(in context: SyncContext) -> MemoryDataService {
+        MemoryDataService(
             memoryStore: memoryStore, pendingOperationStore: context.pendingOperationStore,
             encryption: encryption, imageCache: imageCache
-        ).renewUploads(of: operation)
+        )
     }
 
     // swiftlint:disable:next async_without_await
@@ -72,16 +76,21 @@ nonisolated extension MemoryUploadHandling {
 }
 
 extension MemoryPendingOperationRefresh {
-    /// Sends the photos and videos of a memory. The server refuses a repeated upload whose sealed bytes are
-    /// not the ones it has, such as after this phone lost its copies. That says nothing about the write that
-    /// names the upload, and only new ids help.
+    /// Sends the photos and videos of a memory, except one the person removes before its turn. The server
+    /// refuses a repeated upload whose sealed bytes are not the ones it has, such as after this phone lost
+    /// its copies. That says nothing about the write that names the upload, and only new ids help.
     nonisolated static func send(
-        _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?
+        _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?,
+        for operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws {
-        do {
-            try await MemoryQueuedUploads.send(uploads, with: uploader)
-        } catch where isReplayOfRebasedWrite(error) {
-            throw MemoryRefusal.upload
+        for upload in uploads {
+            let removed = try await removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
+            guard !removed.contains(upload.memoryMediaID) else { continue }
+            do {
+                try await MemoryQueuedUploads.send([upload], with: uploader)
+            } catch where isReplayOfRebasedWrite(error) {
+                throw MemoryRefusal.upload
+            }
         }
     }
 
@@ -210,6 +219,14 @@ extension PaeoniaEncryption {
         try? forgetStopped(
             Set(writes.map(\.operation.id) + uploads), keeping: Set(kept.flatMap(\.reservationIDs)), for: identity
         )
+    }
+}
+
+extension PaeoniaEncryption {
+    /// Deletes the sealed copies of uploads that nobody sends any more, from a write that stays.
+    nonisolated func forgetSealedCopies(of uploads: [MemoryQueuedUpload]) {
+        guard !uploads.isEmpty, let identity = try? requireIdentity() else { return }
+        try? forgetStopped(Set(uploads.flatMap(\.reservationIDs)), keeping: [], for: identity)
     }
 }
 
