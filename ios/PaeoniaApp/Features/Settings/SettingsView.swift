@@ -63,6 +63,9 @@ struct SettingsView: View {
     /// Decides whether the Admin row shows. The server checks again on every admin call.
     @State private var adminAccess: AdminAccessModel
     @AccessibilityFocusState(for: .voiceOver) private var readsPresence: Bool
+    @AccessibilityFocusState(for: .voiceOver) private var readsDecoration: Bool
+    @Environment(YouPage.self) private var youPage: YouPage?
+    @State private var isDecorationOutlined = false
     /// Owned here, so a draft and its screenshots stay while the person looks elsewhere.
     @State private var problemReports = ProblemReportViewModel()
 
@@ -131,8 +134,21 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            menu.task(id: viewModel.isShowingPresence) { await showPresence(proxy) }
+            menu
+                .task(id: viewModel.isShowingPresence) { await showPresence(proxy) }
+                .task { await showDecoration(proxy) }
         }
+    }
+
+    /// Outlines the decorations for someone who came from "Decorate your profile photo" on Us.
+    private func showDecoration(_ proxy: ScrollViewProxy) async {
+        guard youPage?.takeLeadToDecoration() == true else { return }
+        await FirstStepsLanding.nextLayout()
+        proxy.scrollTo(AvatarDecorationSettingsRow.scrollID)
+        readsDecoration = true
+        isDecorationOutlined = true
+        try? await Task.sleep(for: YouOutline.duration)
+        isDecorationOutlined = false
     }
 
     /// Goes to "Show when I'm here".
@@ -261,8 +277,10 @@ extension SettingsView {
             profileRow
             AvatarDecorationSettingsRow(
                 name: profileRowName,
-                photoAssetID: currentCustomProfilePhotoAssetID ?? currentProviderProfilePhotoAssetID
+                photoAssetID: currentCustomProfilePhotoAssetID ?? currentProviderProfilePhotoAssetID,
+                isOutlined: isDecorationOutlined
             )
+            .accessibilityFocused($readsDecoration)
             markRow
         } header: {
             Text(.settingsSectionYou)

@@ -9,7 +9,7 @@
 
     static let homeFirstSteps = DeveloperScenario(
       "home-first-steps", "Home · things to try together",
-      "After the first day: a game and a topic answer done, three rows to go", .pairing
+      "After the first day: a game and a topic answer done, four rows to go", .pairing
     ) { DeveloperPairedScenarioHost(scenario: $0) }
 
     static let homeFirstStepsLoadFailed = DeveloperScenario(

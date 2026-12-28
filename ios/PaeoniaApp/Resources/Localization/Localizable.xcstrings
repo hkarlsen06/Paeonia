@@ -34105,6 +34105,24 @@
         }
       }
     },
+    "home.firstSteps.camera" : {
+      "comment" : "Row on the Us tab card with things to try together. Opens the camera tab. Ticks itself off once the person has sent a picture from it, to the partner or to memories.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a picture from the camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send et bilde fra kameraet"
+          }
+        }
+      }
+    },
     "home.firstSteps.close" : {
       "comment" : "VoiceOver name of the swipe button that hides the Us tab card with things to try together for good. The button shows only an icon.",
       "extractionState" : "manual",
@@ -34137,6 +34155,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg til en nedtelling"
+          }
+        }
+      }
+    },
+    "home.firstSteps.decoration" : {
+      "comment" : "First row on the Us tab card with things to try together. Shows where the You button is, which leads to decorations around the person's own profile photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decorate your profile photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pynt på profilbildet"
           }
         }
       }
@@ -34281,24 +34317,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld av %2$lld gjort"
-          }
-        }
-      }
-    },
-    "home.firstSteps.story" : {
-      "comment" : "Row on the Us tab card with things to try together. Opens the screen for posting a story, a photo the partner sees on the Us tab for 24 hours.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Post a story"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg ut en story"
           }
         }
       }

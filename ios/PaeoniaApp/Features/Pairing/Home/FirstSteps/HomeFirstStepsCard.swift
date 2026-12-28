@@ -326,10 +326,11 @@ struct HomeFirstStepsCard: View {
 
     private func title(for step: HomeFirstStep) -> LocalizedStringResource {
         switch step {
+        case .decoration: .homeFirstStepsDecoration
         case .game: .homeFirstStepsGame(partnerName)
         case .memory: .homeFirstStepsMemory
         case .countdown: .homeFirstStepsCountdown
-        case .story: .homeFirstStepsStory
+        case .camera: .homeFirstStepsCamera
         case .topic: .homeFirstStepsTopic
         }
     }

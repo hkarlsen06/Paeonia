@@ -31,8 +31,7 @@ extension MainTabView {
 
     func followingCamera(on content: some View) -> some View {
         content
-            // "Add to your story" in the story viewer, a refused story to send again, and the row
-            // on Home's things to try.
+            // "Add to your story" in the story viewer, and a refused story to send again.
             .onChange(of: storiesViewModel.isComposerRequested, initial: true) { _, isRequested in
                 guard isRequested else { return }
                 storiesViewModel.consumeComposerRequest()

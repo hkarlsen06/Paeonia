@@ -3,14 +3,17 @@ import Foundation
 /// A row on the "Things to try together" card that Home shows after the first day. The
 /// order here is the order of the rows.
 nonisolated enum HomeFirstStep: String, Codable, CaseIterable, Sendable {
+    /// This person's profile photo has a decoration.
+    case decoration
     /// Either partner opened a game.
     case game
     /// This person saved a memory.
     case memory
     /// The couple has a countdown.
     case countdown
-    /// This person posted a story.
-    case story
+    /// This person sent a picture from the camera. Saved as "story", the row it replaced, which
+    /// someone who posted a story has ticked.
+    case camera = "story"
     /// This person answered a question in a topic.
     case topic
 }

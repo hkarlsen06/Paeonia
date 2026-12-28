@@ -52,7 +52,7 @@ struct DeveloperHomeLaunchTiming {
     /// their answer from yesterday come once Us shows.
     static let thingsToTry = Self(
         location: .milliseconds(40), question: .milliseconds(80), calendar: .milliseconds(120),
-        partnerStatus: .seconds(4), firstSteps: HomeFirstStepsProgress(doneSteps: [.memory, .countdown, .story]),
+        partnerStatus: .seconds(4), firstSteps: HomeFirstStepsProgress(doneSteps: [.decoration, .memory, .countdown, .camera]),
         hasDeferredGift: true, yesterdaysAnswer: .seconds(8)
     )
 

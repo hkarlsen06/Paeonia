@@ -65,6 +65,7 @@ struct HomeStoriesStrip: View {
     @Environment(\.screenWave) private var screenWave
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @AccessibilityFocusState(for: .voiceOver) private var readsYou: Bool
 
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     /// A marker's width in the row at accessibility sizes, so its name and the add button fit
@@ -347,6 +348,13 @@ extension HomeStoriesStrip {
             // Let the one word keep its width in the preview row and on the map.
             Label { Text(.mainTabSettings).fixedSize() } icon: { Image(systemName: "person.fill") }
                 .modifier(StoryBadgeStyle())
+                .overlay {
+                    YouOutline(
+                        isShown: youPage?.isButtonOutlined == true,
+                        cornerRadius: PaeoniaRadius.radius16 + PaeoniaSpacing.space4
+                    )
+                    .padding(-PaeoniaSpacing.space4)
+                }
                 .overlay(alignment: .topTrailing) {
                     if unread > 0 { YouBadge(count: unread) }
                 }
@@ -361,6 +369,8 @@ extension HomeStoriesStrip {
         .accessibilityLabel(Text(.mainTabSettings))
         .accessibilityValue(unread > 0 ? Text(unread, format: .number) : Text(verbatim: ""))
         .accessibilityIdentifier("home.you")
+        .accessibilityFocused($readsYou)
+        .onChange(of: youPage?.decorationRequest) { readsYou = true }
     }
 
     private func partnerAvatar(_ stories: [Story], ring: StoryRingState, note: StoryNote?) -> some View {

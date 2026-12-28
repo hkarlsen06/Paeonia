@@ -7,6 +7,8 @@ struct HomeMapReading: ViewModifier {
     let barHeight: CGFloat
     let mapIsVisible: Bool
     @State private var position = ScrollPosition()
+    @Environment(YouPage.self) private var youPage: YouPage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private nonisolated struct Page: Equatable {
         let size: CGSize
@@ -18,6 +20,10 @@ struct HomeMapReading: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
+            // Up to the You button, which gets its outline.
+            .onChange(of: youPage?.decorationRequest) {
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange) { position.scrollTo(edge: .top) }
+            }
             .onScrollGeometryChange(for: Page.self) { geometry in
                 Page(
                     size: geometry.contentSize,

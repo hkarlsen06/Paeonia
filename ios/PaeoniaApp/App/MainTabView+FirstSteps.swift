@@ -55,6 +55,18 @@ extension MainTabView {
             .onChange(of: observedDoneFirstSteps, initial: true) { _, doneSteps in
                 firstStepsModel.record(doneSteps)
             }
+            .task(id: canIntroduceYouButton) {
+                guard canIntroduceYouButton else { return }
+                // Once the launch has come to rest.
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                models.youPage.introduceButton()
+            }
+    }
+
+    /// Us is in front with nothing over it, for the outline that shows where You went.
+    private var canIntroduceYouButton: Bool {
+        models.youPage.isIntroductionDue && coupleChatPeekIsWelcome && tabsRevealed
+            && firstStepsLanding == nil && !AppLockModel.shared.isCovering
     }
 
     private enum LandingStage {
@@ -100,6 +112,8 @@ extension MainTabView {
 
     func openFirstStep(_ step: HomeFirstStep) {
         switch step {
+        case .decoration:
+            models.youPage.showWayToDecoration()
         case .game:
             selection.wrappedValue = .games
         case .memory:
@@ -114,8 +128,8 @@ extension MainTabView {
             } else {
                 coupleDatesViewModel.requestTimeline()
             }
-        case .story:
-            storiesViewModel.requestComposer()
+        case .camera:
+            selectTab(.camera)
         case .topic:
             openTopics()
         }
@@ -172,6 +186,7 @@ extension MainTabView {
     /// left out, so the card waits for it.
     private var observedFirstSteps: [HomeFirstStep: Bool] {
         var observed: [HomeFirstStep: Bool] = [:]
+        observed[.decoration] = models.avatarStyling.decorations.own != .none
         if gamesViewModel.screen == .hub {
             observed[.game] = !gamesViewModel.lastPlayed.isEmpty
         }
@@ -182,7 +197,8 @@ extension MainTabView {
             observed[.countdown] = !coupleDatesViewModel.dates.countdowns.isEmpty
         }
         if storiesViewModel.hasLoaded, let userID = identity.currentUserID {
-            observed[.story] = storiesViewModel.stories.contains { $0.authorUserID == userID }
+            observed[.camera] = cameraTabModel.hasSent
+                || storiesViewModel.stories.contains { $0.authorUserID == userID }
         }
         if topicsViewModel.hasLoadedOverview {
             // Counted for this person: a question in "waiting for partner" or "together" has their answer.

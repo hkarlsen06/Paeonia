@@ -247,6 +247,8 @@ private struct LaunchedRoot {
     let mediaAlternativeEditingService = MediaAlternativeEditingService.live()
 
     init(usesClerk: Bool) {
+        // Here, because the owner can't be read before the first unlock after a restart.
+        YouButtonIntroduction.prepare(isSignedIn: UserDefaultsRootDeviceOwnerStore().ownerUserID != nil)
         if usesClerk {
             Task.detached(priority: .utility) {
                 AppStoragePrivacy.prepareBackgroundWork()
