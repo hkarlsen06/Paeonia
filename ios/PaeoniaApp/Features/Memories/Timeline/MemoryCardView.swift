@@ -14,6 +14,16 @@ nonisolated enum MemoryDateStyle {
         .year()
 }
 
+nonisolated extension MemorySnapshot {
+    /// The title is the memory's own day, as Kamera fills it in, so the page and the card leave out the date
+    /// beside it. The partner may have written it in the app's other language.
+    var isTitledWithItsDate: Bool {
+        guard let title = title?.trimmedNonEmpty, title.contains(where: \.isNumber) else { return false }
+        return [Locale.current, Locale(identifier: "nb_NO"), Locale(identifier: "en_US"), Locale(identifier: "en_GB")]
+            .contains { displayDate.formatted(MemoryDateStyle.long.locale($0)) == title }
+    }
+}
+
 /// Memories and Our places share the same picture column. Long labels can use
 /// the whole width without replacing the media view when text size changes.
 struct MemoryCardPreview<Details: View, Picture: View>: View {
@@ -75,10 +85,12 @@ struct MemoryCardView: View {
 
     private var textContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            Text(record.snapshot.displayDate.formatted(MemoryDateStyle.short))
-                .font(PaeoniaTypography.caption.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(.paeoniaTextSecondary)
+            if !record.snapshot.isTitledWithItsDate {
+                Text(record.snapshot.displayDate.formatted(MemoryDateStyle.short))
+                    .font(PaeoniaTypography.caption.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
 
             title
             if let notePreview {
@@ -151,7 +163,10 @@ struct MemoryCardView: View {
         let title = record.snapshot.isUnavailable
             ? String(localized: .memoriesUnavailableHere)
             : record.snapshot.title?.trimmedNonEmpty
-        var parts = [title, record.snapshot.displayDate.formatted(MemoryDateStyle.short)].compactMap { $0 }
+        let date = record.snapshot.isTitledWithItsDate
+            ? nil
+            : record.snapshot.displayDate.formatted(MemoryDateStyle.short)
+        var parts = [title, date].compactMap { $0 }
         if let preview = notePreview {
             parts.append(preview)
         }

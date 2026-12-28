@@ -358,18 +358,19 @@ extension MemoryDetailView {
 
     private func header(for record: MemoryRecord) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            Group {
-                if let place = record.snapshot.place {
-                    let day = record.snapshot.displayDate.formatted(MemoryDateStyle.long)
-                    Text(verbatim: "\(day) · \(place.nameAndCity)")
-                } else {
-                    Text(record.snapshot.displayDate.formatted(MemoryDateStyle.long))
-                }
+            let dateAndPlace = [
+                record.snapshot.isTitledWithItsDate
+                    ? nil
+                    : record.snapshot.displayDate.formatted(MemoryDateStyle.long),
+                record.snapshot.place?.nameAndCity
+            ].compactMap(\.self)
+            if !dateAndPlace.isEmpty {
+                Text(verbatim: dateAndPlace.joined(separator: " · "))
+                    .font(.subheadline.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.paeoniaMemory)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.subheadline.weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(.paeoniaMemory)
-            .fixedSize(horizontal: false, vertical: true)
 
             if let visit = visit(for: record) {
                 Text(.memoriesDetailVisit(visit.dateRangeText()))

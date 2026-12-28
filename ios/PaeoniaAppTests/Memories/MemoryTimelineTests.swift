@@ -49,6 +49,17 @@ struct MemoryTimelineTests {
         #expect(MemoryTimeline.parseLocalDate("2026-06-30") != nil)
     }
 
+    /// The date line goes when the title is that same day, also when the partner's app is in the other language.
+    @Test(arguments: [
+        ("28. desember 2026", true), ("December 28, 2026", true), ("28 December 2026", true),
+        ("27. desember 2026", false), ("28. desember 2025", false), ("28. desember 2026 på hytta", false),
+        ("Hytta ved vannet", false)
+    ])
+    func titleIsTheMemorysOwnDate(title: String, expected: Bool) {
+        let record = makeRecord(date: "2026-12-28", createdAt: 100, title: title)
+        #expect(record.snapshot.isTitledWithItsDate == expected)
+    }
+
     /// Opening the edit form and saving without touching the date must keep the date.
     /// The form used to seed its picker with UTC midnight, which is the previous evening
     /// west of UTC, so every save there moved the memory back a day.
@@ -91,6 +102,7 @@ struct MemoryTimelineTests {
     private func makeRecord(
         date: String,
         createdAt: TimeInterval,
+        title: String = "Memory",
         syncStatus: SyncRecordStatus = .clean,
         moderationStatus: MemoryModerationStatus = .visible,
         deletedAt: Date? = nil
@@ -101,7 +113,7 @@ struct MemoryTimelineTests {
                 ownerUserID: UUID(),
                 memoryID: UUID(),
                 coupleID: UUID(),
-                title: "Memory",
+                title: title,
                 memoryDate: date,
                 place: nil,
                 createdByUserID: UUID(),
