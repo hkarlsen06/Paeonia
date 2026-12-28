@@ -2,7 +2,8 @@ import XCTest
 
 /// The couple chat ("Just us") through the real root, with only the chat's remote endpoint
 /// replaced: its card is pinned at the top of Chats, it opens the chat, and a sent message
-/// comes back to the card as its newest line. The same chat then slides over a game in progress.
+/// comes back to the card as its newest line. A picture from the camera tab reaches the same chat,
+/// which then slides over a game in progress.
 final class CoupleChatJourneyUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -10,7 +11,7 @@ final class CoupleChatJourneyUITests: XCTestCase {
 
     @MainActor
     func testSendingAMessageFromChatsAndFromOverAGameKeepsTheUnfinishedWord() throws {
-        let app = launchApp()
+        let app = try launchApp()
 
         // With five tabs the system tab bar drops the tabs' identifiers, so Chats is found by its place.
         let tabs = app.tabBars.firstMatch
@@ -40,8 +41,36 @@ final class CoupleChatJourneyUITests: XCTestCase {
 
         attach(app, named: "Just us pinned with the newest message")
 
+        sendFromTheCamera(in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let picture = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "NOT label CONTAINS %@", "Dinner at eight?"), object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [picture], timeout: 10), .completed, card.debugDescription)
+
         tabs.buttons.element(boundBy: 3).tap()
         sendFromOverAGame(in: app)
+    }
+
+    /// Takes a picture in the camera tab, ticks only "Just us", and goes back to Chats. Nothing is
+    /// ticked to begin with, so it can't be sent before the person has chosen.
+    @MainActor
+    private func sendFromTheCamera(in app: XCUIApplication) {
+        let tabs = app.tabBars.firstMatch
+        tabs.buttons.element(boundBy: 2).tap()
+        let shutter = app.descendants(matching: .any)["story.composer.shutter"].firstMatch
+        XCTAssertTrue(shutter.waitForExistence(timeout: 10), app.debugDescription)
+        shutter.tap()
+        let share = app.buttons["story.composer.share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10), app.debugDescription)
+        share.tap()
+        let send = app.buttons["camera.send.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(send.isEnabled)
+        app.buttons["camera.send.justUs"].tap()
+        attach(app, named: "Send to with Just us ticked")
+        send.tap()
+        XCTAssertTrue(shutter.waitForExistence(timeout: 10), app.debugDescription)
+        tabs.buttons.element(boundBy: 1).tap()
     }
 
     /// A swipe in from the right edge pulls the chat over a game in progress, and its back
@@ -88,11 +117,19 @@ final class CoupleChatJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchApp() -> XCUIApplication {
+    private func launchApp() throws -> XCUIApplication {
         let app = XCUIApplication()
+        // A simulator has no camera, so the viewfinder shows this picture instead.
+        let picture = FileManager.default.temporaryDirectory.appending(path: "camera.png")
+        let size = CGSize(width: 90, height: 160)
+        try UIGraphicsImageRenderer(size: size).pngData { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }.write(to: picture)
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-game-conversation"
         app.launchArguments += [
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-paeonia-scenario-hide-controls", "YES",
+            "-paeonia-scenario-camera-picture", picture.path,
         ]
         app.launch()
         return app
