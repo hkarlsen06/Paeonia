@@ -47,7 +47,11 @@ struct CameraSendSheet: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { sendButton }
         .paeoniaScreenBackground()
         .paeoniaBanner(bannerCenter)
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.fraction(0.82), .large])
+        // No taller than the rows need, so the picture shows above them.
+        .presentationDetents(
+            dynamicTypeSize.isAccessibilitySize
+                ? [.large] : [.fraction(camera.questions.isEmpty ? 0.6 : 0.82), .large]
+        )
         .presentationDragIndicator(.visible)
         .presentationBackground(.paeoniaBackgroundPrimary)
         .interactiveDismissDisabled(isSending)

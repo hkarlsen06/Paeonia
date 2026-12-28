@@ -18,7 +18,7 @@
     /// list here.
     static let allCases: [DeveloperScenario] =
       [gamePresenceControls, accessibilityColors, gameChatPreviews]
-      + app + appGate + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + newMemory + inviter
+      + app + appGate + visits + accessNotices + firstSteps + camera + topics + topicRounds + memoriesMap + newMemory + inviter
       + waitingLetter + dailyCard + dailyExchange
       + answerStates + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
