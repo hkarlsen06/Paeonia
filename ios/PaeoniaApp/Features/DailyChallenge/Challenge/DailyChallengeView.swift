@@ -36,6 +36,7 @@ struct DailyChallengeScreen: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.threadChatContext) var chatContext
 
     /// The earlier days under today's list. Built once the signed-in user is known, and
@@ -92,6 +93,8 @@ struct DailyChallengeScreen: View {
             .task(id: viewModel.participants.currentUserID) {
                 await loadEarlierDays()
             }
+            // Runs again on every way back here: from a chat, another tab or another app.
+            .task(id: scenePhase) { await refreshUnopenedAnswers() }
             // A new day turns yesterday's questions into earlier days.
             .onChange(of: viewModel.snapshot.coupleDayID) {
                 Task { await reloadEarlierDays() }
@@ -237,6 +240,11 @@ struct DailyChallengeScreen: View {
 
     private func reloadEarlierDays() async {
         await historyViewModel?.load()
+    }
+
+    private func refreshUnopenedAnswers() async {
+        guard scenePhase == .active else { return }
+        await historyViewModel?.refreshUnopenedAnswers()
     }
 
     /// Builds the earlier-days view model for the signed-in user (once, and again if the

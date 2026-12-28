@@ -20,7 +20,7 @@
       [gamePresenceControls, accessibilityColors, gameChatPreviews]
       + app + appGate + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + newMemory + inviter
       + waitingLetter + dailyCard + dailyExchange
-      + lookBack + recap
+      + answerStates + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
       + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + viewOnce
       + questionReveal + problemReports + ownMark + chatHistory + encryption + openWhen + hiddenLetter + flower

@@ -181,4 +181,72 @@ struct QuestionsTabContentTests {
         #expect(own.body == "My answer")
         #expect(!own.isSealed)
     }
+
+    /// The card shows the same icon for an answer as for a message.
+    @Test func anAnswerShowsWhoSentItAndWhetherItWasSeen() throws {
+        let participants = DailyChallengeParticipants(partnerDisplayName: "Robin")
+        func question(partnerDelay: TimeInterval, seen: Bool = true) -> DailyChallengeQuestion {
+            previewHistoryQuestion(
+                localDate: "2026-06-27", prompt: "Question", ownText: "Mine", partnerText: "Theirs",
+                partnerAnswerDelay: partnerDelay, partnerAnswerSeen: seen
+            )
+        }
+        func status(_ question: DailyChallengeQuestion, hasUnreadChat: Bool = false) throws -> ThreadChatStatus? {
+            let preview = question.answerPreview(participants: participants, seen: [], hasUnreadChat: hasUnreadChat)
+            return try #require(preview).status
+        }
+        // The user answered last.
+        var mine = question(partnerDelay: -60)
+        #expect(try status(mine) == .sent)
+        #expect(try status(mine, hasUnreadChat: true) == nil)
+        #expect(try status(question(partnerDelay: -60, seen: false)) == nil)
+        mine.ownAnswerSeenByPartnerAt = now
+        #expect(try status(mine) == .opened)
+
+        // The partner has not answered yet.
+        let waiting = DailyChallengeQuestion(
+            id: UUID(), coupleDayID: UUID(), coupleID: mine.coupleID, localDate: mine.localDate,
+            effectiveLocalDate: mine.effectiveLocalDate, startsAt: mine.startsAt, endsAt: mine.endsAt,
+            status: .active, questionID: UUID(), questionVersionID: UUID(), questionKey: "test",
+            prompt: "Question", shortPrompt: "Question", answerKinds: [.text], ownAnswer: mine.ownAnswer,
+            partnerAnswer: nil, canViewPartnerAnswer: false, ownAnswerDetail: mine.ownAnswerDetail,
+            partnerAnswerDetail: nil, isCurrentDay: true
+        )
+        #expect(try status(waiting) == .sent)
+
+        // The partner answered last. That they saw the user's answer says nothing here.
+        var theirs = question(partnerDelay: 60, seen: false)
+        theirs.ownAnswerSeenByPartnerAt = now
+        #expect(try status(theirs) == .received)
+        theirs.partnerAnswerSeenAt = now
+        #expect(try status(theirs) == .read)
+    }
+
+    @MainActor
+    @Test func aMessageNewerThanTheAnswersKeepsItsOwnState() async throws {
+        let viewModel = DailyChallengeViewModel(
+            service: PreviewDailyChallengeService(), draftStore: InMemoryDailyChallengeDraftStore(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
+        var question = previewHistoryQuestion(
+            localDate: "2026-06-27", prompt: "Question", ownText: "Mine", partnerText: "Theirs", partnerAnswerDelay: -60
+        )
+        await viewModel.configure(participants: DailyChallengeParticipants(
+            currentUserID: TestDailyChallengeIDs.currentUser, coupleID: question.coupleID
+        ))
+        question.ownAnswerSeenByPartnerAt = now
+        #expect(viewModel.conversationPreview(for: question)?.status == .opened)
+
+        let sentAt = question.latestAnswerDate.addingTimeInterval(60)
+        var chat = ThreadChatSummary(
+            threadID: UUID(), coupleID: question.coupleID, subject: .question(question.questionID),
+            createdAt: sentAt, updatedAt: sentAt, lastMessageID: UUID(), lastMessageAt: sentAt,
+            lastMessageSenderUserID: TestDailyChallengeIDs.currentUser, lastMessageBody: "Hi"
+        )
+        chat.lastMessageOpened = false
+        viewModel.applyThreadSummaries([chat])
+        let preview = try #require(viewModel.conversationPreview(for: question))
+        #expect(preview.status == .sent)
+        #expect(!preview.isAnswer)
+    }
 }

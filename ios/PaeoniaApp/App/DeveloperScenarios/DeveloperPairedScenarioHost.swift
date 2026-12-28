@@ -106,17 +106,13 @@
       return TodaysQuestionOpeningStore(defaults: defaults)
     }()
 
-    /// Scenarios that show the answer flow on its own, for today's question.
-    private static func opensAnswerFlow(_ scenario: DeveloperScenario) -> Bool {
-      scenario == .questionAnswerFlow || scenario == .questionAnswerFlowLoading
-        || scenario == .questionPartnerAnswersMeanwhile
-        || scenario == .questionPartnerWriting || scenario == .questionPartnerSkips
-    }
-
     private static func makeDailyChallengeViewModel(
       scenario: DeveloperScenario,
       operationProvider: DeveloperScenarioOperationProvider
     ) -> DailyChallengeViewModel {
+      if DeveloperScenario.answerStates.contains(scenario) {
+        return DeveloperAnswerStatesFixture.viewModel(for: scenario, operationProvider: operationProvider)
+      }
       let pendingOperationStore: any PendingSyncOperationPersisting =
         scenario == .questionsOfflineQueued
         ? DeveloperOfflineDailyOperationStore()
@@ -254,6 +250,7 @@
             recapViewModel: DeveloperRecapFixture.model(for: scenario),
             homeMapTiles: mapTiles, partnerStatusModel: DeveloperPartnerStatusFixture.model(for: scenario),
             partnerPresenceModel: PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway()),
+            topicsViewModel: DeveloperAnswerStatesFixture.topics(for: scenario),
             reactionStore: reactionStore
           ),
           // Past the first day with a saved card, for the `home-first-steps` scenarios.
@@ -379,8 +376,16 @@
       scenario == .youTab || DeveloperScenario.ownMarkTabs.contains(scenario)
     }
 
+    /// Scenarios that show the answer flow on its own, for today's question.
+    fileprivate static func opensAnswerFlow(_ scenario: DeveloperScenario) -> Bool {
+      scenario == .questionAnswerFlow || scenario == .questionAnswerFlowLoading
+        || scenario == .questionPartnerAnswersMeanwhile
+        || scenario == .questionPartnerWriting || scenario == .questionPartnerSkips
+    }
+
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
       if isAboutYouTab(scenario) { return .settings }
+      if DeveloperScenario.answerStates.contains(scenario) { return .questions }
       return switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
         .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow, .questionAnswerFlowLoading,

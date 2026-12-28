@@ -16,7 +16,9 @@
         private var hiddenExchanges: [UUID: UUID]
         private var hidingTips: [UUID: UUID]
 
-        init(hiddenExchanges: [UUID: UUID] = [:], hidingTips: [UUID: UUID] = [:]) {
+        init(summaries: [UUID: [ThreadChatSummary]] = [:], hiddenExchanges: [UUID: UUID] = [:],
+             hidingTips: [UUID: UUID] = [:]) {
+            storedSummaries = summaries
             self.hiddenExchanges = hiddenExchanges
             self.hidingTips = hidingTips
         }

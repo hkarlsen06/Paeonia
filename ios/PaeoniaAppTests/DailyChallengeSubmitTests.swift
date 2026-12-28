@@ -70,6 +70,8 @@ struct DailyChallengeSubmitTests {
         viewModel.setDraftText("Thinking of you", for: question.id)
         await viewModel.submitAnswer(for: question)
         #expect(viewModel.homeCardState.kind == .complete)
+        // Its card in Chats never says "sent" while the answer is only on this phone.
+        #expect(viewModel.conversationPreview(for: question) == nil)
         let queued = try await pendingStore.inFlightOperations(
             ownerUserID: TestDailyChallengeIDs.currentUser, kind: .submitDailyAnswer
         )

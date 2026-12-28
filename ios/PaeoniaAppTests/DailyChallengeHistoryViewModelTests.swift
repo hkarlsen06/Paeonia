@@ -123,6 +123,44 @@ struct DailyChallengeHistoryViewModelTests {
         await load.value
         #expect(viewModel.state == .failed(.offline))
     }
+
+    // MARK: - Answers the partner has not opened
+
+    /// The history is read once, so the partner can open an answer after that.
+    @MainActor
+    @Test func anAnswerThePartnerHasOpenedSinceTheHistoryWasReadSaysSo() async throws {
+        var opened = makeQuestion(localDate: Self.day1, partnerAnswered: true)
+        opened.ownAnswerSeenByPartnerAt = HistoryTestIDs.startsAt
+        let waiting = makeQuestion(localDate: Self.day2, partnerAnswered: true)
+        let offline = makeQuestion(localDate: Self.day2, partnerAnswered: true)
+        let asked = Asked()
+        let service = GatedHistoryService()
+        let viewModel = DailyChallengeHistoryViewModel(
+            service: service, currentUserID: HistoryTestIDs.currentUser,
+            readRounds: { question in
+                asked.ids.insert(question.id)
+                guard question.id == waiting.id else { return nil }
+                var current = question
+                current.ownAnswerSeenByPartnerAt = HistoryTestIDs.startsAt
+                return [current]
+            }
+        )
+        let load = Task { await viewModel.load() }
+        await waitUntil { await service.loadHistoryCount == 1 }
+        await service.finish(call: 0, with: .success([opened, waiting, offline]))
+        await load.value
+
+        await viewModel.refreshUnopenedAnswers()
+        #expect(asked.ids == [waiting.id, offline.id])
+        let questions = Dictionary(uniqueKeysWithValues: viewModel.questions.map { ($0.id, $0) })
+        #expect(try #require(questions[waiting.id]).partnerHasOpenedOwnAnswer)
+        #expect(try #require(questions[offline.id]).waitsForPartnerToOpen)
+    }
+}
+
+@MainActor
+private final class Asked {
+    var ids: Set<UUID> = []
 }
 
 // MARK: - Fixtures
@@ -133,7 +171,7 @@ private enum HistoryTestIDs {
 }
 
 /// A question the current user answered on `localDate`.
-private func makeQuestion(localDate: String) -> DailyChallengeQuestion {
+private func makeQuestion(localDate: String, partnerAnswered: Bool = false) -> DailyChallengeQuestion {
     let ownAnsweredAt = MemoryTimeline.parseLocalDate(localDate)?.addingTimeInterval(43_200)
     return DailyChallengeQuestion(
         id: UUID(),
@@ -151,7 +189,9 @@ private func makeQuestion(localDate: String) -> DailyChallengeQuestion {
         shortPrompt: "A small moment today",
         answerKinds: [.text],
         ownAnswer: ownAnsweredAt.map { DailyQuestionAnswerSummary(id: UUID(), answeredAt: $0) },
-        partnerAnswer: nil,
+        partnerAnswer: partnerAnswered ? ownAnsweredAt.map {
+            DailyQuestionAnswerSummary(id: UUID(), answeredAt: $0.addingTimeInterval(-60))
+        } : nil,
         canViewPartnerAnswer: false,
         ownAnswerDetail: nil,
         partnerAnswerDetail: nil,

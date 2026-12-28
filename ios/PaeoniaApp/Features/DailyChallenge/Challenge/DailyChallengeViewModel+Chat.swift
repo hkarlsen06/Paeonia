@@ -4,7 +4,15 @@ extension DailyChallengeViewModel {
     /// Builds the view model for the earlier days on the Questions tab, sharing this
     /// screen's service and current identity.
     func makeHistoryViewModel() -> DailyChallengeHistoryViewModel {
-        DailyChallengeHistoryViewModel(service: service, currentUserID: currentUserID)
+        DailyChallengeHistoryViewModel(
+            service: service, currentUserID: currentUserID,
+            readRounds: { [chatService, currentUserID] question in
+                guard let currentUserID else { return nil }
+                return try? await chatService.refreshRounds(
+                    ownerUserID: currentUserID, coupleID: question.coupleID, questionID: question.questionID
+                )?.rounds()
+            }
+        )
     }
 
     /// Reads a question's chat before its screen opens, so the screen's first frame
@@ -54,7 +62,10 @@ extension DailyChallengeViewModel {
     }
 
     func conversationPreview(for question: DailyChallengeQuestion) -> DailyRowPreview? {
-        let answerPreview = question.answerPreview(participants: participants, seen: seenPartnerAnswerIDs)
+        let answerPreview = question.answerPreview(
+            participants: participants, seen: seenPartnerAnswerIDs,
+            hasUnreadChat: question.isChatAvailable && hasUnreadChat(for: question.questionID)
+        )
         if question.isChatAvailable, let summary = threadSummary(for: question.questionID),
            let preview = summary.lastMessagePreview,
            (summary.lastMessageAt ?? .distantPast) >= question.latestAnswerDate

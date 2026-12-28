@@ -99,7 +99,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     }
 }
 
-/// Where a chat's newest message stands, for the icon on its card.
+/// Where a chat's newest message stands, or a question's newest answer, for the icon on its card.
 nonisolated enum ThreadChatStatus: Equatable, Sendable {
     /// The user's own, which the partner has not opened.
     case sent

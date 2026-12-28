@@ -65,10 +65,13 @@
 
   /// A shelf of two topics, one of them the private topic Flirt, kept in memory.
   enum DeveloperTopicsFixture {
-    static func viewModel(consented: Bool) -> TopicsViewModel {
+    /// Without `overview`, the shelf has its two topics.
+    static func viewModel(
+      consented: Bool, language: String = "en", overview: RemoteTopicsOverview? = nil
+    ) -> TopicsViewModel {
       TopicsViewModel(
-        gateway: DeveloperTopicsGateway(consented: consented), cache: DeveloperTopicsCache(),
-        locale: Locale(identifier: "en")
+        gateway: DeveloperTopicsGateway(consented: consented, overview: overview), cache: DeveloperTopicsCache(),
+        locale: Locale(identifier: language)
       )
     }
 
@@ -95,13 +98,15 @@
 
   private actor DeveloperTopicsGateway: TopicsGateway {
     private var consented: Bool
+    private let overview: RemoteTopicsOverview?
 
-    init(consented: Bool) {
+    init(consented: Bool, overview: RemoteTopicsOverview?) {
       self.consented = consented
+      self.overview = overview
     }
 
     func loadOverview() -> RemoteTopicsOverview {
-      DeveloperTopicsFixture.overview(consented: consented)
+      overview ?? DeveloperTopicsFixture.overview(consented: consented)
     }
 
     func loadTopic(key _: String) throws -> RemoteTopicDetail {

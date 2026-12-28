@@ -22,6 +22,8 @@
       case streakSaveDay
       /// Like `unanswered`, but a visit ended yesterday, and the streak needs both partners by tonight.
       case dayAfterVisit
+      /// Every state of a question's card on the Chats tab. All its questions are in `today`.
+      case answerStates
 
       static func mode(for scenario: DeveloperScenario) -> Mode {
         switch scenario {
@@ -81,7 +83,7 @@
           snapshot: .empty(currentUserID: currentUserID),
           streak: .none
         )
-      case .unanswered, .homeLaunch, .homeLaunchAnswered, .partnerAnswersMeanwhile, .partnerWriting:
+      case .unanswered, .homeLaunch, .homeLaunchAnswered, .partnerAnswersMeanwhile, .partnerWriting, .answerStates:
         return try await todayLandingQueuedAnswers(currentUserID: currentUserID)
       case .streakSaveDay, .dayAfterVisit:
         let loaded = try await todayLandingQueuedAnswers(currentUserID: currentUserID)
@@ -223,7 +225,7 @@
     }
 
     func loadHistory(currentUserID: UUID) async throws -> [DailyChallengeQuestion] {
-      try await base.loadHistory(currentUserID: currentUserID)
+      mode == .answerStates ? [] : try await base.loadHistory(currentUserID: currentUserID)
     }
 
     func loadStreak() -> CoupleStreak {

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The icon for where the chat's newest message stands, at the end of a chat card.
-/// Arrows are the user's own messages and bubbles the partner's, filled until someone opens them.
+/// The icon for where the chat's newest message or answer stands, at the end of a chat card.
+/// Arrows are the user's own and bubbles the partner's, filled until someone opens them.
 /// After a call it is a phone, with an arrow out when the user called and in when the partner did.
-/// Something new that is not the newest message, such as an answer, shows a dot.
+/// Something new that is not the newest, such as a message under the user's own answer, shows a dot.
 struct ChatRowAccessory: View {
     let isUnread: Bool
     let status: ThreadChatStatus?

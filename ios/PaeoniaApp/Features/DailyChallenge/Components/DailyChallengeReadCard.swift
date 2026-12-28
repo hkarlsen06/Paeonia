@@ -40,6 +40,7 @@ struct DailyChallengeReadCard: View {
     var topicTitle: String?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var iconRoom: CGFloat = 26
 
     /// A question the partner answered that the user can still answer to reveal the
     /// reply. When sending, the row shows the "saved, sending" preview instead, so this
@@ -128,7 +129,11 @@ struct DailyChallengeReadCard: View {
     }
 
     private var promptText: some View {
-        Text(question.prompt)
+        promptText(Text(question.prompt))
+    }
+
+    private func promptText(_ text: Text) -> some View {
+        text
             .font(PaeoniaTypography.bodyEmphasis)
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,7 +160,7 @@ struct DailyChallengeReadCard: View {
 
     /// Who has answered, what's next and the date on one line, then the question over the whole width,
     /// then the answer or the chat's newest message with the icon. Without one, the icon goes after
-    /// the question, so the card is only as tall as the question.
+    /// the question's last word, so the card is only as tall as the question.
     private var stageRows: some View {
         let hasPreviewLine = visiblePreview != nil && !isAnswerable
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
@@ -170,12 +175,16 @@ struct DailyChallengeReadCard: View {
             }
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 if shortStatusText != nil { topicTitleText }
-                HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
-                    promptText
-                    if !hasPreviewLine { accessory }
+                if isAnswerable {
+                    promptWithIcon
+                } else {
+                    HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                        promptText
+                        if !hasPreviewLine { accessory }
+                    }
                 }
                 if hasPreviewLine {
-                    HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                    chatLineLayout {
                         chatLine
                             .frame(maxWidth: .infinity, alignment: .leading)
                         accessory
@@ -186,6 +195,25 @@ struct DailyChallengeReadCard: View {
             sendingMedia
                 .accessibilitySortPriority(-2)
         }
+    }
+
+    /// The question with the icon in the card's corner. An empty picture after the last word keeps
+    /// only that line clear of the icon, so the question wraps as it does without one.
+    private var promptWithIcon: some View {
+        // swiftlint:disable:next accessibility_label_for_image
+        let room = Text(Image(size: CGSize(width: iconRoom, height: 1)) { _ in })
+        return ZStack(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
+            promptText(Text("\(Text(verbatim: question.prompt))\u{A0}\(room)"))
+                .accessibilityLabel(Text(verbatim: question.prompt))
+            accessory
+        }
+    }
+
+    /// An answer's line keeps the height it has without the icon, and a message's wraps beside it.
+    private var chatLineLayout: AnyLayout {
+        visiblePreview?.isAnswer == true
+            ? AnyLayout(TextBesideIconLayout(spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12))
     }
 
     /// A photo or voice note that is still sending, from the phone's own copy.
@@ -263,6 +291,9 @@ struct DailyChallengeReadCard: View {
                     .accessibilityHidden(statusText != nil)
                 Spacer(minLength: PaeoniaSpacing.space12)
                 accessory
+                    // Large text makes the icon taller than the avatars. An answer's card had none
+                    // before, so the icon stands out over the line instead of making the card taller.
+                    .frame(height: isAnswerable || visiblePreview?.isAnswer == true ? DailyAnswerersView.size : nil)
             }
             if let statusText {
                 statusText
@@ -288,9 +319,11 @@ extension DailyChallengeReadCard {
         return preview?.body.trimmedNonEmpty == nil ? nil : preview
     }
 
-    /// The chat's icon, while the row shows the chat's newest message.
+    /// The icon for the newest message or answer. Nothing while the user's answer is still on
+    /// this phone. The partner's answer the user can't read yet is new until they answer too.
     fileprivate var chatStatus: ThreadChatStatus? {
-        isAnswerable || sending != nil ? nil : visiblePreview?.status
+        guard sending == nil else { return nil }
+        return isAnswerable ? .received : visiblePreview?.status
     }
 
     fileprivate func previewLine(_ preview: DailyRowPreview, spoken: String) -> some View {
@@ -346,6 +379,34 @@ extension DailyChallengeReadCard {
     }
 }
 
+/// One text with an icon at its end, on the text's last line. The text gives up width to the icon
+/// and keeps the height it has alone, so it shortens where it would have wrapped once more.
+private struct TextBesideIconLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let text = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        else { return .zero }
+        return CGSize(width: proposal.width ?? text.width, height: text.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard let text = subviews.first else { return }
+        let icon = subviews.dropFirst().first
+        let iconSize = icon?.dimensions(in: .unspecified)
+        let textSize = ProposedViewSize(
+            width: bounds.width - (iconSize.map { $0.width + spacing } ?? 0), height: bounds.height
+        )
+        text.place(at: bounds.origin, proposal: textSize)
+        guard let icon, let iconSize else { return }
+        let baseline = text.dimensions(in: textSize)[.lastTextBaseline]
+        icon.place(
+            at: CGPoint(x: bounds.maxX - iconSize.width, y: bounds.minY + baseline - iconSize[.lastTextBaseline]),
+            proposal: .unspecified
+        )
+    }
+}
+
 /// Both people's avatars side by side. Whoever has answered gets a check and full
 /// color; whoever hasn't is faded.
 private struct DailyAnswerersView: View {
@@ -354,7 +415,7 @@ private struct DailyAnswerersView: View {
     var hasPendingOwnAnswer = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let size: CGFloat = 26
+    static let size: CGFloat = 26
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
@@ -377,7 +438,7 @@ private struct DailyAnswerersView: View {
     }
 
     private func avatar(photo: UUID?, name: String, tint: Color, isCurrentUser: Bool, answered: Bool) -> some View {
-        PaeoniaCoupleAvatar(mediaAssetID: photo, name: name, tint: tint, size: size, isCurrentUser: isCurrentUser)
+        PaeoniaCoupleAvatar(mediaAssetID: photo, name: name, tint: tint, size: Self.size, isCurrentUser: isCurrentUser)
             .opacity(answered ? 1 : PaeoniaShade.dense.rawValue)
             .overlay(alignment: .bottomTrailing) {
                 if answered {

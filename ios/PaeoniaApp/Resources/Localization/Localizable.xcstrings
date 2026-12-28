@@ -11558,7 +11558,7 @@
       }
     },
     "chats.status.opened" : {
-      "comment" : "VoiceOver, after the person's own newest message on a chat card, once the partner has opened it. The card shows a hollow arrow.",
+      "comment" : "VoiceOver, after the person's own newest message or answer on a chat card, once the partner has opened it. The card shows a hollow arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -11594,7 +11594,7 @@
       }
     },
     "chats.status.sent" : {
-      "comment" : "VoiceOver, after the person's own newest message on a chat card, while the partner has not opened it. The card shows a filled arrow.",
+      "comment" : "VoiceOver, after the person's own newest message or answer on a chat card, while the partner has not opened it. The card shows a filled arrow.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

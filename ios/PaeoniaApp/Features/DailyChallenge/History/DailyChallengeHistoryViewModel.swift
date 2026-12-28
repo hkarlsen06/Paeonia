@@ -22,6 +22,8 @@ final class DailyChallengeHistoryViewModel {
     }
 
     private let service: any DailyChallengeServicing
+    /// Reads every day of one question from the server. Nil when the read fails.
+    private let readRounds: (DailyChallengeQuestion) async -> [DailyChallengeQuestion]?
     let currentUserID: UUID?
     #if DEBUG
     private let logger = Logger(
@@ -38,9 +40,13 @@ final class DailyChallengeHistoryViewModel {
     /// earlier never writes after it, so a slow older read can't overwrite a newer one.
     private var lastAppliedLoad = 0
 
-    init(service: any DailyChallengeServicing, currentUserID: UUID?) {
+    init(
+        service: any DailyChallengeServicing, currentUserID: UUID?,
+        readRounds: @escaping (DailyChallengeQuestion) async -> [DailyChallengeQuestion]? = { _ in nil }
+    ) {
         self.service = service
         self.currentUserID = currentUserID
+        self.readRounds = readRounds
     }
 
     /// Whether a screen that appears should start a load: nothing has loaded yet, or the
@@ -87,6 +93,28 @@ final class DailyChallengeHistoryViewModel {
             guard !error.isCancellation else { return }
             guard loadNumber > lastAppliedLoad else { return }
             showLoadFailure(error)
+        }
+    }
+
+    /// How many answers one visit asks about. The partner sees an answer as they give their own,
+    /// so only the ones the user gave last can wait.
+    private static let unopenedAnswerLimit = 5
+
+    /// Asks whether the partner has opened the newest answers they had not opened when the history
+    /// was read. The history isn't live, so without this a card could say for days that they
+    /// haven't. Today's questions are live and don't need it.
+    func refreshUnopenedAnswers() async {
+        let unopened = questions.filter(\.waitsForPartnerToOpen)
+            .sorted { $0.latestAnswerDate > $1.latestAnswerDate }
+            .prefix(Self.unopenedAnswerLimit)
+        for question in unopened {
+            let rounds = await readRounds(question)
+            guard !Task.isCancelled else { return }
+            guard let openedAt = rounds?.first(where: { $0.id == question.id })?.ownAnswerSeenByPartnerAt,
+                  case .content(var current) = state, let index = current.firstIndex(where: { $0.id == question.id })
+            else { continue }
+            current[index].ownAnswerSeenByPartnerAt = openedAt
+            state = .content(current)
         }
     }
 
