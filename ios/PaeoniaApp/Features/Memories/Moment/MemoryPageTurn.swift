@@ -19,7 +19,10 @@ struct MemoryPageTurn: View {
         if let form = run.formPicture {
             let frame = run.formFrame
             ZStack(alignment: .topLeading) {
-                Color.paeoniaShadow.paeoniaShade(.medium).opacity(1 - MemoryMomentScore.share(time, of: 0...0.45))
+                // An iPad fades the form's own shade beside the page.
+                if frame.width >= window.width {
+                    Color.paeoniaShadow.paeoniaShade(.medium).opacity(1 - MemoryMomentScore.share(time, of: 0...0.45))
+                }
                 Color.white
                     .frame(width: window.width, height: window.height)
                     .colorEffect(
