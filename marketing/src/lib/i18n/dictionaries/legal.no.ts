@@ -132,7 +132,7 @@ export const legalNo = {
       description: 'Slik samler Paeonia inn, bruker, deler og beskytter personopplysninger.',
     },
     title: 'Personvern',
-    updated: 'Sist oppdatert 27. desember 2026',
+    updated: 'Sist oppdatert 28. desember 2026',
     sections: [
       {
         heading: 'Hvem personvernteksten gjelder for',
@@ -225,7 +225,7 @@ export const legalNo = {
           'Hvis du tillater Direkteaktiviteter, kan et spill som pågår, vises på låseskjermen og i Dynamic Island. Pushtjenesten til Apple får da hvilket spill det er og hvem sin tur det er, aldri navnet til partneren din, et trekk eller noe du har skrevet.',
           'Widgeter kan vise et bilde eller en tegning, hvor lenge dere har vært sammen, en nedtelling, rekken deres, dagens spørsmål, hvem som har tur i et spill, og batteriet til partneren din, været og klokka der partneren er, eller avstanden mellom dere. Appen lagrer en kryptert forhåndsvisning på enheten. Logger du ut, sletter kontoen eller mister tilgangen til forholdet, fjerner appen forhåndsvisningene så snart den får vite om endringen.',
           'Sjekk hva widgetene viser på hjemskjermen og låseskjermen. Når du slår på applåsen, kan ikke widgetene åpne nye private forhåndsvisninger. Det som allerede vises på skjermen, kan fortsatt være synlig. I Innstillinger velger du hva som skal vises når enheten er låst.',
-          'Paeonia legger chattene, datoene og minnene dine til i søket på iPhonen, slik at Spotlight og Siri finner dem. Indeksen blir på telefonen din, tar ikke med Flørt, og tømmes når du logger ut, forlater forholdet eller sletter kontoen. Søket inne i Paeonia leter også gjennom chattene og svarene dine på iPhonen, og det du skriver, blir der.',
+          'Paeonia legger chattene, datoene og minnene dine til i søket på iPhonen, slik at Spotlight og Siri finner dem. Indeksen blir på telefonen din, tar ikke med Flørt, og tømmes når du logger ut, forlater forholdet eller sletter kontoen. Søket inne i Paeonia leter også gjennom chattene, svarene og bildene dine på iPhonen, og det du skriver, blir der. Det lagrer en kryptert kopi av de eldre meldingene, svarene, brevene og Skrivestafett-historiene deres på telefonen, og notater om hva bildene viser, for eksempel en strand, en kake eller teksten på et skilt. Det kjenner ikke igjen ansikter. Ingenting av dette forlater telefonen eller blir med i sikkerhetskopier. Appen sletter det når du logger ut eller sletter kontoen, og når den får vite at forholdet er over.',
         ],
       },
       {

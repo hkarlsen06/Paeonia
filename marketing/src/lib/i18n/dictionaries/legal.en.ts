@@ -132,7 +132,7 @@ export const legalEn = {
       description: 'How Paeonia collects, uses, shares, and protects your personal data.',
     },
     title: 'Privacy Policy',
-    updated: 'Last updated 27 December 2026',
+    updated: 'Last updated 28 December 2026',
     sections: [
       {
         heading: 'Who this policy is for',
@@ -225,7 +225,7 @@ export const legalEn = {
           'If you allow Live Activities, a game in progress can show on your Lock Screen and in the Dynamic Island. Apple\'s push service then carries which game it is and whose turn it is, never your partner\'s name, a move or anything you wrote.',
           'Widgets can show a photo or drawing, how long you’ve been together, a countdown, your streak, today’s question, whose turn it is in a game, and your partner’s battery, weather, local time or distance from you. The app saves an encrypted preview on your device. When you sign out, delete your account or lose access to the relationship, the app clears those previews once it learns about the change.',
           'Check what your widgets show on your Home Screen and Lock Screen. Turning on App lock stops widgets from opening new private previews. A preview that’s already on screen can stay visible. You can choose what to show while your device is locked in Settings.',
-          'Paeonia adds your chats, dates and memories to search on your iPhone, so Spotlight and Siri can find them. The index stays on your phone, leaves Flirt out, and is cleared when you sign out, leave the relationship or delete your account. Search inside Paeonia also looks through your chats and answers on your iPhone, and what you type stays there.',
+          'Paeonia adds your chats, dates and memories to search on your iPhone, so Spotlight and Siri can find them. The index stays on your phone, leaves Flirt out, and is cleared when you sign out, leave the relationship or delete your account. Search inside Paeonia also looks through your chats, answers and photos on your iPhone, and what you type stays there. It keeps an encrypted copy of your older messages, answers, letters and Story Chain stories on your phone, and notes about what your photos show, such as a beach, a cake or the words on a sign. It doesn\'t recognise faces. None of this leaves your phone or goes into your backups. The app deletes it when you sign out or delete your account, and when it learns that the relationship has ended.',
         ],
       },
       {
