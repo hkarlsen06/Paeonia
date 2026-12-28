@@ -10,9 +10,10 @@ struct MemoryDetailView: View {
     let memoryID: UUID
     let currentUserID: UUID?
     let viewModel: MemoriesViewModel
-    let mediaImageProvider: (any MemoryMediaImageProviding)?
+    private let ownImageProvider: (any MemoryMediaImageProviding)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.attachmentImageProvider) private var attachmentImageProvider
     /// Names the visit the memory was made for. Nil leaves the visit out.
     @Environment(VisitsViewModel.self) private var visits: VisitsViewModel?
     /// Says which photo the partner has on screen. Nil leaves the partner's face off the photos.
@@ -42,8 +43,10 @@ struct MemoryDetailView: View {
         self.memoryID = memoryID
         self.currentUserID = currentUserID
         self.viewModel = viewModel
-        self.mediaImageProvider = mediaImageProvider
+        ownImageProvider = mediaImageProvider
     }
+
+    private var mediaImageProvider: (any MemoryMediaImageProviding)? { attachmentImageProvider ?? ownImageProvider }
 
     private var record: MemoryRecord? {
         viewModel.record(for: memoryID)
@@ -122,6 +125,7 @@ struct MemoryDetailView: View {
                     if hasMedia {
                         photoGallery(for: record, in: viewport)
                             .partnerOverlayRegion(.avoid)
+                            .memoryMomentPhoto(viewModel.moment, memoryID: memoryID)
                     }
                     details(for: record)
                         .paeoniaReadableWidth(in: proxy, alignment: .leading)
@@ -142,6 +146,7 @@ struct MemoryDetailView: View {
     private func details(for record: MemoryRecord) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             header(for: record)
+                .memoryMomentWords(viewModel.moment, memoryID: memoryID)
 
             if let summary = record.snapshot.call?.summary() {
                 Text(summary)
@@ -156,6 +161,7 @@ struct MemoryDetailView: View {
             }
 
             yourNoteSection(for: record)
+                .memoryMomentWords(viewModel.moment, memoryID: memoryID, isNote: true)
 
             MemoryCommentsSection(record: record, viewModel: viewModel)
         }
@@ -356,6 +362,14 @@ extension MemoryDetailView {
         EmojiReaction(userID: UUID(), emoji: "😂"), EmojiReaction(userID: UUID(), emoji: "😍")
     ]
 
+    /// As wide as a pill with two emoji, so a reaction that widens the pill never re-wraps the title.
+    static var reactionRoom: some View {
+        ReactionEmojis(reactions: widestPillReactions, font: .callout)
+            .reactionPill(isInteractive: false)
+            .hidden()
+            .accessibilityHidden(true)
+    }
+
     private func header(for record: MemoryRecord) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             let dateAndPlace = [
@@ -401,13 +415,9 @@ extension MemoryDetailView {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            // The reaction is on the whole memory, so it sits with its title. Its slot is as wide
-            // as a pill with two emoji, so a reaction that widens the pill never re-wraps the title.
+            // The reaction is on the whole memory, so it sits with its title.
             ZStack(alignment: .topTrailing) {
-                ReactionEmojis(reactions: Self.widestPillReactions, font: .callout)
-                    .reactionPill(isInteractive: false)
-                    .hidden()
-                    .accessibilityHidden(true)
+                Self.reactionRoom
                 ReactionControl(target: .memory(record.snapshot.memoryID))
             }
         }

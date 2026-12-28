@@ -14,8 +14,9 @@ struct NewMemoryEditor: View {
     let visitID: UUID?
     /// Whether a photo from the camera button that can't be opened comes before the form.
     let offersCameraCopy: Bool
-    /// Called with the memory's id once it is saved, before the form closes.
-    let onSaved: ((UUID) -> Void)?
+    /// Called with the memory's id once it is saved, before the form closes. Returns whether the memory's
+    /// screen opened under the form, which lets the memory's moment play (`MemoryMoment`).
+    let onSaved: ((UUID) -> Bool)?
     /// Fixed while the form is open, so the step the person is on never changes under them.
     @State private var steps: [NewMemoryStep]
     /// The steps after the first, down to the one on screen.
@@ -24,6 +25,8 @@ struct NewMemoryEditor: View {
     /// as soon as the memory is saved, so a kept draft can never save the same memory twice.
     @State private var saving: MemoryDraft?
     @State private var isSaving = false
+    /// The memory's first pictures, for its moment. Nil until they are ready.
+    @State private var momentPhotos: [UIImage]?
     @State private var isConfirmingDiscard = false
     @State private var isConfirmingDraftCancel = false
     /// The day the photos gave the draft, to take back when those photos are removed.
@@ -42,7 +45,7 @@ struct NewMemoryEditor: View {
         visitID: UUID? = nil,
         offersCameraCopy: Bool = false,
         opensAt: NewMemoryStep? = nil,
-        onSaved: ((UUID) -> Void)? = nil
+        onSaved: ((UUID) -> Bool)? = nil
     ) {
         self.viewModel = viewModel
         self.visitID = visitID
@@ -141,6 +144,13 @@ struct NewMemoryEditor: View {
                     retryDraft: retryDraft,
                     onSave: { Task { await save() } }
                 )
+                .task(id: draft.wrappedValue.media.map(\.id)) {
+                    // The person can have gone back and changed the photos.
+                    momentPhotos = nil
+                    // The Us tab's visit card opens the memory after the form, and celebrates it there.
+                    guard visitID == nil else { return }
+                    momentPhotos = await viewModel.moment.prepare(draft.wrappedValue.media)
+                }
             }
         }
         .paeoniaScreenBackground()
@@ -233,8 +243,10 @@ private extension NewMemoryEditor {
             saving = nil
             return
         }
-        onSaved?(memoryID)
-        dismiss()
+        viewModel.moment.play(
+            viewModel.record(for: memoryID), photos: momentPhotos,
+            open: { onSaved?(memoryID) ?? false }, close: { dismiss() }
+        )
     }
 
     /// Reads the day and the spots from the photos' own data. The day becomes the memory's

@@ -150,7 +150,10 @@ struct VisitMemoryFormSheet: ViewModifier {
                     Group {
                         switch form {
                         case let .new(visitID):
-                            NewMemoryEditor(viewModel: memories, visitID: visitID) { savedMemoryID = $0 }
+                            NewMemoryEditor(viewModel: memories, visitID: visitID) {
+                                savedMemoryID = $0
+                                return false
+                            }
                         case let .edit(record):
                             ExistingMemoryEditor(record: record, currentUserID: viewerID, viewModel: memories) {
                                 savedMemoryID = $0

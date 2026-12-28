@@ -19,6 +19,8 @@ final class MemoriesViewModel {
     private let imageProvider: (any MemoryMediaImageProviding)?
     private let photoSaver: any PhotoLibrarySaving
     let draftStore: any MemoryDraftStoring
+    /// Plays as a memory saved in this tab's own forms arrives on its screen.
+    let moment = MemoryMoment()
     private var localChangeSyncHandler: (@MainActor @Sendable () async -> Void)?
     #if DEBUG
     private let logger = Logger(
@@ -148,6 +150,7 @@ final class MemoriesViewModel {
     }
 
     private func resetTimeline(for coupleID: UUID?) {
+        moment.finish()
         self.coupleID = coupleID
         loadGeneration &+= 1
         queuedCacheWrite = nil
@@ -220,6 +223,7 @@ final class MemoriesViewModel {
     /// works without a connection. If a photo cannot be read, nothing is saved and the form
     /// stays put. Content is never silently dropped. Returns whether the memory was saved. A breakup,
     /// a sign-out or another couple meanwhile ends the save without a word, and the form is gone then.
+    /// The form gives the haptic for a save that went through, with its moment or without one.
     func createMemory(
         memoryID: UUID = UUID(),
         title: String,
@@ -270,7 +274,6 @@ final class MemoriesViewModel {
         // The queued create now owns the videos' files, and deletes them once they are sent.
         emptyDraft(in: slot)
         mediaPreparation.reset()
-        PaeoniaHaptics.memorySaved()
         await load()
         syncInBackground()
         return true

@@ -121,6 +121,11 @@ enum PaeoniaHaptics {
         notify(.success)
     }
 
+    /// A new memory arrives on its screen (`MemoryMoment`).
+    static func memoryArrived(_ cues: [PaeoniaHapticCue]) -> PaeoniaHapticPlayback? {
+        PaeoniaHapticPattern.play(cues: cues)
+    }
+
     /// The view owns this task, so a touch or a dismissal also stops the trailing taps.
     static func petalShowerFired(reduceMotion: Bool) async {
         notify(.success)

@@ -13,8 +13,8 @@ struct MemoriesScreen: View {
     let storyPeople: StoryPeople
     /// Guess my spot's guessed rounds, which "Our places" shows next to the memories.
     let gameRounds: GuessMySpotHistoryViewModel?
-    /// Opens the memory that a form here just saved.
-    let openSavedMemory: (UUID) -> Void
+    /// Opens the memory that a form here just saved, and returns whether it did.
+    let openSavedMemory: (UUID) -> Bool
 
     @State private var viewModel: MemoriesViewModel
     @State private var isCreating = false
@@ -48,7 +48,7 @@ struct MemoriesScreen: View {
         stories: StoriesViewModel? = nil,
         storyPeople: StoryPeople = StoryPeople(currentName: "", partnerName: ""),
         gameRounds: GuessMySpotHistoryViewModel? = nil,
-        openSavedMemory: @escaping (UUID) -> Void = { _ in }
+        openSavedMemory: @escaping (UUID) -> Bool = { _ in false }
     ) {
         self.gameRounds = gameRounds
         self.openSavedMemory = openSavedMemory
@@ -419,14 +419,14 @@ private extension MemoriesScreen {
 
     /// Opens the memory while its form still covers the screen, so it is there when the form slides
     /// away. Behind it the timeline goes to the memory's card, which can be years down the list.
-    func showSaved(_ memoryID: UUID) {
+    func showSaved(_ memoryID: UUID) -> Bool {
         // Something else can have closed the form while it saved, and then the person is elsewhere.
-        guard isCreating || isKeepingPhoto, !isShowingMap, !isShowingStories else { return }
+        guard isCreating || isKeepingPhoto, !isShowingMap, !isShowingStories else { return false }
         if let index = memoryIDs.firstIndex(of: memoryID) {
             while memoryLimit.count <= index { memoryLimit.showMore(of: memoryIDs.count) }
         }
         savedMemoryID = memoryID
-        openSavedMemory(memoryID)
+        return openSavedMemory(memoryID)
     }
 
     func showBanner(for notice: MemoriesNotice?) {

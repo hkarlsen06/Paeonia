@@ -8,8 +8,9 @@ import SwiftUI
 /// and Cancel offers to add the photo to that draft.
 struct CameraMemoryEditor: View {
     let viewModel: MemoriesViewModel
-    /// Called with the memory's id once it is saved, before the form closes.
-    var onSaved: (UUID) -> Void = { _ in }
+    /// Called with the memory's id once it is saved, before the form closes. Returns whether the memory's
+    /// screen opened under the form, which lets the memory's moment play (`MemoryMoment`).
+    var onSaved: (UUID) -> Bool = { _ in false }
 
     /// The saved photo, shown while the sheet closes.
     @State private var saving: MemoryDraft?
@@ -17,6 +18,8 @@ struct CameraMemoryEditor: View {
     @State private var isConfirmingCancel = false
     @State private var isPickingPlace = false
     @State private var image: UIImage?
+    /// The photo, for the memory's moment. Nil until it is ready.
+    @State private var momentPhotos: [UIImage]?
     @FocusState private var focusedField: Field?
 
     @Environment(\.dismiss) private var dismiss
@@ -103,6 +106,7 @@ struct CameraMemoryEditor: View {
         .task(id: draft.wrappedValue.media.first?.id) {
             guard let data = draft.wrappedValue.media.first?.photoData else { return }
             image = await MemoryImageDecoding.downsample(data, maxPixelSize: 1_600)
+            momentPhotos = await viewModel.moment.prepare(draft.wrappedValue.media)
         }
     }
 
@@ -216,8 +220,9 @@ struct CameraMemoryEditor: View {
             saving = nil
             return
         }
-        onSaved(memoryID)
-        dismiss()
+        viewModel.moment.play(
+            viewModel.record(for: memoryID), photos: momentPhotos, open: { onSaved(memoryID) }, close: { dismiss() }
+        )
     }
 }
 

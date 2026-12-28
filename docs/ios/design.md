@@ -80,6 +80,7 @@ These moments are deliberate:
 - The heart between the portraits opening into Us when the person who started the couple taps Continue (`UsArrival`), and Us fading in after the joiner's first day.
 - The couple's flower: opening once for each of them when both have answered a question for the first time, and moving to where it stands today when a screen that counts down opens (`Features/Flower/`). It opens with the days alone. It never wilts and never shows that someone did too little.
 - The edge of Just us peeking in, to show the swipe or because the partner opened it.
+- A new memory arriving on its screen right after the person saves it in Memories (`Features/Memories/Moment/`). Three styles take turns: the photo coming up out of its paper, a print laid down, and the form turning over like an album page. A touch ends it, it makes no sound, and it never plays for the partner's memory or an edit.
 
 If one gets in the way of a touch, fix how it handles the touch. Ask the developer before you remove, shrink or shorten one. The arrival before the paywall is the one moment a touch can't skip.
 
