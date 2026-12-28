@@ -17,6 +17,8 @@ package nonisolated enum PartnerOverlayRegion {
     /// Buttons in a tab's corners. They are kept clear of like `avoid`, but where the person puts the
     /// avatar there counts for the other tabs too, as when it is moved from side to side in a toolbar.
     case cornerButtons
+    /// The way out of what the person is doing, such as Done while drawing. No notice ever covers it.
+    case finishButton
     /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
     case banner
 }

@@ -4,7 +4,7 @@ import SwiftUI
 /// right corner, and the column of buttons there starts one slot further down. Without the avatar
 /// the buttons go up to the corner. Moved to the left side, it stands beside the button there.
 struct StoryTopRow<Leading: View, Trailing: View>: View {
-    /// The right side's buttons stand beside the avatar instead of under it.
+    /// The right side has only Done, which stands beside the avatar instead of under it.
     var isTrailingBeside = false
     /// The person is drawing, moving something or recording, so no button moves until they are done.
     let isHeld: Bool
@@ -38,7 +38,7 @@ struct StoryTopRow<Leading: View, Trailing: View>: View {
             corner {
                 if edge == .trailing, !isBeside { PresenceToolbarSlot() }
                 trailing
-                    .partnerOverlayRegion(.cornerButtons)
+                    .partnerOverlayRegion(isTrailingBeside ? .finishButton : .cornerButtons)
                     .givesWayToPresenceCard(isInTopRow: isBeside || edge != .trailing)
                 if edge == .trailing, isBeside { PresenceToolbarSlot() }
             }

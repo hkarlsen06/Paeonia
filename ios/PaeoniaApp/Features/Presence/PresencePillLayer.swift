@@ -217,7 +217,8 @@ extension PresencePillLayer {
         let content = islandContent(status, in: placement)
         let usePortrait = overlay.playerOpensCard && overlay.portraitDrag == nil
         let anchor = PresencePlacePill.AvatarAnchor(edge: spot.edge, belowFace: downward, faceScale: result.scale)
-        let placePill = content == .none ? placePill(status, avatar: usePortrait ? nil : anchor) : nil
+        let placePill = content == .none && !staysSmall(in: placement)
+            ? placePill(status, avatar: usePortrait ? nil : anchor) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
             if !downward, !usePortrait, let placePill { placePill }
             HStack(spacing: PaeoniaSpacing.space8) {
@@ -324,9 +325,16 @@ extension PresencePillLayer {
         }
     }
 
+    /// Only the face with its marks, because words beside it would cover the way out of what the person is doing.
+    private func staysSmall(in placement: CallBubblePlacement) -> Bool {
+        placement.layout.hasFinishButton(
+            beside: position(in: placement).center, isDocked: placement.toolbarAvatar != nil)
+    }
+
     /// The open toolbar shows the buttons, and otherwise a callout shows while there is one.
     func islandContent(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> IslandContent {
         if model.mode.isExpanded { return coversHoldUnsavedWork ? .name : .actions }
+        if staysSmall(in: placement) { return .none }
         if let callout = status.callout { return .callout(callout) }
         // A game's first line starts right under its bar, and the camera's buttons stand under the face, so
         // nothing may hang from it there.

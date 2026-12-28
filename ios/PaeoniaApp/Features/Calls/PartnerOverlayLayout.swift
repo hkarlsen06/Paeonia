@@ -34,6 +34,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var occupied: [CGRect] = []
     /// The camera's own buttons beside and below the avatar.
     private var cornerButtons: [CGRect] = []
+    private var finishButton: CGRect?
     /// The menu, popover, dialog or alert over the screen.
     var popup: CGRect?
     var isCover = false
@@ -84,6 +85,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             include(mark.region, id: id, rect: local(mark.frame))
             if mark.region == .column { columnVisit = .screen(id) }
             if mark.region == .cornerButtons { cornerButtons.append(local(mark.frame)) }
+            if mark.region == .finishButton { finishButton = local(mark.frame) }
         }
         visit = cover.map { .screen($0.id) } ?? columnVisit ?? visit
     }
@@ -123,7 +125,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             visit = visit ?? .screen(id)
             if region == .tools { tools = rect }
             occupied.append(rect)
-        case .banner, .cornerButtons: occupied.append(rect)
+        case .banner, .cornerButtons, .finishButton: occupied.append(rect)
         // A notice asks where these are (`PartnerTopRow`), and the avatar never moves for them.
         case .title, .barButtons: break
         case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar, .partnerPicture, .openSpace:
@@ -141,6 +143,17 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     /// Nothing can hang from the avatar at `center` without covering a button.
     func hasButtons(below center: CGPoint) -> Bool {
         cornerButtons.contains { $0.minX < center.x && $0.maxX > center.x && $0.minY > center.y }
+    }
+
+    /// A notice beside the avatar at `center` would cover the way out. Docked on the other side of the row, it
+    /// stops before the button by itself.
+    func hasFinishButton(beside center: CGPoint, isDocked: Bool) -> Bool {
+        guard let finishButton else { return false }
+        let reach = PresenceAvatar.outerSize
+        guard center.y > finishButton.minY - reach.height, center.y < finishButton.maxY + reach.height
+        else { return false }
+        let gap = max(finishButton.minX - center.x, center.x - finishButton.maxX)
+        return !isDocked || gap < reach.width
     }
 
     /// A tab at `edge` can sit at height `y` up in the cover's bar, where the bar has no button.
