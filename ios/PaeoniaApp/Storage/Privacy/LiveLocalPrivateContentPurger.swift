@@ -205,6 +205,7 @@ extension LiveLocalPrivateContentPurger {
             ConvexTokenStore.clear()
             ReactionPalette.shared.clearAll()
             DrawingRecentColors.shared.clearAll()
+            MemoryMomentTurns().clear()
             // The next person on this phone starts without the lock.
             AppLockModel.shared.reset()
             // First day text belongs to no couple, so only sign-out clears it.
