@@ -127,6 +127,7 @@ struct StoryEditorView: View {
             Text(.storiesComposerDiscardMessage(partnerName))
         }
         .onAppear { editor.didAppear() }
+        .onChange(of: isPhotoHere) { editor.photoCame() }
         // Measured where nothing dims or replaces the picture, and only when it looks different.
         .task(id: editor.statusBarMeasurement) { await editor.measureStatusBar() }
         .darkStatusBarText(model.wantsDarkStatusBar && editor.showsPictureBehindStatusBar && dismissal == 0)

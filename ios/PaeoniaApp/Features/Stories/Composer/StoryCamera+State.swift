@@ -36,15 +36,22 @@ nonisolated extension StoryCamera {
 // MARK: - The still that stands in for a photo
 
 nonisolated extension StoryCamera {
-    /// One frame as the camera sees it, with what turns it the way the viewfinder shows it.
+    /// One frame as it comes from the camera, with what turns it the way the viewfinder shows it.
     struct Frame {
         let pixels: CVPixelBuffer
-        /// Degrees clockwise.
-        let angle: CGFloat
+        /// What is left to turn the frame, in degrees clockwise.
+        let angle: Int
         let isMirrored: Bool
 
+        /// Both angles are in degrees clockwise from how the sensor sits in the phone. iOS may turn frames
+        /// before it hands them out: the front camera of an iPhone 18 sits upright, and its frames come
+        /// turned 270 degrees, so that they lie on their side like the other cameras' frames.
+        static func angle(ofViewfinder viewfinder: CGFloat, ofFrame frame: CGFloat) -> Int {
+            ((Int(viewfinder - frame) % 360) + 360) % 360
+        }
+
         var orientation: UIImage.Orientation {
-            switch Int(angle) {
+            switch angle {
             case 90: isMirrored ? .leftMirrored : .right
             case 180: isMirrored ? .downMirrored : .down
             case 270: isMirrored ? .rightMirrored : .left

@@ -189,10 +189,11 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
                 }
                 self.matchViewfinder(connection)
                 let settings = AVCapturePhotoSettings()
-                self.photoRequests[settings.uniqueID] = PhotoRequest(continuation: continuation)
+                let id = settings.uniqueID
+                self.photoRequests[id] = PhotoRequest(continuation: continuation)
                 self.photoOutput.capturePhoto(with: settings, delegate: self)
                 // The output answers for every photo. If it ever doesn't, the photo has failed.
-                self.queue.asyncAfter(deadline: .now() + Self.longestPhoto) { self.finishPhoto(settings.uniqueID) }
+                self.queue.asyncAfter(deadline: .now() + Self.longestPhoto) { self.finishPhoto(id) }
             }
         }
     }
@@ -540,11 +541,17 @@ nonisolated extension StoryCamera: AVCaptureVideoDataOutputSampleBufferDelegate 
 
     /// Runs on `queue`, for every frame. Measures the brightness behind the status bar four times a
     /// second.
-    func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+    func captureOutput(
+        _: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
+    ) {
         guard session.isRunning, let frame = sampleBuffer.imageBuffer else { return }
         let latest = Frame(
-            pixels: frame, angle: rotationCoordinator?.videoRotationAngleForHorizonLevelPreview ?? 90,
-            isMirrored: input?.device.position == .front
+            pixels: frame,
+            angle: Frame.angle(
+                ofViewfinder: rotationCoordinator?.videoRotationAngleForHorizonLevelPreview ?? 90,
+                ofFrame: connection.videoRotationAngle
+            ),
+            isMirrored: (input?.device.position == .front) != connection.isVideoMirrored
         )
         latestFrame.withLockUnchecked { $0 = latest }
         if let start = awaitedStart {

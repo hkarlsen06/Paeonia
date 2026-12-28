@@ -66,3 +66,21 @@ struct StatusBarContrastTests {
         #expect(try #require(brightness(CGRect(x: 0.5, y: 0, width: 0.5, height: 1))) == 0)
     }
 }
+
+/// The still that stands in for a photo has to lie the way the viewfinder shows it, or the editor lays
+/// the photo out in the wrong shape.
+struct StoryCameraFrameTests {
+    @Test(arguments: [
+        // An upright iPhone: the back camera, an iPhone 18's front camera, and an older one's.
+        (viewfinder: 90.0, frame: 0.0, left: 90),
+        (viewfinder: 0.0, frame: 270.0, left: 90),
+        (viewfinder: 90.0, frame: 90.0, left: 0),
+        // An iPad on either side.
+        (viewfinder: 0.0, frame: 0.0, left: 0),
+        (viewfinder: 180.0, frame: 0.0, left: 180),
+        (viewfinder: 270.0, frame: 270.0, left: 0),
+    ])
+    func aFrameTurnsOnlyWhatIOSHasNotTurned(viewfinder: Double, frame: Double, left: Int) {
+        #expect(StoryCamera.Frame.angle(ofViewfinder: viewfinder, ofFrame: frame) == left)
+    }
+}

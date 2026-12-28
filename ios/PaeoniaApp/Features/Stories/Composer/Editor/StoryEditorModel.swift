@@ -16,7 +16,7 @@ final class StoryEditorModel {
 
     let composer: StoryComposerModel
     /// The photo's or the video's upright size. Its shape and the crop decide the frame's.
-    let sourceSize: CGSize
+    private(set) var sourceSize: CGSize
     let isVideo: Bool
     /// Stays under the photo, so the photo fades in over it and nothing behind them shows.
     let still: UIImage?
@@ -100,6 +100,17 @@ final class StoryEditorModel {
     /// Nothing would be lost by throwing the media away: no words, no drawing, no description.
     var isUntouched: Bool {
         edits.isEmpty && accessibilityText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The real photo decides the shape. The still has the same one, unless the phone turned between them.
+    func photoCame() {
+        guard case let .photo(_, picture) = composer.media, picture.size.height > 0, sourceSize.height > 0,
+              abs(picture.size.width / picture.size.height - sourceSize.width / sourceSize.height) > 0.01
+        else { return }
+        sourceSize = picture.size
+        let frameSize = layout.frame.size
+        edits = edits.resized(to: frameSize)
+        syncPen()
     }
 
     /// The screen changed size, such as an iPad turning. The drawing follows the frame.
@@ -289,6 +300,7 @@ final class StoryEditorModel {
     /// instant. It waits for a photo the camera is still finishing.
     private func renderedMedia() async -> StoryPostMedia? {
         guard let media = await composer.finishedMedia(), let original = media.post else { return nil }
+        photoCame()
         if edits.isEmpty { return original }
         if let rendered, rendered.edits == edits { return rendered.media }
         let edits = edits
