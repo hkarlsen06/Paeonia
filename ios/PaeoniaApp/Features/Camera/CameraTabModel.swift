@@ -18,6 +18,8 @@ final class CameraTabModel {
     private(set) var hasSent = false
     /// The questions of earlier days, for "Send to". Read once for each session.
     private(set) var earlierQuestions: [DailyChallengeQuestion] = []
+    /// The phone couldn't save the last send, and the photo or video is still in the editor.
+    private(set) var hasSendFailed = false
     @ObservationIgnored private let stories: StoriesViewModel
     @ObservationIgnored private let sending: CameraSending?
     @ObservationIgnored private var isShowing = false
@@ -50,11 +52,7 @@ final class CameraTabModel {
         }
         if session == nil, let begun = stories.beginComposer() {
             session = begun
-            // From here on a breakup or a sign-out stops the picture, wherever it was going.
-            let send = sending?.begin()
-            destination = CameraSendDestination(session: begun, people: people, questions: questions) {
-                await send?($0, $1, $2, $3) ?? false
-            }
+            destination = makeDestination(for: begun)
         }
         guard let session else { return }
         if let composer {
@@ -76,6 +74,26 @@ final class CameraTabModel {
         }
         // The system's camera and microphone questions pause the app, which starts this again meanwhile.
         composer.updateCamera(isAppActive: self.isShowing)
+    }
+
+    private func makeDestination(for session: StoryComposerSession) -> CameraSendDestination {
+        // From here on a breakup or a sign-out stops the picture, wherever it was going.
+        var send = sending?.begin()
+        #if DEBUG
+        if DeveloperCameraPicture.sending == "fails" { send = nil }
+        #endif
+        return CameraSendDestination(session: session, people: people, questions: questions) { [weak self, send] in
+            self?.hasSendFailed = false
+            if await send?($0, $1, $2, $3) == true { return true }
+            // After a breakup or a sign-out there is nothing to try again.
+            self?.hasSendFailed = session.isCurrent
+            return false
+        }
+    }
+
+    /// The photo or video that couldn't be sent is gone, or a new one is here.
+    func forgetFailedSend() {
+        hasSendFailed = false
     }
 
     /// Another relationship or a purge ended the session. What was made in it goes too.

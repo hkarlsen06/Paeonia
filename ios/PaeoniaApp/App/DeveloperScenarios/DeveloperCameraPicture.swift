@@ -7,5 +7,7 @@ enum DeveloperCameraPicture {
     static let data: Data? = UserDefaults.standard.string(forKey: "paeonia-scenario-camera-picture")
         .flatMap { try? Data(contentsOf: URL(filePath: $0)) }
     static let image: UIImage? = data.flatMap(UIImage.init(data:))
+    /// `-paeonia-scenario-camera-sending fails` is a phone too full to save what it sends.
+    static let sending: String? = UserDefaults.standard.string(forKey: "paeonia-scenario-camera-sending")
 }
 #endif

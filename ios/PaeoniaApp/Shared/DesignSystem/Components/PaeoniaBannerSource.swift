@@ -13,6 +13,6 @@ enum PaeoniaBannerSource: Equatable {
     case encryptionCode, encryptionUnavailable, encryptionRevoked
     case mailComposer, widgetDrawingSave, storyPost, openDailyChat, firstSteps, waitingForAnswer
     case chatDelivery(ThreadChatSubject), chatEdit(ThreadChatSubject), chatLoad(ThreadChatSubject)
-    case boardMark
+    case boardMark, cameraSend
     case notificationSetting(NotificationSetting)
 }

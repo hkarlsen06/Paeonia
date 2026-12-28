@@ -10765,6 +10765,24 @@
         }
       }
     },
+    "camera.send.failed" : {
+      "comment" : "Banner when a photo or video from the camera could not be saved on the phone to send, for example because the phone is full. It stays in the editor.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke sende. Prøv igjen."
+          }
+        }
+      }
+    },
     "camera.send.justUs.kept" : {
       "comment" : "Under Just us in the camera's Send to list, in place of Shown once, when the photo or video is also saved in Memories and so does not go away.",
       "extractionState" : "manual",

@@ -42,6 +42,17 @@ struct CameraTabView: View {
         }
         .onChange(of: model.session?.isCurrent) { model.dropEndedSession() }
         // The buttons VoiceOver was on are gone, so it starts from the top of the new ones.
-        .onChange(of: model.isEditing) { AccessibilityNotification.ScreenChanged().post() }
+        .onChange(of: model.isEditing) {
+            model.forgetFailedSend()
+            AccessibilityNotification.ScreenChanged().post()
+        }
+        // It stays until the person taps it away or tries again.
+        .onChange(of: model.hasSendFailed) { _, hasFailed in
+            if hasFailed {
+                bannerCenter.show(.error(message: String(localized: .cameraSendFailed)), for: .cameraSend)
+            } else {
+                bannerCenter.dismiss(for: .cameraSend)
+            }
+        }
     }
 }
