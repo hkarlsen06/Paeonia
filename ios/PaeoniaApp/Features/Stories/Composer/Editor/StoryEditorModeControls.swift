@@ -11,8 +11,6 @@ struct StoryEditorIdleControls: View {
     /// The person moves words, crops with a pinch or pulls the picture.
     let isCanvasBusy: Bool
     @Binding var isShowingDescription: Bool
-    /// Opens "Send to" (`CameraSendSheet`).
-    @Binding var isPickingPlaces: Bool
     let startText: () -> Void
     let discard: () -> Void
     let onPosted: () -> Void
@@ -156,7 +154,7 @@ struct StoryEditorIdleControls: View {
             if let camera = destination as? CameraSendDestination {
                 // Each time it opens, nothing is ticked.
                 camera.choice = CameraSendChoice(memoryTitle: CameraSendChoice.dayTitle(.now))
-                isPickingPlaces = true
+                camera.onPickPlaces(editor)
                 return
             }
             Task {

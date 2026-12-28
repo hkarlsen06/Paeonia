@@ -6,15 +6,15 @@ struct CameraSendSheet: View {
     @Bindable var camera: CameraSendDestination
     /// The photo or video is in Memories already, saved with the button in the editor.
     let isInMemories: Bool
-    let isSending: Bool
-    var isSent = false
-    let onSend: (_ close: DismissAction) -> Void
+    /// Sends the photo or video and closes the sheet. False when it couldn't be sent.
+    let onSend: () async -> Bool
 
+    /// From Send until the sheet is gone, so its button never offers to send again. Off again after a failed send.
+    @State private var isSending = false
     @FocusState private var focusedField: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    @Environment(\.dismiss) private var dismiss
 
     private enum Field { case title }
 
@@ -203,14 +203,17 @@ struct CameraSendSheet: View {
 
     private var sendButton: some View {
         Button {
+            // VoiceOver can press it while it loads.
+            guard !isSending else { return }
             focusedField = nil
-            onSend(dismiss)
+            isSending = true
+            Task { isSending = await onSend() }
         } label: { Text(.dailyChatComposerSend) }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSending))
             .disabled(camera.choice.places.isEmpty)
             .accessibilityIdentifier("camera.send.send")
-            // A new button once it has sent, so no spinner fades in the picture that `MemoryMoment` takes of the sheet.
-            .id(isSent)
+            // A new button once it has sent, so `MemoryMoment` never takes a picture of a half faded spinner.
+            .id(camera.hasSent)
             .paeoniaBannerBottomEdge()
             .paeoniaReadableWidth()
             .contentMargins(for: .container, edges: .horizontal)

@@ -34,16 +34,29 @@ extension CameraTabModel {
         return await moment?.prepare([MemoryDraftMedia(content: content)])
     }
 
-    /// Closes "Send to" after a send. A memory that went nowhere else opens under it first.
-    func leaveSendTo(_ close: @escaping () -> Void) {
+    /// Sends what is in the editor and closes "Send to". A memory that went nowhere else opens under it first. False
+    /// when it couldn't be sent, and then everything stays as it is.
+    func send(_ sendTo: CameraSendTo) async -> Bool {
+        guard await sendTo.editor.share(to: sendTo.destination) else { return false }
+        let close = {
+            self.sendTo = nil
+            // The queue holds the photo or video now, so the live camera comes back.
+            sendTo.editor.discard()
+            self.posted()
+        }
         let arriving = arriving
         self.arriving = nil
         // The person can have left the app or the tab while it saved.
-        guard let arriving, let moment, isShowing, session?.isCurrent == true else { return close() }
+        guard let arriving, let moment, isShowing, session?.isCurrent == true else {
+            close()
+            return true
+        }
+        MemoryMoment.settle { sendTo.destination.hasSent = true }
         moment.play(arriving.record, photos: arriving.photos, open: {
             open([MemoriesDestination(memoryID: arriving.record.snapshot.memoryID)])
             return true
         }, close: close)
+        return true
     }
 
     /// For someone who asks for the camera while a memory is open on it. A sheet over the memory can hold words the

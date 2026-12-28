@@ -45,7 +45,7 @@ struct CameraTabView: View {
                 } else {
                     StoryEditorView(
                         model: composer, destination: destination,
-                        partnerName: people.partnerName, isInCameraTab: true, onPosted: model.posted
+                        partnerName: people.partnerName, isInCameraTab: true
                     )
                     .modifier(StillRoom(room: PaeoniaAppWindow.window.map {
                         StillRoom.Room(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom)
@@ -80,6 +80,11 @@ struct CameraTabView: View {
                         .analyticsScreen("memory_detail")
                 }
         }
+        .sheet(item: $model.sendTo) { sendTo in
+            CameraSendSheet(camera: sendTo.destination, isInMemories: sendTo.editor.isInMemories) {
+                await model.send(sendTo)
+            }
+        }
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
         .task(id: isShowing) {
@@ -92,6 +97,8 @@ struct CameraTabView: View {
         // The buttons VoiceOver was on are gone, so it starts from the top of the new ones.
         .onChange(of: model.isEditing) {
             model.forgetFailedSend()
+            // A photo that failed after the shutter has nothing to send.
+            if !model.isEditing { model.sendTo = nil }
             AccessibilityNotification.ScreenChanged().post()
         }
         // It stays until the person taps it away or tries again.

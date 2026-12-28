@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+/// "Send to" while it is open. The camera tab shows it and not the editor, so it slides away in its own time while the
+/// editor under it is already gone.
+struct CameraSendTo: Identifiable {
+    let editor: StoryEditorModel
+    let destination: CameraSendDestination
+
+    var id: ObjectIdentifier { ObjectIdentifier(editor) }
+}
+
 /// The camera in the tab bar. Its editor opens "Send to" (`CameraSendSheet`), and the photo or
 /// video goes to every place ticked there. The camera a chat opens sends straight to that chat
 /// instead (`ThreadChatViewOnceDestination`).
@@ -15,10 +24,12 @@ final class CameraSendDestination: StoryComposerDestination {
     var questions: [CameraQuestion]
     var choice = CameraSendChoice()
     private(set) var isPosting = false
+    /// "Send to" has sent, and a memory opens under it.
+    var hasSent = false
     /// The button that saves in Memories at once has saved.
     @ObservationIgnored var onRemembered: () -> Void = {}
-    /// "Send to" has sent, and closes with `close`.
-    @ObservationIgnored var onSent: (_ close: @escaping () -> Void) -> Void = { close in close() }
+    /// The person wants to pick places for what is in the editor (`CameraSendTo`).
+    @ObservationIgnored var onPickPlaces: (StoryEditorModel) -> Void = { _ in }
     @ObservationIgnored private let session: StoryComposerSession?
     @ObservationIgnored private let send: Sender
 

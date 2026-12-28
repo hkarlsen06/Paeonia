@@ -27,7 +27,7 @@
       Color.black
         .ignoresSafeArea()
         .sheet(isPresented: .constant(true)) {
-          CameraSendSheet(camera: camera, isInMemories: false, isSending: false) { _ in }
+          CameraSendSheet(camera: camera, isInMemories: false) { false }
             .environment(bannerCenter)
         }
         .onAppear { camera.choice = CameraSendChoice(memoryTitle: CameraSendChoice.dayTitle(.now)) }

@@ -23,6 +23,8 @@ final class CameraTabModel {
     private(set) var hasSendFailed = false
     /// Where the last photo or video went, for a moment after it left.
     private(set) var note: CameraNote?
+    /// "Send to", while it is open.
+    var sendTo: CameraSendTo?
     /// The memory that opened on top of the camera (`CameraTabModel+Memory`). Empty when the camera shows.
     var path: [MemoriesDestination] = []
     @ObservationIgnored var arriving: ArrivingMemory?
@@ -104,9 +106,8 @@ final class CameraTabModel {
             return false
         }
         destination.onRemembered = { [weak self] in self?.say(.savingToMemories) }
-        destination.onSent = { [weak self] close in
-            guard let self else { return close() }
-            leaveSendTo(close)
+        destination.onPickPlaces = { [weak self, unowned destination] editor in
+            self?.sendTo = CameraSendTo(editor: editor, destination: destination)
         }
         return destination
     }
@@ -121,6 +122,7 @@ final class CameraTabModel {
         guard let session, !session.isCurrent else { return }
         self.session = nil
         destination = nil
+        sendTo = nil
         earlierQuestions = []
         composer?.close()
         composer = nil
