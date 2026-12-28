@@ -184,6 +184,11 @@ export async function preservePiccanteRound(ctx: WriterCtx, game: PiccanteGame, 
   return null;
 }
 
+/** `userId` has a chocolate to hide or bite. Either partner may choose the box, and a bite that no phone
+ * has opened yet needs nothing more from them. */
+export const isPiccanteTurn = ({ state }: PiccanteGame, userId: string) =>
+  state.phase !== "choosing" && !state.pending_bite && state.turn_user_id === userId;
+
 export const getPiccanteGame = (ctx: ReaderCtx, coupleId: string) => ctx.db.query("piccante_games").withIndex("by_couple_id", q => q.eq("couple_id", coupleId)).unique();
 export async function latestUnseenPiccanteResult(ctx: ReaderCtx, coupleId: string, userId: string) {
   const latest = await ctx.db.query("piccante_results").withIndex("by_couple_id_game_number", q => q.eq("couple_id", coupleId)).order("desc").first();
@@ -219,7 +224,7 @@ export const piccanteBackend: GameBackend = {
   async waitingFor(ctx, coupleId, userId): Promise<GameWait[]> {
     const game = await getPiccanteGame(ctx, coupleId);
     if (!game) return [];
-    if (game.state.phase !== "choosing" && !game.state.pending_bite && game.state.turn_user_id === userId) return [{ kind: "piccante", key: `turn:${game.id}:${turnToken(game)}` }];
+    if (isPiccanteTurn(game, userId)) return [{ kind: "piccante", key: `turn:${game.id}:${turnToken(game)}` }];
     const result = await latestUnseenPiccanteResult(ctx, coupleId, userId);
     return result ? [{ kind: "piccante", key: `result:${result.id}` }] : [];
   },

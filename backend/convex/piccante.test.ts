@@ -52,6 +52,50 @@ async function ready(aliceTile = 0, bobTile = 8) {
   return { ...s, openings, bite };
 }
 
+describe("Your Move on the Lock Screen", () => {
+  test("counts a hide or a bite that waits for the caller, and nothing before the box or while a bite is open", async () => {
+    const s = await setup();
+    const count = async (u: Member) =>
+      (await u.as.query(api.widget.get_lock_screen_state, { p_now: new Date().toISOString() }))!.games;
+    const mine = { my_turn_count: 1, first_my_turn_kind: "piccante" };
+    const none = { my_turn_count: 0, first_my_turn_kind: null };
+    const expectTurns = async (alice: object, bob: object) => {
+      expect(await count(s.a)).toEqual(alice);
+      expect(await count(s.b)).toEqual(bob);
+    };
+
+    // Either may choose the box, so nobody owes that.
+    await expectTurns(none, none);
+    await s.a.as.mutation(api.piccante.choose_piccante_size, { ...await s.args(), p_size: 3 });
+    await expectTurns(mine, none);
+    const alice = await s.hide(s.a, 0);
+    await expectTurns(none, mine);
+    const bob = await s.hide(s.b, 8);
+    // Whoever hid last bites first.
+    await expectTurns(none, mine);
+
+    const bite = async (u: Member, tile: number) =>
+      await u.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(u), p_tile: tile });
+    const settle = async (u: Member, tile: number) => await u.as.mutation(api.piccante.resolve_piccante_bite, {
+      p_game_id: s.gameId, p_tile: tile, p_openings: [
+        { p_user_id: s.a.userId, p_chili: tile === 0, p_salt: alice[tile] },
+        { p_user_id: s.b.userId, p_chili: tile === 8, p_salt: bob[tile] },
+      ],
+    });
+    await bite(s.b, 4);
+    await expectTurns(none, none);
+    await settle(s.b, 4);
+    await expectTurns(mine, none);
+
+    await bite(s.a, 8);
+    await settle(s.a, 8);
+    expect((await view(s.a)).game!.phase).toBe("finished");
+    await expectTurns(none, none);
+    await s.b.as.mutation(api.piccante.start_piccante_rematch, await s.args(s.b));
+    await expectTurns(none, none);
+  });
+});
+
 describe("Piccante authorization", () => {
   test("every public function refuses an unpaired user and an unentitled couple", async () => {
     const t = newTest();

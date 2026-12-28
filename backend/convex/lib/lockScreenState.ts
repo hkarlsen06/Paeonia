@@ -3,6 +3,7 @@ import { coupleDayAt } from "./coupleDays";
 import { activeInstanceOfDay, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx } from "./db";
 import { newestGame as newestMindMeldGame } from "./mindMeld";
+import { getPiccanteGame, isPiccanteTurn } from "./piccante";
 import { getCoupleStreakParticipationForDay, readCoupleStreak } from "./streaks";
 
 // Everything the Lock Screen widgets show, in one read. It carries no question text, answer text,
@@ -24,11 +25,11 @@ type Turn = { kind: string; updated_at: string };
 
 /**
  * The games where the caller is the one to act. Draw & Guess, Story Chain, Exquisite Corpse, Consensio,
- * Guess my spot and the board games store `turn_user_id`. Mind Meld has no turns, so it counts when the partner locked in a
- * word for the open round and the caller has not.
+ * Guess my spot and the board games store `turn_user_id`. Piccante keeps its turn in the round's state (`isPiccanteTurn`).
+ * Mind Meld has no turns, so it counts when the partner locked in a word for the open round and the caller has not.
  */
 async function myTurnGames(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Turn[]> {
-  const [draw, story, corpse, consensio, spot, boards, meld] = await Promise.all([
+  const [draw, story, corpse, consensio, spot, boards, piccante, meld] = await Promise.all([
     ctx.db
       .query("games")
       .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId).eq("kind", "draw_and_guess"))
@@ -38,6 +39,7 @@ async function myTurnGames(ctx: ReaderCtx, coupleId: string, userId: string): Pr
     ctx.db.query("consensio_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first(),
     ctx.db.query("guess_my_spot_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first(),
     ctx.db.query("board_games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)).collect(),
+    getPiccanteGame(ctx, coupleId),
     newestMindMeldGame(ctx, coupleId),
   ]);
 
@@ -52,6 +54,7 @@ async function myTurnGames(ctx: ReaderCtx, coupleId: string, userId: string): Pr
       turns.push({ kind: board.kind, updated_at: board.updated_at });
     }
   }
+  if (piccante && isPiccanteTurn(piccante, userId)) turns.push({ kind: "piccante", updated_at: piccante.updated_at });
 
   if (meld?.state === "playing") {
     const round = await ctx.db

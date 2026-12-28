@@ -3,6 +3,7 @@
 Each partner hides one chili in a shared chocolate box, and partners take turns biting. Every chili burns, your own included, and whoever bites one loses.
 
 - While the box size is open, nobody owes a move, so there is no turn badge, wait or reminder.
+- Your Move on the Lock Screen counts a hide or a bite that waits for the person, and nothing while a bite is still unopened.
 - Hiding can carry a note about what the partner owes if they lose. Each person sees only the note their partner wrote: the loser reads the winner's as the one that counts, and the winner reads the loser's as what they escaped.
 - **A sniff is invisible to the partner**, who sees only the pick, like any other (2026-11-26, the developer's decision).
 - **The sniff's answer card shows only until the bite that ends that turn** (2026-11-30, the developer's call). A card that stayed all game was in the way.
