@@ -201,6 +201,13 @@ export async function createCouple(
   return { coupleId, pairId, first, second };
 }
 
+/** Ends what `grantLifetime` gave, so nobody has a subscription. */
+export async function endSubscriptions(t: TestConvex): Promise<void> {
+  await t.run(async (ctx) => {
+    for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
+  });
+}
+
 /** Creates an active lifetime entitlement grant for a user. */
 export async function grantLifetime(t: TestConvex, userId: string): Promise<void> {
   await t.mutation(internal.entitlementGrants.create_entitlement_grant, {

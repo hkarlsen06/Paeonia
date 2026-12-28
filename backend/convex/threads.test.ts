@@ -12,7 +12,7 @@ import type { SeededQuestion } from "./daily.setup";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, endSubscriptions, grantLifetime, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -861,6 +861,25 @@ describe("delete_thread_message", () => {
     });
     expect((await row(t, messageId))!.deleted_at).toBeUndefined();
     expect(unsealed((await row(t, messageId))!.sealed_body)).toBe("regret this");
+  });
+
+  test("the sender takes a message back after the subscription ended, and nothing else gets through", async () => {
+    const t = newTest();
+    const { couple, threadId, messageId } = await sent(t);
+    await addDevice(t, couple.second.userId, { locale: "en", token: "b" });
+    await endSubscriptions(t);
+    const refused = { code: "42501", message: "active entitled thread access is required" };
+    expect(await failure(send(couple.first, threadId, {}))).toEqual(refused);
+    expect(await failure(del(couple.second, messageId))).toEqual({ code: "42501", message: "only the sender can delete a message" });
+    await del(couple.first, messageId);
+    expect(await row(t, messageId)).toMatchObject({ deleted_at: expect.any(String) });
+    expect((await row(t, messageId))!.sealed_body).toBeUndefined();
+    expect((await outbox(t)).filter((push) => push.kind === "thread_message_deleted")).toHaveLength(1);
+
+    await grantLifetime(t, couple.first.userId);
+    expect((await messagesOf(couple.second, threadId)).find((item: { message_id: string }) => item.message_id === messageId))
+      .toMatchObject({ body: null, deleted_at: expect.any(String) });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("a deleted message takes no reply, edit or reaction, and a reply sent earlier keeps its place", async () => {

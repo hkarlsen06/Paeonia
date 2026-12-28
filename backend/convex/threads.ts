@@ -466,7 +466,8 @@ export const edit_thread_message = mutation({
  * gets a silent push that removes its alert from their phone, and a chat alert still waiting
  * to be sent is dropped at send time (`rowStillWanted`). The streak credit for sending stays.
  * Deleting a missing or already deleted message changes nothing, so a retry from the offline
- * queue is safe. Only the sender can delete.
+ * queue is safe. Only the sender can delete. It needs no subscription, so a delete made just as one
+ * ends still takes the message from the partner.
  */
 export const delete_thread_message = mutation({
   args: { p_message_id: v.string(), ...clientOperationArgs },
@@ -486,7 +487,7 @@ export const delete_thread_message = mutation({
         if (!message) return null;
         if (message.sender_user_id !== userId) fail("42501", "only the sender can delete a message");
         const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
-        if (!thread || !(await canAccessCoupleContent(ctx, userId, thread.couple_id))) {
+        if (!thread || !(await isActiveCoupleMember(ctx, userId, thread.couple_id))) {
           return fail("42501", "active entitled thread access is required");
         }
         if (message.call !== undefined) fail("23514", "calls cannot be deleted");
