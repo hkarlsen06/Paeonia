@@ -17,6 +17,7 @@ The camera is the middle tab. The person takes a picture first and chooses where
 ## The camera
 
 - The camera runs only while its tab shows and App Lock isn't covering it. A picture in the editor stays when the person visits another tab.
+- The shutter must feel instant, so nothing the person sees or feels waits for the camera. The haptic plays as the finger lifts, and the editor opens on the viewfinder's latest frame (`StoryCamera.still()`). The finished photo fades in over that frame a few tenths of a second later. The person can draw, write and press Send meanwhile. Sending and saving wait for the photo, so the frame itself never leaves the phone. Don't make the camera faster by turning its processing down. That gives more grain in dim light.
 - iOS turns the light off when the microphone joins the camera. `StoryCamera` turns it on again, and the button follows the light's real state. With the light on, the microphone isn't made ready in advance, so a video can start a little later.
 - The partner's avatar has a place in the top right corner (`StoryTopRow`), also in the editor and in a chat's camera. The buttons move only while nothing is being drawn, moved or recorded.
 - Done in the drawing tool is marked `.finishButton`, and no notice from the partner covers it. Beside it the avatar shows only the face and its marks. From the other side a notice stops before it.
