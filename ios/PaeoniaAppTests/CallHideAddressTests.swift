@@ -27,6 +27,16 @@ struct CallHideAddressTests {
         #expect(call.callee.isRelaySilent)
     }
 
+    @Test func aPhoneWithoutARelayTakesNoOtherNetworkWhileItAsksForOne() async throws {
+        let call = try await LoopbackCall(hasRelay: false)
+        defer { call.close() }
+        let direct = call.caller.peerConnection
+        _ = await call.caller.hideAddress {
+            #expect(direct.configuration.iceTransportPolicy == .relay)
+            return call.silentRelay
+        }
+    }
+
     @Test func aCallThatRunsKeepsItsPathWithoutARelayAndTriesAgain() async throws {
         let call = try await LoopbackCall()
         defer { call.close() }
@@ -51,10 +61,10 @@ private final class LoopbackCall {
     /// Nothing listens there.
     let silentRelay: CallIceServers
 
-    init() async throws {
+    init(hasRelay: Bool = true) async throws {
+        let turn = #"{"urls": "turn:127.0.0.1:9?transport=udp", "username": "one", "credential": "two"}"#
         let silentRelay = try JSONDecoder().decode(CallIceServers.self, from: Data("""
-            {"ice_servers": [{"urls": "turn:127.0.0.1:9?transport=udp", "username": "one", "credential": "two"}],
-             "relay_only": false}
+            {"ice_servers": [\(hasRelay ? turn : "")], "relay_only": false}
             """.utf8))
         self.silentRelay = silentRelay
         let room = try CallLoopbackRoom()

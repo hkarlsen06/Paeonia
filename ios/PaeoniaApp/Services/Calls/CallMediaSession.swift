@@ -91,8 +91,9 @@ final class CallMediaSession {
     private(set) var peerConnection: LKRTCPeerConnection
     /// The servers `peerConnection` was made with. One made before the pause can keep a direct path.
     private var connectionServers: CallIceServers
-    /// No relay answered when this phone last had to hide its address.
-    private(set) var isRelaySilent = false
+    /// No relay answered when this phone last had to hide its address. `CallEngine` takes it back once the relay
+    /// carries the call or the pause is over.
+    var isRelaySilent = false
     private let observer: PeerConnectionObserver
     private let audioTrack: LKRTCAudioTrack
     let cameras: CallCameraMedia
@@ -732,10 +733,9 @@ extension CallMediaSession {
     func hideAddress(newServers: () async throws -> CallIceServers) async -> Bool {
         servers = servers.throughRelayOnly
         guard hasDirectConnection else { return true }
-        if hasConnected {
-            // The path it runs on stays, and no other path but the relay can come.
-            peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
-        } else if servers.hasRelay {
+        // A path it runs on stays, also one that comes up while this waits below. No other path but the relay can come.
+        peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
+        if !hasConnected, servers.hasRelay {
             work.yield(.moveToRelay)
         }
         if !servers.hasRelay, let new = try? await newServers() {

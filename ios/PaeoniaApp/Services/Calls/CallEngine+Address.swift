@@ -22,7 +22,7 @@ extension CallEngine {
         guard let run, isCurrent(run), let media = run.media else { return }
         guard isPaused else {
             run.saidAddressShows = false
-            dismissAddressNotice()
+            forgetSilentRelay(in: run)
             return
         }
         let callID = run.callID
@@ -50,6 +50,13 @@ extension CallEngine {
         let store = SwiftDataLocationVisibilityRepository(container: PaeoniaLocalStore.shared.container)
         guard let row = try? await store.load(ownerUserID: me.userID, coupleID: coupleID) else { return false }
         return row.viewerSharingEnabled && row.pausedUntil(at: .now) != nil
+    }
+
+    /// The relay carries the call, or nothing has to go through it any more. A timeout after this has another reason.
+    func forgetSilentRelay(in run: CallRun) {
+        run.media?.isRelaySilent = false
+        run.machine.isRelaySilent = false
+        dismissAddressNotice()
     }
 
     func dismissAddressNotice() {

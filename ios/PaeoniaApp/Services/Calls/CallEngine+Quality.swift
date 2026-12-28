@@ -21,7 +21,7 @@ extension CallEngine {
             run.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
             self?.listenForRest(sample, in: run)
             // The direct path ended, and the relay carries the call.
-            if sample.localCandidateType == "relay" { self?.dismissAddressNotice() }
+            if sample.localCandidateType == "relay" { self?.forgetSilentRelay(in: run) }
         }
         media.onFirstSound = { [weak self, weak run] moment, instant in
             guard let self, let run else { return }
