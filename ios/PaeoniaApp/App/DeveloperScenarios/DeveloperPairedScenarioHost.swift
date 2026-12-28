@@ -381,6 +381,7 @@
 
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
       if DeveloperScenario.answerStates.contains(scenario) { return .questions }
+      if scenario == .memoryMomentCamera { return .camera }
       if DeveloperScenario.memoryMoments.contains(scenario) { return .memories }
       return switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,

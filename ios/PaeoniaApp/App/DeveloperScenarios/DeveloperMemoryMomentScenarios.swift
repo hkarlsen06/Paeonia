@@ -3,11 +3,12 @@
   import UIKit
 
   /// The moment a new memory is saved, in the real tabs. Each one opens the form with a memory that only needs Next
-  /// and Save. The three styles take turns, and `-paeonia.memories.lastMoment.v1 develop` in the launch arguments
-  /// makes the next one the print, `print` the page, and `page` the developing photo.
+  /// and Save, or the camera. The three styles take turns. In the launch arguments,
+  /// `-paeonia.memories.lastMoment.v1 develop` makes the next one the print, `print` the page, and `page` the
+  /// developing photo.
   nonisolated extension DeveloperScenario {
     static let memoryMoments: [DeveloperScenario] = [
-      memoryMoment, memoryMomentSeveral, memoryMomentWords, memoryMomentLongNote,
+      memoryMoment, memoryMomentSeveral, memoryMomentWords, memoryMomentLongNote, memoryMomentCamera,
     ]
 
     static let memoryMoment = moment("memory-moment", "one photo", "Press Next and Save, and the memory arrives")
@@ -17,6 +18,10 @@
     static let memoryMomentWords = moment("memory-moment-words", "no photo", "The words arrive instead")
     static let memoryMomentLongNote = moment(
       "memory-moment-long-note", "no photo, long note", "The note goes on below the screen"
+    )
+    /// `-paeonia-scenario-camera-picture <path>` is what the camera takes.
+    static let memoryMomentCamera = moment(
+      "memory-moment-camera", "from the camera", "Send the picture to Memories alone, and the memory arrives"
     )
 
     private static func moment(_ id: String, _ title: String, _ detail: String) -> DeveloperScenario {
@@ -48,6 +53,7 @@
         content
           .environment(\.attachmentImageProvider, DeveloperMemoryMomentPhotos.shared)
           .task {
+            guard scenario != .memoryMomentCamera else { return }
             while !viewModel.hasLoadedOnce, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
             viewModel.updateDraft(DeveloperMemoryMomentFixture.draft(for: scenario))
             viewModel.isNewMemoryRequested = true
