@@ -32,7 +32,7 @@ final class StreakRestoreViewModel {
     /// or a payment already went through). Buying again would only charge again.
     private(set) var blockingError: StreakRestoreError?
 
-    private let storeKitService: any PaeoniaStoreKitServicing
+    let storeKitService: any PaeoniaStoreKitServicing
     private let onRestored: @MainActor (Int) async -> Void
     private let latestStreak: (@MainActor () async -> CoupleStreak?)?
 
@@ -120,6 +120,8 @@ final class StreakRestoreViewModel {
             record(.paidNotConfirmed)
             return nil
         }
+        // An earlier payment turned out to be for nothing. The person reads that before they pay again.
+        guard storeKitService.unusedStreakPayments.isEmpty else { return nil }
 
         if let reason = await reasonStreakIsNoLongerRestorable() {
             record(reason)
@@ -145,6 +147,9 @@ final class StreakRestoreViewModel {
                 return nil
             }
             return count
+        } catch PaeoniaPurchaseError.streakPaymentUnused {
+            // The notice says why (`UnusedStreakPaymentNotice`).
+            return nil
         } catch let purchaseError as PaeoniaPurchaseError {
             record(Self.restoreError(for: purchaseError))
             return nil
@@ -198,6 +203,11 @@ final class StreakRestoreViewModel {
             didPriceLoadFail = true
             return PaeoniaFailure(error)
         }
+    }
+
+    /// After the notice about an unused payment: whether this streak can still be bought back.
+    func canStillBeRestored() async -> Bool {
+        await reasonStreakIsNoLongerRestorable() == nil
     }
 
     private func reasonStreakIsNoLongerRestorable() async -> StreakRestoreError? {

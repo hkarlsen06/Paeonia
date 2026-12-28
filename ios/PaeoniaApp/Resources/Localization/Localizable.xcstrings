@@ -66692,6 +66692,168 @@
         }
       }
     },
+    "streak.unusedPayment.appleDecides" : {
+      "comment" : "Small line under the buttons in the notice about an unused streak payment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple decides whether you get a refund."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple avgjør om du får pengene tilbake."
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.askApple" : {
+      "comment" : "Button in the notice about an unused streak payment. It opens Apple's refund form.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Apple for a refund"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Be Apple om pengene tilbake"
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.ok" : {
+      "comment" : "Closes the notice that Apple has refunded a streak payment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.reasonAlreadyBack" : {
+      "comment" : "Notice about an unused streak payment: the streak was back already, such as when both partners paid.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The streak was already back when the purchase went through."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rekken var allerede tilbake da kjøpet gikk gjennom."
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.reasonGone" : {
+      "comment" : "Notice about an unused streak payment: the couple has lost another streak since.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The streak you paid for can no longer be restored."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rekken du betalte for, kan ikke hentes tilbake lenger."
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.reasonLate" : {
+      "comment" : "Notice about an unused streak payment: it came after the deadline.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The time to restore it had run out when the purchase went through."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fristen var gått ut da kjøpet gikk gjennom."
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.reasonOtherRelationship" : {
+      "comment" : "Notice about an unused streak payment: the buyer has left that relationship.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're no longer in the relationship this streak belonged to."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du er ikke lenger i forholdet rekken hørte til."
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.reasonRefunded" : {
+      "comment" : "Notice about an unused streak payment: Apple gave the money back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple has refunded you."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple har betalt deg tilbake."
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.title" : {
+      "comment" : "Title of the notice about a streak payment that brought nothing back. Shown once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your payment wasn't used"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betalingen ble ikke brukt"
+          }
+        }
+      }
+    },
     "streakAtRisk.pillAccessibility" : {
       "comment" : "VoiceOver label for the streak pill when the streak ends within a few hours unless both partners show up. %@ is the streak, such as '7 day streak'.",
       "extractionState" : "manual",

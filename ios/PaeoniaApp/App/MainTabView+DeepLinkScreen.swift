@@ -38,6 +38,11 @@ extension MainTabView {
             streakMilestone = nil
             closed = true
         }
+        // Closed without its buttons, so it comes back on Us.
+        if unusedStreakPayment != nil {
+            unusedStreakPayment = nil
+            closed = true
+        }
         if isAnswerFlowPresented, !deepLink.opensTodaysQuestion {
             isAnswerFlowPresented = false
             closed = true

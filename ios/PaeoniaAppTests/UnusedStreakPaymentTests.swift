@@ -1,0 +1,77 @@
+#if targetEnvironment(simulator)
+import Foundation
+import StoreKit
+import StoreKitTest
+import Testing
+@testable import PaeoniaApp
+
+/// A streak payment ends with the streak back or with a notice. In this suite because StoreKit has one
+/// store for the whole process.
+extension PurchaseWithoutAccountTests {
+    private static let redeem = "access:redeem_streak_restore"
+
+    @Test(arguments: UnusedStreakPayment.Reason.allCases)
+    func aPaymentTheServerNeverUsesIsKeptUntilTheNoticeIsRead(_ reason: UnusedStreakPayment.Reason) async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        shop.server.refuseStreakPayment(reason.rawValue)
+        try await shop.buyStreak()
+        shop.service.configure(userID: shop.server.account.uuidString)
+        #expect(await waitUntil { @MainActor in shop.service.unusedStreakPayments.map(\.reason) == [reason] })
+
+        // The app is closed after the server's no, before the notice is on the screen.
+        let reopened = shop.relaunchedService()
+        #expect(reopened.unusedStreakPayments.isEmpty)
+        reopened.configure(userID: shop.server.account.uuidString)
+        defer { reopened.stopTransactionListener() }
+        #expect(await waitUntil { @MainActor in reopened.unusedStreakPayments.map(\.reason) == [reason] })
+        #expect(await shop.unfinished() == 1)
+
+        let payment = try #require(reopened.unusedStreakPayments.first)
+        reopened.closeUnusedStreakPayment(payment)
+        #expect(reopened.unusedStreakPayments.isEmpty)
+        #expect(await waitUntil { @MainActor in await shop.unfinished() == 0 })
+
+        // It comes once.
+        let next = PaeoniaStoreKitService(clientProvider: shop.provider)
+        next.configure(userID: shop.server.account.uuidString)
+        defer { next.stopTransactionListener() }
+        #expect(await next.recoverPendingStreakRestores() == nil)
+        #expect(next.unusedStreakPayments.isEmpty)
+    }
+
+    /// The server before 1.2.0 says no in other words, and it can still use the payment later.
+    @Test func aPaymentRefusedInOtherWordsWaits() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        shop.server.refuseStreakPayment("No streak is available to restore")
+        try await shop.buyStreak()
+        shop.service.configure(userID: shop.server.account.uuidString)
+        #expect(await waitUntil { shop.server.asks(Self.redeem) == 1 })
+        #expect(await shop.service.recoverPendingStreakRestores() == nil)
+        #expect(shop.service.unusedStreakPayments.isEmpty)
+        #expect(await shop.unfinished() == 1)
+
+        shop.server.refuseStreakPayment(nil)
+        #expect(await shop.service.recoverPendingStreakRestores() == 12)
+        #expect(await shop.unfinished() == 0)
+    }
+
+    @Test func theNoticeIsOnlyForTheBuyer() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        shop.server.refuseStreakPayment(UnusedStreakPayment.Reason.tooLate.rawValue)
+        try await shop.buyStreak()
+
+        shop.server.hold(Self.redeem)
+        shop.service.configure(userID: shop.server.account.uuidString)
+        let recovery = Task { await shop.service.recoverPendingStreakRestores() }
+        #expect(await waitUntil { shop.server.asks(Self.redeem) > 0 })
+        shop.service.configure(userID: UUID().uuidString)
+        shop.server.release()
+        _ = await recovery.value
+
+        #expect(shop.service.unusedStreakPayments.isEmpty)
+    }
+}
+#endif

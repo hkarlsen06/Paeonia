@@ -178,6 +178,8 @@ struct MainTabView: View {
     /// Streak-restore offer opened from the streak badge when a lost streak can still
     /// be bought back, outside the answer flow.
     @State var showStreakRestore = false
+    /// The notice about a streak payment that was not used.
+    @State var unusedStreakPayment: UnusedStreakPayment?
     /// Read-only streak detail sheet, opened by tapping the streak badge while the
     /// streak is healthy (nothing to restore).
     @State var showStreakDetail = false
@@ -480,6 +482,7 @@ extension MainTabView {
             || partnerAnswerQuestion != nil
             || models.topicRounds.isPresenting
             || showStreakRestore
+            || unusedStreakPayment != nil
             || showStreakDetail
             || streakMilestone != nil
             || isSearchPresented

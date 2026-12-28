@@ -397,5 +397,9 @@
     func hasActiveFreeTrial() -> Bool { isInFreeTrial }
     func redeemStreakRestore() throws -> Int? { restoredStreakCount }
     func recoverPendingStreakRestores() -> Int? { restoredStreakCount }
+    var unusedStreakPayments: [UnusedStreakPayment] = []
+    func closeUnusedStreakPayment(_ payment: UnusedStreakPayment) {
+      unusedStreakPayments.removeAll { $0.id == payment.id }
+    }
   }
 #endif

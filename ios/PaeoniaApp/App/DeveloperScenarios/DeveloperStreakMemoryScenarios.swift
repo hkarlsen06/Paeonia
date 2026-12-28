@@ -83,6 +83,14 @@
           title: .streakRestoreSuccessTitle,
           playsCelebration: true
         )
+      case .streakPaymentUnused, .streakPaymentRefunded:
+        Color.paeoniaBackgroundPrimary
+          .sheet(isPresented: .constant(true)) {
+            UnusedStreakPaymentView(
+              payment: UnusedStreakPayment(id: 1, reason: scenario == .streakPaymentUnused ? .tooLate : .refunded),
+              onClose: {}
+            )
+          }
       case .streakOneDay, .streakAtRisk, .streakFrozen:
         let streak = statusStreak
         Color.paeoniaBackgroundPrimary

@@ -10,6 +10,12 @@ extension MainTabView {
                     .presentationDetents([.large])
                     .presentationBackground(.paeoniaSurfacePrimary)
             }
+            .modifier(UnusedStreakPaymentNotice(
+                service: PaeoniaStoreKitService.shared,
+                isInFront: selection.wrappedValue == .us && isRestingOnUsOrChats,
+                isCovered: isCoveredByOtherScreens,
+                shown: $unusedStreakPayment
+            ))
     }
 
     /// Tapping the streak badge. A broken streak that can still be bought back opens

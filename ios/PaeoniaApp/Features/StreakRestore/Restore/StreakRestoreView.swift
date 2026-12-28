@@ -6,6 +6,7 @@ import SwiftUI
 /// it turns into a celebratory streak detail screen with the restored count.
 struct StreakRestoreView: View {
     @State private var viewModel: StreakRestoreViewModel
+    @State private var unusedPayment: UnusedStreakPayment?
     var onClose: () -> Void = {}
 
     private var restoreDeadline: Date? {
@@ -32,6 +33,12 @@ struct StreakRestoreView: View {
         // transaction lands. A fade only, so Reduce Motion needs no branch.
         .animation(PaeoniaMotion.meaningfulMoment, value: viewModel.restoredCount == nil)
         .task { await viewModel.load() }
+        .modifier(UnusedStreakPaymentNotice(
+            service: viewModel.storeKitService,
+            isInFront: !viewModel.isPurchasing && viewModel.restoredCount == nil,
+            shown: $unusedPayment,
+            onRead: leaveUnlessRestorable
+        ))
         // The shared banner sits under this sheet, so errors show inline (see
         // `errorCaption`). VoiceOver does not see new text on its own, so say it.
         .onChange(of: viewModel.error) { _, error in
@@ -212,6 +219,12 @@ struct StreakRestoreView: View {
         let base = String(localized: .streakRestoreBuyButton)
         guard let price = viewModel.priceText else { return base }
         return "\(base) · \(price)"
+    }
+
+    private func leaveUnlessRestorable() {
+        Task {
+            if await !viewModel.canStillBeRestored() { onClose() }
+        }
     }
 
     private func buy() {

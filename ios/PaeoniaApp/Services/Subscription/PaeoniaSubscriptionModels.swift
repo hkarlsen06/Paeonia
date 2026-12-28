@@ -97,6 +97,8 @@ nonisolated enum PaeoniaPurchaseError: Error, Equatable {
     /// The streak could not be brought back — the offer had already closed or
     /// there was nothing to restore by the time the purchase was verified.
     case streakNotRestorable
+    /// The server will never use the streak payment. The buyer reads why once (`UnusedStreakPayment`).
+    case streakPaymentUnused(UnusedStreakPayment.Reason)
 }
 
 nonisolated struct PaeoniaStoreKitUploadRequest: Encodable, Equatable {

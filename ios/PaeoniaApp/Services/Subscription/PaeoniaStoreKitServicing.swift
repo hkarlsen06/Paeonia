@@ -28,6 +28,10 @@ protocol PaeoniaStoreKitServicing: AnyObject {
     /// the restored streak length if one was recovered.
     @discardableResult
     func recoverPendingStreakRestores() async -> Int?
+    /// Streak payments the server will never use, until the buyer has read why.
+    var unusedStreakPayments: [UnusedStreakPayment] { get }
+    /// The buyer has read the notice, so the App Store may forget the payment.
+    func closeUnusedStreakPayment(_ payment: UnusedStreakPayment)
 }
 
 extension PaeoniaStoreKitServicing {

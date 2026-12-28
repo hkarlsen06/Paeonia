@@ -13,6 +13,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     static let shared = PaeoniaStoreKitService()
 
     private(set) var products: [Product] = []
+    private(set) var unusedStreakPayments: [UnusedStreakPayment] = []
 
     private let clientProvider: PaeoniaConvexClientProvider
     private var userID: String?
@@ -34,6 +35,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
         self.userID = userID
         appAccountToken = nil
+        unusedStreakPayments = []
         startTransactionListener()
     }
 
@@ -44,6 +46,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
         transactionUpdatesTask = nil
         userID = nil
         appAccountToken = nil
+        unusedStreakPayments = []
     }
 
     func loadProducts() async throws {
@@ -268,8 +271,20 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     /// A restore the server refused for good, or one that belongs to another
     /// account, does not hold up this person's purchase.
     static func pendingRestoreCount(_ count: Int?, afterFailure error: any Error) -> Int? {
-        let refusedForGood: [PaeoniaPurchaseError] = [.streakNotRestorable, .purchaseLinkedToAnotherAccount]
-        return refusedForGood.contains { $0 == error as? PaeoniaPurchaseError } ? count : count ?? 0
+        switch error as? PaeoniaPurchaseError {
+        case .streakNotRestorable, .streakPaymentUnused, .purchaseLinkedToAnotherAccount: count
+        default: count ?? 0
+        }
+    }
+
+    func closeUnusedStreakPayment(_ payment: UnusedStreakPayment) {
+        unusedStreakPayments.removeAll { $0.id == payment.id }
+        Task {
+            for await result in Transaction.unfinished {
+                guard case let .verified(transaction) = result, transaction.id == payment.id else { continue }
+                await transaction.finish()
+            }
+        }
     }
 }
 
@@ -459,6 +474,7 @@ extension PaeoniaStoreKitService {
         transaction: Transaction,
         jwsRepresentation: String
     ) async throws -> Int {
+        let buyer = userID
         do {
             let client = try clientProvider.client()
             let request = PaeoniaStreakRestoreUploadRequest(
@@ -476,7 +492,13 @@ extension PaeoniaStoreKitService {
 
             return response.restoredCount
         } catch {
-            throw Self.streakRestoreConfirmationError(from: error)
+            let failure = Self.streakRestoreConfirmationError(from: error)
+            // It stays unfinished until the notice is closed. Someone who signed in meanwhile never reads it.
+            if case let .streakPaymentUnused(reason) = failure, userID == buyer {
+                unusedStreakPayments.removeAll { $0.id == transaction.id }
+                unusedStreakPayments.append(UnusedStreakPayment(id: transaction.id, reason: reason))
+            }
+            throw failure
         }
     }
 
@@ -493,8 +515,8 @@ extension PaeoniaStoreKitService {
     }
 
     private static func streakRestoreError(from error: PaeoniaConvexError) -> PaeoniaPurchaseError {
-        if case let .server(code, _) = error, code == ErrorCode.noStreakToRestore {
-            return .streakNotRestorable
+        if case let .server(code, message) = error, code == ErrorCode.noStreakToRestore {
+            return UnusedStreakPayment.Reason(rawValue: message).map { .streakPaymentUnused($0) } ?? .streakNotRestorable
         }
 
         return purchaseError(from: error)

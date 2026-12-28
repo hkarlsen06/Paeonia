@@ -72,6 +72,26 @@ struct StreakRestoreViewModelTests {
         #expect(viewModel.error == .streakNotRestorable)
     }
 
+    /// The notice says why, so the offer shows no error of its own, and nothing more is bought before it is read.
+    @Test func anUnusedPaymentIsReadBeforeAnythingElseIsBought() async {
+        let service = FakeStreakRestoreStoreKit(result: .failure(.streakPaymentUnused(.streakGone)))
+        let viewModel = StreakRestoreViewModel(
+            streak: .restorable(count: 30),
+            userID: "user",
+            storeKitService: service
+        )
+
+        #expect(await !viewModel.purchase())
+        #expect(viewModel.error == nil)
+        #expect(await !viewModel.purchase())
+        #expect(service.redeemCallCount == 1)
+
+        service.closeUnusedStreakPayment(service.unusedStreakPayments[0])
+        service.result = .success(30)
+        #expect(await viewModel.purchase())
+        #expect(service.redeemCallCount == 2)
+    }
+
     @Test func purchaseWaitingForApprovalSaysSoAndIsNotRequestedAgain() async {
         let service = FakeStreakRestoreStoreKit(result: .failure(.pendingApproval))
         let viewModel = StreakRestoreViewModel(
@@ -268,11 +288,19 @@ final class FakeStreakRestoreStoreKit: PaeoniaStoreKitServicing {
         case let .success(count):
             return count
         case let .failure(error):
+            if case let .streakPaymentUnused(reason) = error {
+                unusedStreakPayments = [UnusedStreakPayment(id: 1, reason: reason)]
+            }
             throw error
         }
     }
 
     func recoverPendingStreakRestores() async -> Int? { recovered }
+
+    private(set) var unusedStreakPayments: [UnusedStreakPayment] = []
+    func closeUnusedStreakPayment(_ payment: UnusedStreakPayment) {
+        unusedStreakPayments.removeAll { $0.id == payment.id }
+    }
 
     func releaseHeldRedeem() {
         heldRedeem?.resume()

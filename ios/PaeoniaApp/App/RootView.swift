@@ -44,6 +44,8 @@ struct RootView: View {
     /// skipped instead of starting an overlapping pass.
     @State var foregroundActivationTask: Task<Void, Never>?
     @State var isRecoveringInvite = false
+    /// The notice about a streak payment that was not used, for someone without Us.
+    @State var unusedStreakPayment: UnusedStreakPayment?
     /// A permission primer appeared since the app last came to the front. Only
     /// one is offered per visit; the flag resets when the app goes to the background.
     @State var primerShownThisVisit = false

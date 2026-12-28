@@ -114,6 +114,8 @@ private final class PaywallTestStoreKit: PaeoniaStoreKitServicing {
     func hasActiveFreeTrial() async -> Bool { false }
     func redeemStreakRestore() async throws -> Int? { nil }
     func recoverPendingStreakRestores() async -> Int? { nil }
+    let unusedStreakPayments: [UnusedStreakPayment] = []
+    func closeUnusedStreakPayment(_: UnusedStreakPayment) {}
 }
 
 /// None of these tests reach the pairing service.

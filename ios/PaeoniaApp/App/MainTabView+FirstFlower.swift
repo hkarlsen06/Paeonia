@@ -17,10 +17,7 @@ extension MainTabView {
                 delay: selection.wrappedValue == .us
                     ? DailyPromptCard.momentLength + .milliseconds(500) : .milliseconds(900),
                 isAwaited: { awaitsFirstFlower },
-                isCovered: {
-                    PaeoniaAppWindow.isCovered || callCenter?.isInCall == true
-                        || callCenter?.isOverlayShowingCall == true
-                },
+                isCovered: isCoveredByOtherScreens,
                 bloom: { actions.answeredFirstQuestionTogether(firstFlowerClosesFirstDay) }
             )
         }
@@ -32,7 +29,12 @@ extension MainTabView {
             || firstDayQuestionOpenedAt != nil || visibleChatSubject != nil || widgetDrawingPresented.wrappedValue
     }
 
-    private var isRestingOnUsOrChats: Bool {
+    /// By a sheet that a screen opened itself, or by a call.
+    func isCoveredByOtherScreens() -> Bool {
+        PaeoniaAppWindow.isCovered || callCenter?.isInCall == true || callCenter?.isOverlayShowingCall == true
+    }
+
+    var isRestingOnUsOrChats: Bool {
         guard scenePhase == .active, launchIntroComplete, !AppLockModel.shared.isCovering, !isFrontTabCovered
         else { return false }
         return switch selection.wrappedValue {

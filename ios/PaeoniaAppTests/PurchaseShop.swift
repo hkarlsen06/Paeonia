@@ -15,7 +15,10 @@ import Testing
 final class PurchaseShop {
     static let product = "no.paeonia.couple"
     private static let products = """
-    {"identifier":"PAEONIA1","nonRenewingSubscriptions":[],"products":[],"settings":{},"subscriptionGroups":[{
+    {"identifier":"PAEONIA1","nonRenewingSubscriptions":[],"products":[{"displayPrice":"1.99",
+    "familyShareable":false,"internalID":"21000003","localizations":[{"description":"Streak","displayName":"Streak",
+    "locale":"en_US"}],"productID":"no.paeonia.streak.restore","referenceName":"Streak","type":"Consumable"}],
+    "settings":{},"subscriptionGroups":[{
     "id":"21000001","localizations":[],"name":"Paeonia","subscriptions":[{"adHocOffers":[],"codeOffers":[],
     "displayPrice":"4.99","familyShareable":false,"groupNumber":1,"internalID":"21000002","introductoryOffer":null,
     "localizations":[{"description":"Couple","displayName":"Couple","locale":"en_US"}],"productID":"\(product)",
@@ -28,7 +31,7 @@ final class PurchaseShop {
     let encryption = PaeoniaEncryption.inMemory()
     let service: PaeoniaStoreKitService
     let claims: SubscriptionClaims
-    private let provider: PaeoniaConvexClientProvider
+    let provider: PaeoniaConvexClientProvider
     private let defaults: NotesDefaults
     private let suite = "purchase-shop.\(UUID().uuidString)"
     private let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).storekit")
@@ -44,6 +47,12 @@ final class PurchaseShop {
         service = PaeoniaStoreKitService(clientProvider: provider)
         claims = Self.makeClaims(service, provider, defaults)
         signIn(server.account)
+    }
+
+    /// The purchase service after the app was closed and opened again.
+    func relaunchedService() -> PaeoniaStoreKitService {
+        service.stopTransactionListener()
+        return PaeoniaStoreKitService(clientProvider: provider)
     }
 
     /// The claims after the app was closed and opened again.
@@ -101,6 +110,14 @@ final class PurchaseShop {
         return bought
     }
 
+    /// Pays for a streak, and leaves the payment unfinished as a server's no does.
+    func buyStreak() async throws {
+        _ = try await store.buyProduct(
+            identifier: "no.paeonia.streak.restore", options: [.appAccountToken(server.token)]
+        )
+        #expect(await waitUntil { @MainActor in await self.unfinished() == 1 })
+    }
+
     /// StoreKit takes in a refund a moment after the store has made it.
     func hasEntitlement() async -> Bool {
         for await _ in Transaction.currentEntitlements { return true }
@@ -130,6 +147,7 @@ final class PurchaseServer: @unchecked Sendable {
     private let lock = NSLock()
     private var calls: [(path: String, args: [String: Any])] = []
     private var refusal: String?
+    private var streakRefusal: String?
     private var opensNothing = false
     private var heldPath: String?
     private var held: [@Sendable () -> Void] = []
@@ -148,6 +166,11 @@ final class PurchaseServer: @unchecked Sendable {
     /// Nil takes purchases again.
     func refuse(code: String?) {
         lock.withLock { refusal = code }
+    }
+
+    /// The server's words for not using a streak payment. Nil brings the streak back.
+    func refuseStreakPayment(_ message: String?) {
+        lock.withLock { streakRefusal = message }
     }
 
     /// Apple says that the purchase no longer gives anything.
@@ -204,6 +227,12 @@ final class PurchaseServer: @unchecked Sendable {
             case "access:verify_purchase":
                 guard let refusal else { return #"{"status":"success","value":{"entitled":\#(!opensNothing)}}"# }
                 return #"{"status":"error","errorMessage":"no","errorData":{"code":"\#(refusal)","message":"no"}}"#
+            case "access:redeem_streak_restore":
+                guard let streakRefusal else { return #"{"status":"success","value":{"restoredCount":12}}"# }
+                return """
+                {"status":"error","errorMessage":"no","errorData":{"code":"no_streak_to_restore",
+                "message":"\(streakRefusal)"}}
+                """
             case "access:get_access_snapshot":
                 guard !isDown else { return #"{"status":"error","errorMessage":"down"}"# }
                 return """

@@ -66,12 +66,29 @@ extension RootView {
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()
         }
+        .modifier(UnusedStreakPaymentNotice(
+            service: PaeoniaStoreKitService.shared,
+            isInFront: isOnScreenWithoutUs,
+            isCovered: { PaeoniaAppWindow.isCovered },
+            shown: $unusedStreakPayment
+        ))
         .onChange(of: CallStartRequests.shared.waiting != nil && meetsScreenWithoutCalls, initial: true) { _, drops in
             if drops { CallStartRequests.shared.drop(because: "the app shows a screen without calls") }
         }
         // A call start request that still waits must not ring when the app comes back.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { CallStartRequests.shared.drop(because: "the app went to the background") }
+        }
+    }
+
+    /// Someone signed in who has no Us, such as after a breakup. `MainTabView` shows the notice on Us.
+    private var isOnScreenWithoutUs: Bool {
+        guard allowsSystemIntegrations, isLaunchIntroComplete, scenePhase == .active, !AppLockModel.shared.isCovering
+        else { return false }
+        return switch viewModel.state {
+        case .limitedAuthenticated, .unpaired, .invitePending, .pairedPaywalled: true
+        case .launching, .unauthenticated, .onboarding, .paired, .relationshipEndedNotice, .accountClosed,
+             .deletingAccount: false
         }
     }
 
