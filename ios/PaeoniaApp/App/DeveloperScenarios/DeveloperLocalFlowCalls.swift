@@ -41,7 +41,8 @@
       self.recordCall = recordCall
     }
 
-    func startCall(video: Bool, callBackPartnerID _: UUID?, isStillWanted _: @escaping @MainActor () -> Bool) {
+    // swiftlint:disable:next line_length
+    func startCall(video: Bool, callBackPartnerID _: UUID?, coupleID _: UUID?, isStillWanted _: @escaping @MainActor () -> Bool) {
       guard let center, !center.isInCall else { return }
       // Every call starts on the speaker, as `CallEngine` starts it without AirPods. A video call
       // starts with your own camera on.

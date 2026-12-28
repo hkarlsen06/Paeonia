@@ -188,6 +188,13 @@ nonisolated struct CallBackend: Sendable {
         )
     }
 
+    /// The couple the person is in now, or nil without one. No call function names it, and this one is the
+    /// server's smallest answer that does.
+    func currentCoupleID() async throws -> UUID? {
+        let current: OwnLocationSharing? = try await client().query("location:get_own_location_sharing")
+        return current?.coupleID
+    }
+
     /// Returns the row's `devicesVersion` with this device in the call.
     func answerCall(callID: UUID, deviceID: UUID) async throws -> Int {
         let answered: AnsweredCall = try await client().mutation(

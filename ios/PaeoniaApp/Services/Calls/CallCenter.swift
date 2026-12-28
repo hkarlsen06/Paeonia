@@ -6,8 +6,10 @@ import UIKit
 @MainActor
 protocol CallEngineActions: AnyObject {
     /// The engine rechecks the partner a call back identified and asks `isStillWanted` again
-    /// after the microphone and camera questions, right before ringing.
-    func startCall(video: Bool, callBackPartnerID: UUID?, isStillWanted: @escaping @MainActor () -> Bool)
+    /// after the microphone and camera questions, right before ringing. With a `coupleID` it rings only
+    /// while the server says the person is still in that couple.
+    func startCall(
+        video: Bool, callBackPartnerID: UUID?, coupleID: UUID?, isStillWanted: @escaping @MainActor () -> Bool)
     /// Answers the partner's ringing call. This person's camera stays off unless `withVideo` is true.
     func answer(withVideo: Bool)
     func decline()

@@ -34,6 +34,13 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// Whom a saved way to call was made for. A shortcut or an alert can outlast a relationship.
+    nonisolated enum Callee: Equatable, Sendable {
+        case couple(UUID)
+        /// A shortcut from the Shortcuts app names the partner's account.
+        case partner(UUID)
+    }
+
     /// How long a taken request may still start its call.
     static let lifetime: TimeInterval = 30
     /// How long a request lasts from when it was made, taken or not, so none waits forever.
@@ -43,15 +50,27 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
     let createdAt: Date
     let video: Bool
     let source: Source
+    /// Nil for one that names nobody, such as a control, which calls whoever is the partner now.
+    let callee: Callee?
     /// After this the request starts nothing. Nil while it waits for the app to be open, unlocked
     /// and paired, so a cold launch or the app lock does not use the 30 seconds up.
     private(set) var deadline: Date?
 
-    init(id: UUID = UUID(), video: Bool, source: Source, createdAt: Date = .now) {
+    init(id: UUID = UUID(), video: Bool, source: Source, callee: Callee? = nil, createdAt: Date = .now) {
         self.id = id
         self.createdAt = createdAt
         self.video = video
         self.source = source
+        self.callee = callee
+    }
+
+    /// False once the person has another partner than the one the request was made for.
+    func isFor(coupleID: UUID?, partnerID: UUID?) -> Bool {
+        switch callee {
+        case let .couple(id): id == coupleID
+        case let .partner(id): id == partnerID
+        case nil: true
+        }
     }
 
     /// The request with its deadline set, or nil when it waited past its hard lifetime.

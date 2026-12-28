@@ -52,6 +52,8 @@ final class CallStarter {
         var request: CallStartRequest?
         /// Only a recognized call back can ring without confirmation. Keep it tied to that person.
         var callBackPartnerID: UUID?
+        /// The couple on screen, for a start that names someone. The server must still agree before it rings.
+        var coupleID: UUID?
         /// The person tapped Voice or Video under the call menu's night header, so they already saw
         /// the partner's time and the night question stays down.
         var sawNight = false
@@ -81,6 +83,8 @@ final class CallStarter {
     @ObservationIgnored private var asked = Start()
     /// The start request under way. Nil once it is canceled, which stops it before it rings.
     @ObservationIgnored private var request: CallStartRequest?
+    /// The couple on screen when the app took `request`.
+    @ObservationIgnored private var requestCoupleID: UUID?
     /// Asks to talk and answers them (`CallStarter+Talk.swift`).
     @ObservationIgnored let talk: any TalkGateway
     /// What the last ask or answer came to, shown as an alert.
@@ -113,10 +117,18 @@ final class CallStarter {
     }
 
     /// Holds a request `CallOverlayHost` just took, before the sheets over the app close, so
-    /// going to the background or a change of couple while they close cancels it.
-    func hold(_ request: CallStartRequest) {
+    /// going to the background or a change of couple while they close cancels it. Returns false and
+    /// drops a request that was made for a former partner.
+    @discardableResult
+    func hold(_ request: CallStartRequest, coupleID: UUID? = nil, partnerID: UUID? = nil) -> Bool {
         cancelRequest()
+        guard request.isFor(coupleID: coupleID, partnerID: partnerID) else {
+            CallStartRequests.log.notice("start request dropped: it was made for another partner")
+            return false
+        }
         self.request = request
+        requestCoupleID = coupleID
+        return true
     }
 
     /// Whether `request` is the one under way, not canceled.
@@ -133,6 +145,7 @@ final class CallStarter {
     ) async {
         var start = Start(video: request.video, request: request, isAgreed: request.source == .agreed)
         guard stands(start) else { return }
+        if request.callee != nil { start.coupleID = requestCoupleID }
         if case let .recents(handle, contactID) = request.source {
             let liveCallID = center.isInCall ? center.session?.id : nil
             guard let partner = await currentPartner() else { return }
@@ -149,6 +162,7 @@ final class CallStarter {
             // after the partner hung up while the phone was checking.
             guard liveCallID == (center.isInCall ? center.session?.id : nil) else { return }
             start.callBackPartnerID = partner.userID
+            start.coupleID = requestCoupleID
         }
         overlay?.dismissReadyToCall()
         begin(start, partnerName: partnerName)
@@ -273,7 +287,9 @@ final class CallStarter {
             }
             return
         }
-        center.engine.startCall(video: start.video, callBackPartnerID: start.callBackPartnerID) { [weak self] in
+        center.engine.startCall(
+            video: start.video, callBackPartnerID: start.callBackPartnerID, coupleID: start.coupleID
+        ) { [weak self] in
             self?.stands(start) ?? false
         }
     }

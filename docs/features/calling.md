@@ -13,6 +13,7 @@ Voice and video calls between partners. This file holds what the code can't say:
 ## Starting a call
 
 - A tap on the phone button opens a menu and never rings by itself, because the developer was annoyed by accidental calls in other apps (2026-11-22). Actions that are already deliberate stay one tap: rejoining, "Call back" and "Call again". There is no hidden long press.
+- A saved way to call is for the couple it was made in, because it can outlast the relationship (the developer, 2026-12-28). A Home Screen shortcut, Call back and the other call buttons under an alert, a Recents entry and a shortcut from the Shortcuts app ring only while the server says the person is still in that couple or with that partner. Otherwise the app just opens. The phone asks the server right before the ring, because it can still show a former partner on a cold launch, and `start_call` rings whoever is the partner then. A Home Screen shortcut from before 1.1.1 names no couple, so it counts as made for the couple whose content the phone last held. 1.0.2 and earlier kept no note of that, and their shortcut only opens the app until the app has been open once. The call controls name nobody and call the partner of today.
 - A link is not the person's tap, because any app can open it. `paeonia://call` by itself never dials, answers, rejoins or turns on a camera. It opens a screen that waits for the person's tap, or the running call.
 - At night on the partner's clock (`CallNightCheck`) Call asks first and names the next good time for both. The partner's time shows only while they share their location, because it tells roughly where they are. During a pause it follows the time zone from before the pause. The phone button's menu asks in place, with the partner's time. Every other start, such as Call back, Recents or Siri, asks with the alert (the developer, 2026-12-03).
 - After iOS closes the app during a call, the partner's phone and the server wait well past 30 seconds for it, because reopening after an install took most of 30.
@@ -178,6 +179,7 @@ The simulator has no system call UI and gets no VoIP pushes. Two simulators on a
 None of these has run:
 
 - The controls, cold, warm and locked, with App Lock on and off. Siri in English and Norwegian. The quick action gone after sign-out.
+- A saved shortcut in the Shortcuts app for a former partner, which must only open the app. Apple doesn't say what a shortcut runs with once its person is gone. A Home Screen shortcut tapped after the person got a new partner on another device while the app was closed.
 - A call from the partner's card with two email addresses, and confirmation from an unrelated card.
 - A video call from the Lock Screen: "Paeonia Video", the camera staying off, video marked in Recents, a call back that starts video.
 - Locked ringing, AirPods and car routes, Wi-Fi changes, an alarm or Siri mid-call, Reset Media Services, and the side button with the call on the receiver ([forum 852594](https://developer.apple.com/forums/thread/852594)).

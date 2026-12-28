@@ -85,6 +85,8 @@ final class CallEngine {
 
     weak var center: CallCenter?
     let backend = CallBackend()
+    /// The couple the server says the person is in now. A test answers for the server.
+    var currentCoupleID: @Sendable () async throws -> UUID? = { try await CallBackend().currentCoupleID() }
     let deviceID = CallDeviceID.current
     let system: any CallSystem
     let partnerCameraFeeds = CallCameraFeeds()

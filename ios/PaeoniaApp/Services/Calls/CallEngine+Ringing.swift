@@ -23,7 +23,8 @@ extension CallEngine {
     /// on. Without the camera it goes out as a voice call. The questions come before the call
     /// shows, so a start that `isStillWanted` refuses once they are answered leaves nothing behind.
     func startOutgoing(
-        callBackPartnerID: UUID?, video: Bool, isStillWanted: @escaping @MainActor () -> Bool = { true }
+        callBackPartnerID: UUID?, coupleID: UUID?, video: Bool,
+        isStillWanted: @escaping @MainActor () -> Bool = { true }
     ) async {
         guard let partner = await outgoingPartner(callBackPartnerID: callBackPartnerID, isStillWanted: isStillWanted)
         else { return }
@@ -48,6 +49,7 @@ extension CallEngine {
         let run = begin(
             CallRun(machine: machine, conversationID: callID), effects: effects, isVideo: isVideo, isCameraOn: isVideo)
         run.isStillWanted = isStillWanted
+        run.coupleID = coupleID
         if video, !isVideo {
             // A video call without the camera goes on as voice, and says why.
             showCameraNotice(.denied, in: run)
@@ -110,6 +112,7 @@ extension CallEngine {
             return
         }
         Task {
+            guard await isForCurrentCouple(run) else { return request.fail() }
             do {
                 let started = try await backend.startCall(
                     callID: run.callID, deviceID: deviceID, video: center?.session?.isVideo == true)
@@ -143,6 +146,24 @@ extension CallEngine {
                 }
             }
         }
+    }
+
+    /// Whether the call may ring. `start_call` rings whoever is the partner now, and names nobody. When the
+    /// server names another couple than the one the call is for, the call goes away without a word. Without
+    /// an answer nobody is called.
+    private func isForCurrentCouple(_ run: CallRun) async -> Bool {
+        guard let coupleID = run.coupleID else { return true }
+        do {
+            let current = try await currentCoupleID()
+            guard run === self.run, !run.isFinished else { return false }
+            if current == coupleID, run.isStillWanted() { return true }
+            CallStartRequests.log.notice("call stopped before it rang: same couple=\(current == coupleID)")
+            send(.ended(.hungUp), to: run)
+            dismissEnded()
+        } catch {
+            send(.ended(.failed(CallFailure(error))), to: run)
+        }
+        return false
     }
 
     /// A start the system asks for by itself, with a call id of its own. No tap in Recents sent one

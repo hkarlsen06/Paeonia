@@ -26,7 +26,12 @@ struct CallPartnerEntity: AppEntity {
 
 struct CallPartnerEntityQuery: EntityStringQuery {
     func entities(for identifiers: [UUID]) async throws -> [CallPartnerEntity] {
-        await suggestedEntities().filter { identifiers.contains($0.id) }
+        let partners = await suggestedEntities()
+        // Apple doesn't say what a saved shortcut runs with once its person is gone. If that is nobody, it
+        // would call the partner of today, so it keeps the id and the app refuses the call.
+        return identifiers.map { id in
+            partners.first { $0.id == id } ?? CallPartnerEntity(id: id, name: CallPartner.neutralName)
+        }
     }
 
     func entities(matching string: String) async throws -> [CallPartnerEntity] {
@@ -47,6 +52,13 @@ struct CallPartnerEntityQuery: EntityStringQuery {
     }
 }
 
+extension CallPartnerEntity? {
+    /// A shortcut without a person calls whoever is the partner now.
+    func request(video: Bool) -> CallStartRequest {
+        CallStartRequest(video: video, source: .appShortcut, callee: map { .partner($0.id) })
+    }
+}
+
 /// App-only voice call shortcut for Siri and Shortcuts. Opens the app and leaves a start request
 /// so `CallOverlayHost` and `CallStarter` run the usual checks once unlocked and paired.
 struct CallPartnerShortcutIntent: AppIntent {
@@ -61,7 +73,7 @@ struct CallPartnerShortcutIntent: AppIntent {
 
     @MainActor
     func perform() -> some IntentResult {
-        CallStartRequests.shared.leave(CallStartRequest(video: false, source: .appShortcut))
+        CallStartRequests.shared.leave(partner.request(video: false))
         return .result()
     }
 }
@@ -80,7 +92,7 @@ struct VideoCallPartnerShortcutIntent: AppIntent {
 
     @MainActor
     func perform() -> some IntentResult {
-        CallStartRequests.shared.leave(CallStartRequest(video: true, source: .appShortcut))
+        CallStartRequests.shared.leave(partner.request(video: true))
         return .result()
     }
 }

@@ -195,7 +195,8 @@ private struct CallOverlayHost: ViewModifier {
     /// question is an alert under them. A sheet that must stay open, such as one with unsaved work,
     /// keeps them all open, and the request then waits, within its deadline, for the person to close
     /// it, instead of calling behind it or doing nothing. Going to the background and a change of
-    /// couple cancel a request under way, with any night question it shows.
+    /// couple cancel a request under way, with any night question it shows. A request that was made for a
+    /// former partner closes nothing and calls nobody.
     private func takingStartRequests(_ content: some View) -> some View {
         content
             .onChange(
@@ -205,7 +206,7 @@ private struct CallOverlayHost: ViewModifier {
                 initial: true
             ) { _, gate in
                 guard gate.isOpen, let request = CallStartRequests.shared.take() else { return }
-                starter.hold(request)
+                guard starter.hold(request, coupleID: coupleID, partnerID: participants.partnerUserID) else { return }
                 let closes = startOnceCoversClose(request)
                 let source = String(describing: request.source)
                 CallStartRequests.log.notice(

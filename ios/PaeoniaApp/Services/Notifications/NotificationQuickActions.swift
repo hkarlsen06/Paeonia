@@ -31,6 +31,22 @@ nonisolated enum PaeoniaNotificationActionID {
     }
 }
 
+nonisolated extension CallStartRequest {
+    /// Call back under a missed call, Now under an ask to talk and Call under a planned call's reminder.
+    /// Nil for any other button, and for an alert that doesn't say whose it is.
+    init?(actionID: String, push: NotificationQuickActionPush, isVideo: Bool) {
+        guard let coupleID = push.coupleID else { return nil }
+        switch actionID {
+        case PaeoniaNotificationActionID.callBack:
+            self.init(video: isVideo, source: .paeonia, callee: .couple(coupleID))
+        case PaeoniaNotificationActionID.talkNow, PaeoniaNotificationActionID.call:
+            self.init(video: false, source: .agreed, callee: .couple(coupleID))
+        default:
+            return nil
+        }
+    }
+}
+
 /// What a quick action needs from the push. It is copied off `userInfo` because that is
 /// not `Sendable`, and the action runs in a task. Every key is one the server puts in the
 /// payload of the push (`handleThreadMessageCreated`, `enqueueWidgetUpdateAlert`, and

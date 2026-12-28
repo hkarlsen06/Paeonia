@@ -7,6 +7,9 @@ final class CallRun {
     /// Whether the start request that began this outgoing call still stands. Checked once more
     /// right before the server rings the partner. Always true for a tap in the app.
     var isStillWanted: @MainActor () -> Bool = { true }
+    /// The couple an outgoing call is for, when it came from a shortcut, an alert or Recents. This phone can
+    /// still show a former partner, so the server has to name the same couple before anyone's phone rings.
+    var coupleID: UUID?
     /// The id the system call UI knows. It stays put if the server's call id changes.
     let conversationID: UUID
     /// Who rang this phone. Nil for a call that this person started.

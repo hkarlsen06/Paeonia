@@ -286,15 +286,15 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         // Now and Tonight under an ask to talk, Call under a planned call's reminder and Call back under
         // a missed call open the app on the chat, with the call or the time picker waiting for it.
         let talkMessageID = (userInfo["message_id"] as? String).flatMap(UUID.init(uuidString:))
-        let isVideoCall = userInfo["video"] as? Bool == true
         let actionID = response.actionIdentifier
+        let call = CallStartRequest(
+            actionID: actionID, push: NotificationQuickActionPush(userInfo: userInfo),
+            isVideo: userInfo["video"] as? Bool == true)
         if let deepLink = PaeoniaDeepLink(notificationUserInfo: userInfo) {
             Task { @MainActor in
                 PaeoniaNotificationRouter.shared.route(deepLink)
-                if actionID == PaeoniaNotificationActionID.talkNow || actionID == PaeoniaNotificationActionID.call {
-                    CallStartRequests.shared.leave(CallStartRequest(video: false, source: .agreed))
-                } else if actionID == PaeoniaNotificationActionID.callBack {
-                    CallStartRequests.shared.leave(CallStartRequest(video: isVideoCall, source: .paeonia))
+                if let call {
+                    CallStartRequests.shared.leave(call)
                 } else if actionID == PaeoniaNotificationActionID.talkTonight, let talkMessageID {
                     TalkTonightRequests.shared.leave(talkMessageID)
                 }

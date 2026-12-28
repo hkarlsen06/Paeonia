@@ -407,6 +407,7 @@ extension RootView {
     struct CallQuickActionInputs: Equatable {
         let state: AppState
         let partnerName: String?
+        let coupleID: UUID?
         let isAppLockEnabled: Bool
         let isPurging: Bool
     }
@@ -415,6 +416,7 @@ extension RootView {
         CallQuickActionInputs(
             state: viewModel.state,
             partnerName: viewModel.currentPartnerUserID != nil ? partnerNameForCopy : nil,
+            coupleID: viewModel.currentActiveCoupleID,
             isAppLockEnabled: AppLockModel.shared.isEnabled,
             isPurging: !mayPresentProtectedContent || viewModel.inFlightAccessPrivacyPurge != nil
         )
@@ -425,6 +427,7 @@ extension RootView {
         CallQuickActions.sync(
             state: inputs.state,
             partnerName: inputs.partnerName,
+            coupleID: inputs.coupleID,
             isAppLockEnabled: inputs.isAppLockEnabled,
             isPurging: inputs.isPurging
         )
