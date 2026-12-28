@@ -84,6 +84,61 @@ struct SearchTopicsTests {
         #expect(await archived().topics.keys.sorted() == ["travel"])
     }
 
+    /// The yes can have been taken back on another phone since, and this one can't know.
+    @Test func aSavedYesShowsNothingPrivateUntilTheServerAnswersInThisRunOfTheApp() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await server.set([
+            .init("flirt", own: "Zephyrmark flirt", partner: "Theirs"),
+            .init("travel", own: "Zephyrmark", partner: "Theirs"),
+        ], consents: true)
+        #expect(await search("zephyrmark").titles == ["Zephyrmark", "Zephyrmark flirt"])
+        for key in ["flirt", "travel"] {
+            await cache.saveDetail(try await server.loadTopic(key: key), ownerUserID: owner)
+        }
+
+        await server.goDown()
+        #expect(await search("zephyrmark").titles == ["Zephyrmark"])
+        // The app is opened again without a connection, and somebody opens Flirt.
+        let reopened = TopicsViewModel(
+            gateway: server, cache: FileTopicsCache(directoryURL: directory.appending(path: "topics")),
+            searchArchive: archive
+        )
+        await reopened.configure(currentUserID: owner, coupleID: couple)
+        reopened.open("flirt")
+        #expect(await waitUntil { reopened.failedTopics["flirt"] != nil })
+        #expect(reopened.items["flirt"] == nil)
+        #expect(reopened.items["travel"]?.count == 1)
+        #expect(!reopened.needsPrivateTopicsConsent(toOpen: "flirt"))
+
+        await server.comeBack()
+        await reopened.refreshOverview()
+        #expect(await waitUntil { reopened.items["flirt"]?.count == 1 })
+        #expect(reopened.failedTopics["flirt"] == nil)
+        #expect(await search("zephyrmark").titles == ["Zephyrmark", "Zephyrmark flirt"])
+    }
+
+    /// The server deletes what a partner wrote in Flirt when they take their yes back. This phone has an old copy.
+    @Test func aPartnersOldPrivateAnswersStayOutUntilTheTopicIsReadAgain() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await server.set([.init("flirt", own: "Mine", partner: "Zephyrmark theirs")], consents: true)
+        await topics.refreshOverview()
+        await cache.saveDetail(try await server.loadTopic(key: "flirt"), ownerUserID: owner)
+
+        await server.set([.init("flirt", own: "Mine", partner: nil)], consents: true)
+        await server.fail("flirt")
+        // The app is opened again. The server answers, and the topic itself can't be read yet.
+        let reopenedCache = FileTopicsCache(directoryURL: directory.appending(path: "topics"))
+        let reopened = TopicsViewModel(gateway: server, cache: reopenedCache, searchArchive: archive)
+        await reopened.configure(currentUserID: owner, coupleID: couple)
+        #expect(reopened.hasCheckedPrivateTopics)
+        #expect(reopened.items["flirt"] == nil)
+        #expect(await reopenedCache.document(ownerUserID: owner).details["flirt"] != nil)
+        let content = await loader(reopenedCache).load(
+            ownerUserID: owner, coupleID: couple, memories: [], stories: [], topics: .answered
+        )
+        #expect(content.questions.isEmpty)
+    }
+
     @Test func aNewOverviewWithConsentWithdrawnCannotReopenCachedPrivateAnswers() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let answers: [TopicServer.Answered] = [.init("flirt", own: "Mine", partner: "Theirs")]
@@ -192,7 +247,9 @@ struct SearchTopicsTests {
         )
     }
 
-    private var loader: SearchLocalContentLoader {
+    private var loader: SearchLocalContentLoader { loader(cache) }
+
+    private func loader(_ cache: FileTopicsCache) -> SearchLocalContentLoader {
         SearchLocalContentLoader(
             chatService: ThreadChatService(
                 gateway: ChatTestGateway(threadID: UUID(), messageID: UUID()), cache: InMemoryThreadChatCache(),
@@ -243,6 +300,7 @@ private actor TopicServer: TopicsGateway {
 
     func setDaily(_ answered: [Answered]) { dailyAnswered = answered }
     func goDown() { isDown = true }
+    func comeBack() { isDown = false }
     func fail(_ topic: String) { failing.insert(topic) }
 
     func takeRequests() -> Set<String> {

@@ -123,8 +123,8 @@
     private var stored = TopicsCacheDocument()
 
     func document(ownerUserID _: UUID) -> TopicsCacheDocument { stored }
-    func saveOverview(_ overview: RemoteTopicsOverview, ownerUserID _: UUID) { stored.overview = overview }
-    func saveDetail(_ detail: RemoteTopicDetail, ownerUserID _: UUID) { stored.details[detail.topic.topicKey] = detail }
+    func saveOverview(_ overview: RemoteTopicsOverview, ownerUserID _: UUID) { stored.take(overview) }
+    func saveDetail(_ detail: RemoteTopicDetail, ownerUserID _: UUID) { stored.take(detail) }
     func removeDetail(topicKey: String, ownerUserID _: UUID) { stored.details[topicKey] = nil }
     func markSeen(_ questionIDs: Set<UUID>, topicKey: String, ownerUserID _: UUID) {
       stored.seenQuestionIDs[topicKey, default: []].formUnion(questionIDs)

@@ -33,6 +33,9 @@ final class TopicsViewModel {
     /// This person said yes to answering private topics (Flirt). The server keeps the
     /// yes and refuses an answer there without it, so it is the same on every phone.
     private(set) var hasPrivateTopicsConsent = false
+    /// The server has said in this run of the app whether that yes still stands. Until then nothing from a
+    /// private topic shows, and the phone keeps its copy (`TopicsCacheDocument.showsPrivateTopic`).
+    private(set) var hasCheckedPrivateTopics = false
     /// A yes, or taking it back, is on its way to the server.
     private(set) var isSavingPrivateTopicsConsent = false
     /// Each opened topic's questions, by topic key.
@@ -87,8 +90,7 @@ final class TopicsViewModel {
         guard let detail = try? await gateway.loadTopic(key: key),
               self.currentUserID == currentUserID
         else { return }
-        await store(detail, ownerUserID: currentUserID)
-        failedTopics[key] = nil
+        await receive(detail, ownerUserID: currentUserID)
     }
 
     /// Loads the phone's copy for this person, then follows changes. A change of the
@@ -106,6 +108,7 @@ final class TopicsViewModel {
         hasLoadedOverview = false
         overviewFailure = nil
         hasPrivateTopicsConsent = false
+        hasCheckedPrivateTopics = false
         isSavingPrivateTopicsConsent = false
         remoteOverview = nil
         items = [:]
@@ -142,9 +145,7 @@ final class TopicsViewModel {
         }
         do {
             let overview = try await gateway.loadOverview()
-            guard self.currentUserID == currentUserID else { return }
-            await cache.saveOverview(overview, ownerUserID: currentUserID)
-            apply(overview)
+            await take(overview, for: currentUserID)
         } catch {
             guard self.currentUserID == currentUserID, !Task.isCancelled, !error.isCancellation else { return }
             overviewFailure = PaeoniaFailure(error)
@@ -162,9 +163,21 @@ extension TopicsViewModel {
     func checkOverviewForSearch() async -> Bool {
         guard let gateway, let currentUserID, let overview = try? await gateway.loadOverview(),
               self.currentUserID == currentUserID else { return false }
-        await cache.saveOverview(overview, ownerUserID: currentUserID)
-        apply(overview)
+        await take(overview, for: currentUserID)
         return true
+    }
+
+    /// Asks the server whether the yes still stands, before the first private topic opens in this run of the app.
+    private func checkPrivateTopics(toOpen key: String) async throws {
+        guard let gateway, let currentUserID, topic(key)?.isPrivate == true, !hasCheckedPrivateTopics else { return }
+        await take(try await gateway.loadOverview(), for: currentUserID)
+    }
+
+    /// Saves what the server just said and shows it.
+    private func take(_ overview: RemoteTopicsOverview, for userID: UUID) async {
+        guard currentUserID == userID else { return }
+        await cache.saveOverview(overview, ownerUserID: userID)
+        await readCache(for: userID)
     }
 
     func topic(_ key: String) -> TopicSummary? {
@@ -214,6 +227,7 @@ extension TopicsViewModel {
         guard let gateway, let currentUserID else { return }
         if items[key] == nil {
             do {
+                try await checkPrivateTopics(toOpen: key)
                 let detail = try await gateway.loadTopic(key: key)
                 guard self.currentUserID == currentUserID else { return }
                 await store(detail, ownerUserID: currentUserID)
@@ -229,8 +243,7 @@ extension TopicsViewModel {
         }
         for await detail in gateway.topicUpdates(key: key) {
             guard !Task.isCancelled, self.currentUserID == currentUserID else { return }
-            await store(detail, ownerUserID: currentUserID)
-            failedTopics[key] = nil
+            await receive(detail, ownerUserID: currentUserID)
         }
     }
 
@@ -368,9 +381,8 @@ extension TopicsViewModel {
         if updated == nil, let remoteOverview {
             updated = RemoteTopicsOverview(topics: remoteOverview.topics, privateTopicsConsented: consents)
         }
-        guard let updated, self.currentUserID == currentUserID else { return nil }
-        await cache.saveOverview(updated, ownerUserID: currentUserID)
-        apply(updated)
+        guard let updated else { return nil }
+        await take(updated, for: currentUserID)
         return nil
     }
 
@@ -412,7 +424,7 @@ extension TopicsViewModel {
         }
         let keys = key.map { [$0] } ?? overview.filter { $0.togetherCount > 0 }.map(\.id)
         guard let currentUserID, let detail = await topic(with: questionID, among: keys) else { return nil }
-        await store(detail, ownerUserID: currentUserID)
+        await receive(detail, ownerUserID: currentUserID)
         // The page then follows the partner's answers in this topic.
         open(detail.topic.topicKey)
         let question = items[detail.topic.topicKey]?.first { $0.question.questionID == questionID }?.question
@@ -442,13 +454,14 @@ extension TopicsViewModel {
         celebratedTopicKeys = document.celebratedTopicKeys
         // Topics show only once the overview says which ones exist.
         guard let overview = document.overview else { return }
-        apply(overview)
-        for detail in document.details.values {
-            applyDetail(detail)
+        apply(overview, isChecked: document.checkedAt != nil)
+        for (key, detail) in document.details {
+            let mayShow = !detail.topic.isPrivate || document.showsPrivateTopic(readAt: document.detailReadAt?[key])
+            applyDetail(detail, mayShow: mayShow)
         }
     }
 
-    private func apply(_ remote: RemoteTopicsOverview) {
+    private func apply(_ remote: RemoteTopicsOverview, isChecked: Bool) {
         // Taken back here or on another phone.
         let tookConsentBack = hasPrivateTopicsConsent && !remote.privateTopicsConsented
         remoteOverview = remote
@@ -470,6 +483,11 @@ extension TopicsViewModel {
             close(key)
         }
         followWaitingTopics()
+        if isChecked, !hasCheckedPrivateTopics {
+            hasCheckedPrivateTopics = true
+            // One that was opened before the server answered opens by itself now.
+            for topic in privateTopics where failedTopics[topic.id] != nil { retry(topic.id) }
+        }
     }
 
     /// A private topic stays on the shelf after consent is withdrawn. Its old details must
@@ -491,6 +509,14 @@ extension TopicsViewModel {
         }
     }
 
+    /// Shows what the server sent of a topic. One from a private topic that can't be checked stays out.
+    private func receive(_ detail: RemoteTopicDetail, ownerUserID: UUID) async {
+        let key = detail.topic.topicKey
+        guard (try? await checkPrivateTopics(toOpen: key)) != nil else { return }
+        await store(detail, ownerUserID: ownerUserID)
+        failedTopics[key] = nil
+    }
+
     private func store(_ detail: RemoteTopicDetail, ownerUserID: UUID) async {
         guard openTopicKeys.contains(detail.topic.topicKey) else { return }
         await cache.saveDetail(detail, ownerUserID: ownerUserID)
@@ -499,12 +525,13 @@ extension TopicsViewModel {
     }
 
     /// Builds a topic's questions only while the overview says it is open.
-    private func applyDetail(_ detail: RemoteTopicDetail) {
+    private func applyDetail(_ detail: RemoteTopicDetail, mayShow: Bool = true) {
         let key = detail.topic.topicKey
         guard openTopicKeys.contains(key) else {
             close(key)
             return
         }
+        guard mayShow else { return }
         details[key] = detail
         buildItems(for: detail)
     }

@@ -236,10 +236,10 @@ private actor InMemoryTopicsCache: TopicsCaching {
     private var documents: [UUID: TopicsCacheDocument] = [:]
     func document(ownerUserID: UUID) -> TopicsCacheDocument { documents[ownerUserID] ?? TopicsCacheDocument() }
     func saveOverview(_ overview: RemoteTopicsOverview, ownerUserID: UUID) {
-        documents[ownerUserID, default: .init()].overview = overview
+        documents[ownerUserID, default: .init()].take(overview)
     }
     func saveDetail(_ detail: RemoteTopicDetail, ownerUserID: UUID) {
-        documents[ownerUserID, default: .init()].details[detail.topic.topicKey] = detail
+        documents[ownerUserID, default: .init()].take(detail)
     }
     func removeDetail(topicKey: String, ownerUserID: UUID) {
         documents[ownerUserID, default: .init()].details[topicKey] = nil

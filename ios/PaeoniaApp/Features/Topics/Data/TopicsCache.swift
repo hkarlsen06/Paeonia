@@ -13,6 +13,31 @@ nonisolated struct TopicsCacheDocument: Codable, Equatable, Sendable {
     var seenQuestionIDs: [String: Set<UUID>] = [:]
     /// Topics whose finished moment this phone has shown.
     var celebratedTopicKeys: Set<String> = []
+    /// When the server first sent the overview in this run of the app. A yes to private topics from an earlier
+    /// run can have been taken back on another phone since. Never written to the file.
+    var checkedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case overview, details, detailReadAt, seenQuestionIDs, celebratedTopicKeys
+    }
+
+    mutating func take(_ overview: RemoteTopicsOverview) {
+        self.overview = overview
+        checkedAt = checkedAt ?? .now
+    }
+
+    mutating func take(_ detail: RemoteTopicDetail) {
+        details[detail.topic.topicKey] = detail
+        detailReadAt = (detailReadAt ?? [:]).merging([detail.topic.topicKey: .now]) { $1 }
+    }
+
+    /// Whether a copy of a private topic may show. This person's yes has to stand, and the copy has to be read
+    /// after the server said so in this run: when a partner takes their yes back, the server deletes what they
+    /// wrote, and an older copy still has it.
+    func showsPrivateTopic(readAt: Date?) -> Bool {
+        guard overview?.privateTopicsConsented == true, let checkedAt, let readAt else { return false }
+        return readAt >= checkedAt
+    }
 }
 
 protocol TopicsCaching: Actor {
@@ -58,14 +83,11 @@ actor FileTopicsCache: TopicsCaching {
     }
 
     func saveOverview(_ overview: RemoteTopicsOverview, ownerUserID: UUID) {
-        update(ownerUserID: ownerUserID) { $0.overview = overview }
+        update(ownerUserID: ownerUserID) { $0.take(overview) }
     }
 
     func saveDetail(_ detail: RemoteTopicDetail, ownerUserID: UUID) {
-        update(ownerUserID: ownerUserID) { document in
-            document.details[detail.topic.topicKey] = detail
-            document.detailReadAt = (document.detailReadAt ?? [:]).merging([detail.topic.topicKey: .now]) { $1 }
-        }
+        update(ownerUserID: ownerUserID) { $0.take(detail) }
     }
 
     func removeDetail(topicKey: String, ownerUserID: UUID) {

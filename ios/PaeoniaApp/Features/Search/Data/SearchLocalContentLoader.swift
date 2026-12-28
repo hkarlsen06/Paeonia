@@ -37,19 +37,21 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         content.seenAnswers = await chatService.seenPartnerAnswers(ownerUserID: ownerUserID)
         let older = older.coupleID == coupleID ? older : .none
         let topics = await topicsCache.document(ownerUserID: ownerUserID)
-        // The yes can have been taken back on another phone, so what is private waits for the check.
-        let showsPrivate = check != .pending && topics.overview?.privateTopicsConsented == true
+        let shownTopics = Self.newest(of: topics, and: older.rest.topics, seen: content.seenAnswers).filter {
+            // Either yes can have been taken back on another phone, so what is private waits for the check, and
+            // for its topic to be read after it. Without an answer it stays out, and stays on the phone.
+            !$0.isPrivate || (check == .answered && topics.showsPrivateTopic(readAt: $0.readAt))
+        }
 
         let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
-            .filter { $0.coupleID == coupleID && (showsPrivate || $0.isPrivateTopic != true) }
+            .filter { $0.coupleID == coupleID && $0.isOpen(in: shownTopics) }
         let chats = await loadChats(summaries, older: older, ownerUserID: ownerUserID)
         content.chats = chats.chats
 
         content.topicTitles = Self.topicTitles(topics, locale: locale)
         let questions = await loadQuestions(
             questionIDs: Set(summaries.compactMap(\.questionID)),
-            topics: Self.newest(of: topics, and: older.rest.topics, seen: content.seenAnswers)
-                .filter { showsPrivate || !$0.isPrivate },
+            topics: shownTopics,
             older: older,
             ownerUserID: ownerUserID,
             coupleID: coupleID
@@ -68,11 +70,9 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         content.letters = letters + older.rest.letters.filter { !letterIDs.contains($0.id) }
         content.countdowns = await datesCache.dates(ownerUserID: ownerUserID).countdowns
         let mailIsPartial = mail.received.nextBefore != nil || mail.sent.nextBefore != nil
-        // The phone can't tell whether a topic changed, so it may lack something until all are read.
-        let topicsArePartial = topics.overview?.topics
-            .contains { $0.hasOwnAnswers && (showsPrivate || !$0.isPrivate) } ?? true
         content.historyIsPartial = !older.isComplete
-            && (topicsArePartial || chats.isPartial || questions.isPartial || storyChain.isPartial || mailIsPartial)
+            && (Self.isPartial(topics, check) || chats.isPartial || questions.isPartial || storyChain.isPartial
+                || mailIsPartial)
         return content
     }
 
@@ -206,6 +206,13 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         return Array(archived.merging(onScreen) { $0.readAt > $1.readAt ? $0 : $1 }.values)
     }
 
+    /// The phone can't tell whether a topic changed, so it may lack something until all are read.
+    private static func isPartial(_ topics: TopicsCacheDocument, _ check: TopicsCheck) -> Bool {
+        guard let overview = topics.overview else { return true }
+        let readsPrivate = check != .pending && overview.privateTopicsConsented
+        return overview.topics.contains { $0.hasOwnAnswers && (readsPrivate || !$0.isPrivate) }
+    }
+
     private static func topicTitles(_ document: TopicsCacheDocument, locale: Locale) -> [String: String] {
         let topics = (document.overview?.topics ?? []) + document.details.values.map(\.topic)
         let norwegian = locale.prefersNorwegianTopicCopy
@@ -308,6 +315,13 @@ private nonisolated struct SearchQuestionAssembly {
 }
 
 private nonisolated extension ThreadChatSummary {
+    /// Not about a private topic, or about a question there that both have answered.
+    func isOpen(in topics: [ArchivedTopic]) -> Bool {
+        isPrivateTopic != true || topics.contains { topic in
+            topic.isPrivate && topic.questions.contains { $0.questionID == questionID && $0.partnerAnswerID != nil }
+        }
+    }
+
     /// The newest message, which the summary holds even before the chat was opened on this phone.
     var latestMessage: ThreadChatMessage? {
         guard lastMessageUnreadable != true, let lastMessageID, let lastMessageAt, let lastMessageSenderUserID,
