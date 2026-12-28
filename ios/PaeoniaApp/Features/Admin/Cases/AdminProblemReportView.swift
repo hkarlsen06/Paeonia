@@ -120,7 +120,7 @@ struct AdminProblemReportView: View {
             if let image = phase.image {
                 image.resizable()
                     .scaledToFit()
-                    .clipShape(.rect(cornerRadius: PaeoniaRadius.radius12))
+                    .clipShape(.rect(cornerRadius: PaeoniaRadius.inside))
                     .accessibilityLabel(Text(.problemReportScreenshotLabel(number)))
                     .privacySensitive()
             } else if let error = phase.error {
@@ -129,7 +129,7 @@ struct AdminProblemReportView: View {
                 PaeoniaLoadingState {
                     Color.paeoniaBackgroundSecondary
                         .aspectRatio(screenshot.aspectRatio, contentMode: .fit)
-                        .clipShape(.rect(cornerRadius: PaeoniaRadius.radius12))
+                        .clipShape(.rect(cornerRadius: PaeoniaRadius.inside))
                         .overlay { ProgressView().tint(.paeoniaAccentPrimary) }
                 }
             }

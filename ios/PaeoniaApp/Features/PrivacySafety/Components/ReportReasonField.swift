@@ -51,10 +51,10 @@ struct ReportReasonField: View {
         .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight, alignment: .leading)
         .background(.paeoniaSurfaceSecondary)
         .overlay {
-            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                 .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
         }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
     }
 }

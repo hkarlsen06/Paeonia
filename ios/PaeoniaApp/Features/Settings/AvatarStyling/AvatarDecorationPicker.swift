@@ -137,7 +137,7 @@ struct AvatarDecorationPicker: View {
             .padding(.vertical, PaeoniaSpacing.space12)
             .background(
                 selected ? Color.paeoniaAccentWell : Color.clear,
-                in: .rect(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
+                in: .rect(cornerRadius: PaeoniaRadius.card, style: .continuous)
             )
             .contentShape(Rectangle())
         }

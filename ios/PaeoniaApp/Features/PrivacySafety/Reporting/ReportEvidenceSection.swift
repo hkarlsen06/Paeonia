@@ -165,7 +165,7 @@ private struct ReportEvidenceRow: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: 220, maxHeight: 220, alignment: .leading)
-                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
             } else {
                 Text(.reportEvidenceItemPhoto)
             }

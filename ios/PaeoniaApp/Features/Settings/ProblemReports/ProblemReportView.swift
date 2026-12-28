@@ -203,7 +203,7 @@ private struct ProblemReportScreenshotStrip: View {
                         ProgressView()
                             .tint(.paeoniaAccentPrimary)
                             .frame(width: Self.side, height: Self.side)
-                            .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius12))
+                            .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.inside))
                             .accessibilityLabel(Text(.commonLoading))
                     }
                 }
@@ -225,7 +225,7 @@ private struct ProblemReportScreenshotStrip: View {
                 }
             }
             .frame(width: Self.side, height: Self.side)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
             .accessibilityElement()
             .accessibilityLabel(Text(.problemReportScreenshotLabel(number)))
 

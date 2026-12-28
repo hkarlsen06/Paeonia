@@ -252,8 +252,8 @@ private struct ProfilePhotoActionLabel: View {
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space8)
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-        .background(.paeoniaSurfaceSecondary, in: .rect(cornerRadius: PaeoniaRadius.radius24))
-        .contentShape(.rect(cornerRadius: PaeoniaRadius.radius24))
+        .background(.paeoniaSurfaceSecondary, in: .rect(cornerRadius: PaeoniaRadius.button))
+        .contentShape(.rect(cornerRadius: PaeoniaRadius.button))
     }
 }
 
