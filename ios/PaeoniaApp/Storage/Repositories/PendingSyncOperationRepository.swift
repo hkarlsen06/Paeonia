@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import Synchronization
 
 protocol PendingSyncOperationPersisting: Actor {
     func enqueue(_ request: PendingSyncOperationRequest) async throws
@@ -112,6 +113,14 @@ nonisolated enum PendingSyncOperationRetention {
 actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     nonisolated let container: ModelContainer
 
+    /// Every service has a queue of its own over the same store. A send that starts and the person taking the
+    /// write back both hold this, so only one of them happens.
+    private static let starts = Mutex(())
+
+    static func exclusively<Value>(_ body: () throws -> Value) rethrows -> Value {
+        try starts.withLock { _ in try body() }
+    }
+
     init(container: ModelContainer) {
         self.container = container
     }
@@ -218,18 +227,20 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     }
 
     func markSending(clientOperationID: UUID, at date: Date) throws {
-        let context = ModelContext(container)
-        // The batch was read earlier. An operation cancelled, finished, or purged
-        // since then must not be sent.
-        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
-              operation.status.canStart
-        else {
-            throw PendingSyncOperationClaimError.notPending
+        let ownerUserID = try Self.exclusively {
+            let context = ModelContext(container)
+            // The batch was read earlier. An operation cancelled, finished, or purged
+            // since then must not be sent.
+            guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
+                  operation.status.canStart
+            else {
+                throw PendingSyncOperationClaimError.notPending
+            }
+            operation.markSending(at: date)
+            // No post. A write that starts sending is still waiting, so no screen changes.
+            try context.save()
+            return operation.ownerUserID
         }
-        let ownerUserID = operation.ownerUserID
-        operation.markSending(at: date)
-        // No post. A write that starts sending is still waiting, so no screen changes.
-        try context.save()
         PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
     }
 
@@ -348,18 +359,18 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         clientOperationID: UUID,
         mutate: (LocalPendingSyncOperation) -> Void
     ) throws {
-        let context = ModelContext(container)
-
-        // A late response must never revive a cancelled or superseded operation.
-        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
-              operation.status.canStart || operation.status == .sending else {
-            return
+        let owner: UUID? = try Self.exclusively {
+            let context = ModelContext(container)
+            // A late response must never revive a cancelled or superseded operation.
+            guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
+                  operation.status.canStart || operation.status == .sending else { return nil }
+            mutate(operation)
+            try context.save()
+            return operation.ownerUserID
         }
-
-        mutate(operation)
-        try context.save()
-        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: operation.ownerUserID)
-        LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
+        guard let owner else { return }
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
+        LocalStoreChanges.post(.pendingOperations, ownerUserID: owner)
     }
 
     nonisolated static func fetchOperation(

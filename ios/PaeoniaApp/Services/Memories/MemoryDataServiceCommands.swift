@@ -250,6 +250,11 @@ extension MemoryDataService {
             payload: payload
         )
         try await memoryStore.saveLocal(next)
+        // The deletion is safe already. When this fails, the queue does it before it sends the memory.
+        _ = try? await MemoryPendingOperationRefresh.discardUnsentMemory(
+            memoryID, owner: ownerUserID, memoryStore: memoryStore, pendingStore: pendingOperationStore,
+            encryption: encryption
+        )
         return next
     }
 

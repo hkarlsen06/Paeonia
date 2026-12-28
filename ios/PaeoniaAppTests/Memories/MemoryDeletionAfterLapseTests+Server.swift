@@ -31,6 +31,8 @@ actor MemoryKeepingServer: MemoryGateway {
     private(set) var everShown: Set<UUID> = []
     /// Every request that takes something away, also a refused one.
     private(set) var deletions = 0
+    /// Every request.
+    private(set) var requests = 0
     private var receipts: [UUID: UUID] = [:]
     private var daysPassed = 0
     private var failure: (any Error)?
@@ -56,8 +58,8 @@ actor MemoryKeepingServer: MemoryGateway {
     }
 
     /// The partner made a memory of the same visit first.
-    func addPartnersMemory(of visitID: UUID, photo: UUID) -> UUID {
-        let memory = Memory(id: UUID(), author: UUID(), title: "Trip", visitID: visitID, photos: [photo: photo])
+    func addPartnersMemory(_ id: UUID = UUID(), of visitID: UUID? = nil, photo: UUID) -> UUID {
+        let memory = Memory(id: id, author: UUID(), title: "Trip", visitID: visitID, photos: [photo: photo])
         memories[memory.id] = memory
         return memory.id
     }
@@ -71,6 +73,7 @@ actor MemoryKeepingServer: MemoryGateway {
     }
 
     func receipt(for operation: SyncClientOperation) throws -> OperationAcknowledgment {
+        requests += 1
         if let failure { throw failure }
         guard !operation.outsideReceiptWindow else {
             throw PaeoniaConvexError.server(
@@ -81,6 +84,7 @@ actor MemoryKeepingServer: MemoryGateway {
     }
 
     private func once(_ operation: SyncClientOperation, _ work: () throws -> UUID) throws -> UUID {
+        requests += 1
         if let failure { throw failure }
         if let answer = receipts[operation.id] { return answer }
         let answer = try work()
@@ -225,6 +229,7 @@ actor MemoryKeepingServer: MemoryGateway {
     }
 
     func loadMemory(id: UUID) throws -> MemoryRemoteRow? {
+        requests += 1
         if let failure { throw failure }
         guard isPaid else { throw Self.refusal("active entitled couple access is required") }
         return memories[id].map(row)
@@ -268,6 +273,7 @@ extension MemoryKeepingServer: MemoryMediaUploading {
         _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID _: UUID,
         reserveOperation: SyncClientOperation, finalizeOperation _: SyncClientOperation
     ) throws -> MemoryMediaUploadResult {
+        requests += 1
         if let failure { throw failure }
         guard isPaid else { throw Self.refusal("active entitled couple access is required") }
         return MemoryMediaUploadResult(

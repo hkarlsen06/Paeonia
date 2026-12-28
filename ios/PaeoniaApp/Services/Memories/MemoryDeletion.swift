@@ -33,6 +33,40 @@ nonisolated extension HideMemoryPendingOperationHandler {
     }
 }
 
+extension MemoryPendingOperationRefresh {
+    /// The person deleted a new memory that this phone has not tried to send yet. Nobody else has seen it, so
+    /// nothing of it goes to the server. Returns false for any other memory, which goes there with its deletion
+    /// behind it.
+    nonisolated static func discardUnsentMemory(
+        _ memoryID: UUID, owner: UUID, memoryStore: any MemoryRecordPersisting,
+        pendingStore: any PendingSyncOperationPersisting, encryption: PaeoniaEncryption
+    ) async throws -> Bool {
+        let writes = try await memoryStore.removeUnsent(ownerUserID: owner, memoryID: memoryID, from: pendingStore)
+        // If the app closes before this, `OutgoingMediaSweep` deletes the files.
+        MemoryQueuedUploads.deleteFiles(of: writes.flatMap(MemoryQueuedUploads.uploads(in:)))
+        encryption.forgetSealedCopies(of: writes)
+        return !writes.isEmpty
+    }
+}
+
+nonisolated extension CreateMemoryPendingOperationHandler {
+    /// The last chance to keep a deleted memory on the phone. The deletion was saved and the app closed right
+    /// after it, or an earlier version saved it. Those sent the memory first.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
+        let store = context.pendingOperationStore
+        guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
+              try await refresh.unfinished(.hideMemory, owner: owner, in: store).contains(where: {
+                  $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID
+              }) else { return false }
+        await MemoryWriteLock.shared.take([memoryID])
+        defer { MemoryWriteLock.shared.release([memoryID]) }
+        return try await refresh.discardUnsentMemory(
+            memoryID, owner: owner, memoryStore: memoryStore, pendingStore: store, encryption: encryption
+        )
+    }
+}
+
 /// The end of a memory that the person deleted on this phone. When the partner deleted it instead
 /// (`acceptRemoval`), what the person wrote and nobody could confirm stays for them to see.
 extension MemoryPendingOperationRefresh {

@@ -64,7 +64,7 @@ extension SwiftDataMemoryRecordRepository {
     }
 
     /// Oldest first.
-    private nonisolated static func unfinishedWrites(
+    nonisolated static func unfinishedWrites(
         owner: UUID, in context: ModelContext
     ) throws -> [LocalPendingSyncOperation] {
         let kinds = MemoryPendingOperationRefresh.memoryWriteKinds.map(\.rawValue)

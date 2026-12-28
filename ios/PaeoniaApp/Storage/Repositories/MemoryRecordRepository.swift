@@ -26,6 +26,11 @@ protocol MemoryRecordPersisting: Actor {
     ) async throws -> MemoryRecord?
     /// Deletes this phone's copy of a memory the server never kept under that id.
     func remove(ownerUserID: UUID, memoryID: UUID) async throws
+    /// Takes a memory that the person deleted before its first try off the phone and out of `queue`, with every
+    /// write to it, in one save. Returns those writes, or none when a try can have reached the server.
+    func removeUnsent(
+        ownerUserID: UUID, memoryID: UUID, from queue: any PendingSyncOperationPersisting
+    ) async throws -> [PendingSyncOperationSnapshot]
 }
 
 extension MemoryRecordPersisting {
@@ -73,7 +78,7 @@ nonisolated enum MemoryRemoteMergePolicy: Equatable, Sendable {
 }
 
 actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
-    private let container: ModelContainer
+    let container: ModelContainer
     private let mediaCache: (any MediaCacheEvicting)?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
