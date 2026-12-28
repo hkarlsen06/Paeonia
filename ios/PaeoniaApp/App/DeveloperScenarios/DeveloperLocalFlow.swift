@@ -82,6 +82,11 @@
       .modifier(DeveloperLocalFlowCalls(center: environment.callCenter))
       .onChange(of: links.invites.pending) { old, _ in old?.discard() }
       .onOpenURL { links.open($0) }
+      .onChange(of: CameraOpenRequests.shared.isWaiting, initial: true) { _, isWaiting in
+        guard isWaiting else { return }
+        CameraOpenRequests.shared.take()
+        links.deepLink = .camera
+      }
       // A tapped banner or notification routes here, as `PaeoniaApp` routes it to the production root.
       .onChange(of: PaeoniaNotificationRouter.shared.pendingDeepLink) { _, link in
         if let link { links.deepLink = link }

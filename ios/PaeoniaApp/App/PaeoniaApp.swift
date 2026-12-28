@@ -78,6 +78,10 @@ struct PaeoniaApp: App {
                 notificationRouter.consumePendingDeepLink()
             }
             .onChange(of: CameraOpenRequests.shared.isWaiting, initial: true) { _, isWaiting in
+                #if DEBUG
+                // A local flow takes it itself, as it does a link.
+                guard case .production = developerDestination else { return }
+                #endif
                 guard isWaiting else { return }
                 CameraOpenRequests.shared.take()
                 links.deepLink = .camera
