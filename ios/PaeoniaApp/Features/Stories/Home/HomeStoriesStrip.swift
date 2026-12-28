@@ -329,7 +329,7 @@ extension HomeStoriesStrip {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(stories.isEmpty ? .mainTabSettings : .storiesHomeYourStory))
-        .accessibilityValue(Text((avatarStyling?.decorations.own ?? .none).title))
+        .accessibilityValue(decorationName)
         .accessibilityIdentifier("stories.own")
         .contextMenu {
             if avatarStyling != nil {
@@ -338,6 +338,12 @@ extension HomeStoriesStrip {
                 }
             }
         }
+    }
+
+    /// Empty without a decoration: "None" after "Your story" would sound as if there is no story.
+    private var decorationName: Text {
+        let decoration = avatarStyling?.decorations.own ?? .none
+        return decoration == .none ? Text(verbatim: "") : Text(decoration.title)
     }
 
     private var youButton: some View {
