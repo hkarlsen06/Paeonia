@@ -33,7 +33,9 @@ final class PartnerBarFade {
         guard let notice, let bar = top.bar else { return uncover() }
         // A button's glass reaches a little past its edge.
         let parts = (top.buttons + [top.title].compactMap(\.self)).sorted { $0.minX < $1.minX }
-        let spans = parts.map { bar.convert($0.insetBy(dx: -PaeoniaSpacing.space4, dy: 0), from: nil) }
+        let spans = parts.map {
+            $0.insetBy(dx: -PaeoniaSpacing.space4, dy: 0).offsetBy(dx: -top.barFrame.minX, dy: -top.barFrame.minY)
+        }
         let isCovered = parts.map { ($0.minX ... $0.maxX).overlaps(notice) }
         if self.bar !== bar {
             self.bar?.layer.mask = nil
@@ -42,7 +44,7 @@ final class PartnerBarFade {
             row.colors = Self.colors(covered)
             bar.layer.mask = mask
         }
-        layOut(spans, in: bar.bounds.size)
+        layOut(spans, in: top.barFrame.size)
         fade(to: isCovered)
     }
 

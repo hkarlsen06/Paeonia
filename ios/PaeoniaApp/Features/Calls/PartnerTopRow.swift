@@ -10,13 +10,17 @@ nonisolated struct PartnerTopRow: Equatable {
     var tabs: CGRect?
     /// The bar that draws the row, unless the screen draws its own.
     var bar: UINavigationBar?
+    /// Where that bar is, or comes to rest.
+    var barFrame = CGRect.zero
 }
 
 extension PartnerOverlayScene {
     /// What stands beside the partner's face now, which is at `face` in the window.
     func topRow(at face: CGPoint) -> PartnerTopRow {
-        var row = PartnerOverlayCovers(opening: nil, closing: closing).topRow(at: face)
-        // Under a chat that slid in over Us, Us's own row doesn't count.
+        let hasChat = cover == nil && slide.progress == 1
+        var row = PartnerOverlayCovers(opening: nil, closing: closing).topRow(at: face, inChat: hasChat)
+        // Under a chat that slid in, the tab's own row doesn't count.
+        guard row.bar != nil || !hasChat else { return row }
         for view in markers.allObjects where row.bar.map(view.isDescendant(of:)) ?? true {
             guard let mark = marks[ObjectIdentifier(view)], mark.owner == cover?.id,
                   mark.frame.minY < face.y, mark.frame.maxY > face.y else { continue }
@@ -29,26 +33,37 @@ extension PartnerOverlayScene {
 }
 
 extension PartnerOverlayCovers {
-    /// The navigation bar at `face` and what it shows, when there is one.
-    fileprivate func topRow(at face: CGPoint) -> PartnerTopRow {
-        let bars = (front ?? PaeoniaAppWindow.rootViewController).map(Self.bars) ?? []
-        guard let bar = bars.last(where: { $0.convert($0.bounds, to: nil).contains(face) }) else {
-            return PartnerTopRow()
+    /// What the navigation bar at `face` shows, when there is one. A screen that draws its own row leaves the bar
+    /// empty behind it. `inChat` is for the chat that slides in over the tabs.
+    fileprivate func topRow(at face: CGPoint, inChat: Bool) -> PartnerTopRow {
+        let screen = front ?? (inChat ? nil : Self.tabs) ?? PaeoniaAppWindow.rootViewController
+        let bars = screen.map { Self.bars(in: $0, outside: inChat ? Self.tabs : nil) } ?? []
+        // The chat may still be on its way in from the side.
+        var row = bars.map { Self.row(of: $0, at: face, restsAtEdge: inChat) }
+            .last { $0.title != nil || !$0.buttons.isEmpty } ?? PartnerTopRow()
+        if front == nil, !inChat { row.tabs = tabTitles(at: face.y) }
+        return row
+    }
+
+    private static func row(of bar: UINavigationBar, at face: CGPoint, restsAtEdge: Bool) -> PartnerTopRow {
+        let now = bar.convert(bar.bounds, to: nil)
+        let frame = restsAtEdge ? now.offsetBy(dx: -now.minX, dy: 0) : now
+        guard frame.contains(face) else { return PartnerTopRow() }
+        let title = bar.topItem?.titleView ?? bar.topItem?.title.flatMap { title in
+            labels(in: bar).first { $0.text == title }
         }
-        let title = (bar.topItem?.titleView ?? bar.topItem?.title.flatMap { title in
-            Self.labels(in: bar).first { $0.text == title }
-        }).map { $0.convert($0.bounds, to: nil) }
-        let parts = bar.subviews.flatMap { Self.parts(in: $0, narrowerThan: bar.bounds.width * 0.9) }
+        func place(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: frame.minX - now.minX, dy: 0) }
+        let parts = bar.subviews.flatMap { parts(in: $0, narrowerThan: bar.bounds.width * 0.9) }.map(place)
         return PartnerTopRow(
-            title: title, buttons: parts.filter { $0.minY < face.y && $0.maxY > face.y },
-            tabs: front == nil ? Self.tabTitles(beside: bar) : nil,
-            bar: bar)
+            title: title.map { place($0.convert($0.bounds, to: nil)) },
+            buttons: parts.filter { $0.minY < face.y && $0.maxY > face.y }, bar: bar, barFrame: frame)
     }
 
     /// The bars that show in `controller`, the one on top last.
-    private static func bars(in controller: UIViewController) -> [UINavigationBar] {
-        let inside = ((controller as? UITabBarController)?.selectedViewController.map { [$0] } ?? controller.children)
-            .flatMap(bars)
+    private static func bars(in controller: UIViewController, outside other: UIViewController?) -> [UINavigationBar] {
+        guard controller !== other else { return [] }
+        let children = (controller as? UITabBarController)?.selectedViewController.map { [$0] } ?? controller.children
+        let inside = children.flatMap { bars(in: $0, outside: other) }
         guard let navigation = controller as? UINavigationController, !navigation.isNavigationBarHidden,
               navigation.navigationBar.window != nil else { return inside }
         return [navigation.navigationBar] + inside
@@ -62,12 +77,11 @@ extension PartnerOverlayCovers {
         return view.subviews.flatMap { parts(in: $0, narrowerThan: width) }
     }
 
-    private static func tabTitles(beside bar: UINavigationBar) -> CGRect? {
-        guard let tabs, let screen = tabs.selectedViewController?.viewIfLoaded else { return nil }
+    private func tabTitles(at y: CGFloat) -> CGRect? {
+        guard let tabs = Self.tabs, let screen = tabs.selectedViewController?.viewIfLoaded else { return nil }
         let titles = Set(tabs.tabs.map(\.title))
-        let row = bar.convert(bar.bounds, to: nil)
-        let frames = labels(in: tabs.view, outside: screen).filter { titles.contains($0.text ?? "") }
-            .map { $0.convert($0.bounds, to: nil) }.filter { $0.midY > row.minY && $0.midY < row.maxY }
+        let frames = Self.labels(in: tabs.view, outside: screen).filter { titles.contains($0.text ?? "") }
+            .map { $0.convert($0.bounds, to: nil) }.filter { abs($0.midY - y) < PaeoniaSpacing.compactButtonHeight / 2 }
         guard let first = frames.first else { return nil }
         return frames.reduce(first) { $0.union($1) }.insetBy(dx: -PaeoniaSpacing.space20, dy: 0)
     }
