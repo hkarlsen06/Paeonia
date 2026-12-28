@@ -73,6 +73,8 @@ struct ThreadChatViewOnceComposer: View {
 
     var body: some View {
         StoryComposerView(destination: destination, partnerName: partnerName, onPosted: onSent)
+            // The camera covers the chat and never slides with it, so its place for the avatar is its own.
+            .environment(\.partnerOverlayTracksSlide, false)
     }
 }
 
