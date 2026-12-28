@@ -178,14 +178,15 @@ struct CameraSenderTests {
             handlers: CameraTestServer.kinds.map { CameraTestHandler(operationKind: $0, server: server) },
             retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 0)
         )
-        await server.refuse(Set(CameraTestServer.kinds))
+        await server.refuse(Set(CameraTestServer.kinds), with: URLError(.notConnectedToInternet))
         try? await stream.push(context: phone.context)
         #expect(await server.accepted.isEmpty)
-        await server.refuse([.postStory])
+        // Not a lost connection, which stops the whole run and holds back whatever comes after.
+        await server.refuse([.postStory], with: PaeoniaConvexError.server(code: "42501", message: "access denied"))
         for _ in 0..<3 { try? await stream.push(context: phone.context) }
         #expect(await server.accepted.count == 3)
         #expect(try await phone.queuedPlaces(question: question) == [.story])
-        await server.refuse([])
+        await server.acceptAll()
         for _ in 0..<2 { try? await stream.push(context: phone.context) }
         let accepted = await server.accepted
         #expect(accepted.count == 4)
@@ -393,11 +394,17 @@ private actor CameraTestServer {
     ]
     private(set) var accepted: [UUID] = []
     private var refused: Set<SyncPendingOperationKind> = []
+    private var refusal: any Error = URLError(.notConnectedToInternet)
 
-    func refuse(_ kinds: Set<SyncPendingOperationKind>) { refused = kinds }
+    func refuse(_ kinds: Set<SyncPendingOperationKind>, with error: any Error) {
+        refused = kinds
+        refusal = error
+    }
+
+    func acceptAll() { refused = [] }
 
     func take(_ id: UUID, _ kind: SyncPendingOperationKind) throws {
-        guard !refused.contains(kind) else { throw URLError(.notConnectedToInternet) }
+        guard !refused.contains(kind) else { throw refusal }
         accepted.append(id)
     }
 }
