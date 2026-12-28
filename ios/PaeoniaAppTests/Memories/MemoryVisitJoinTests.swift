@@ -73,9 +73,7 @@ struct MemoryVisitJoinTests {
     @Test func aPhotoAddedWhileWaitingEndsOnTheJoinedMemoryAsTheirs() async throws {
         let phone = try await phoneWithWaitingMemory()
         let added = Self.photo(owner: me, sortOrder: 2)
-        _ = try await phone.service.attachMemoryMedia(
-            ownerUserID: me, memoryID: waitingID, optimisticMedia: [added], operation: phone.nextOperation()
-        )
+        try await add(added, on: phone)
 
         try await phone.drain()
 
@@ -86,9 +84,7 @@ struct MemoryVisitJoinTests {
     @Test func aPhotoRemovedWhileWaitingLeavesTheJoinedMemoryAndAnAddedAndRemovedOneIsNeverSent() async throws {
         let phone = try await phoneWithWaitingMemory()
         let added = Self.photo(owner: me, sortOrder: 2)
-        _ = try await phone.service.attachMemoryMedia(
-            ownerUserID: me, memoryID: waitingID, optimisticMedia: [added], operation: phone.nextOperation()
-        )
+        try await add(added, on: phone)
         for media in [myPhoto, added.memoryMediaID] {
             _ = try await phone.service.removeMemoryMedia(
                 ownerUserID: me, memoryID: waitingID, memoryMediaID: media, operation: phone.nextOperation()
@@ -161,6 +157,17 @@ struct MemoryVisitJoinTests {
         try await phone.drain()
 
         #expect(await phone.server.notes[me]?.body == "Evening walk\n\nLaughed a lot")
+        #expect(try await phone.isSettled())
+    }
+
+    @Test func aPhotoAddedToAWaitingCallMemoryReachesTheEarlierCallsMemory() async throws {
+        let phone = try await phoneWithWaitingCallPhoto(ownNoteOnJoined: "Morning walk")
+        let added = Self.photo(owner: me, sortOrder: 2)
+        try await add(added, on: phone)
+
+        try await phone.drain()
+
+        #expect(await phone.server.visiblePhotos(of: me) == [myPhoto, added.mediaAssetID])
         #expect(try await phone.isSettled())
     }
 
@@ -271,9 +278,7 @@ struct MemoryVisitJoinTests {
     @Test func aRefusedPhotoTakesItsDescriptionWithItAndLaterEditsStillGo() async throws {
         let phone = try await phoneWithWaitingMemory()
         let added = Self.photo(owner: me, sortOrder: 2)
-        _ = try await phone.service.attachMemoryMedia(
-            ownerUserID: me, memoryID: waitingID, optimisticMedia: [added], operation: phone.nextOperation()
-        )
+        try await add(added, on: phone)
         _ = try await phone.service.updateMemory(
             ownerUserID: me, memoryID: waitingID, expectedRevision: 1, title: "Bergen", memoryDate: "2026-06-30",
             photoDescriptions: [MemoryPhotoDescription(mediaAssetID: added.mediaAssetID, text: "The pier")],
@@ -332,6 +337,20 @@ extension MemoryVisitJoinTests {
         )
     }
 
+    /// Adds a photo to the waiting memory, with the picture that goes up for it.
+    func add(_ photo: MemoryMediaSnapshot, on phone: Phone) async throws {
+        let upload = MemoryQueuedUpload(
+            mediaAssetID: photo.mediaAssetID, memoryMediaID: photo.memoryMediaID, coupleID: coupleID,
+            local: .photo(Data([7]), mimeType: "image/jpeg", fileExtension: "jpg"), width: 8, height: 8,
+            durationMs: nil, accessibilityText: "", reserveOperation: phone.nextOperation(),
+            finalizeOperation: phone.nextOperation()
+        )
+        _ = try await phone.service.attachMemoryMedia(
+            ownerUserID: me, memoryID: waitingID, optimisticMedia: [photo], uploads: [upload],
+            operation: phone.nextOperation()
+        )
+    }
+
     static func place(_ name: String) -> MemoryPlace {
         MemoryPlace(name: name, latitude: 60.39, longitude: 5.32, city: "Bergen", countryCode: "NO")
     }
@@ -356,7 +375,7 @@ extension MemoryVisitJoinTests {
         }
 
         var createHandler: CreateMemoryPendingOperationHandler {
-            CreateMemoryPendingOperationHandler(gateway: server, memoryStore: store)
+            CreateMemoryPendingOperationHandler(gateway: server, memoryStore: store, uploader: server)
         }
 
         func nextOperation() -> SyncClientOperation {
@@ -383,7 +402,7 @@ extension MemoryVisitJoinTests {
                 HideMemoryPendingOperationHandler(gateway: server, memoryStore: store),
                 UpsertMemoryNotePendingOperationHandler(gateway: server, memoryStore: store),
                 DeleteMemoryNotePendingOperationHandler(gateway: server, memoryStore: store),
-                AttachMemoryMediaPendingOperationHandler(gateway: server, memoryStore: store),
+                AttachMemoryMediaPendingOperationHandler(gateway: server, memoryStore: store, uploader: server),
                 RemoveMemoryMediaPendingOperationHandler(gateway: server, memoryStore: store),
             ])
             for _ in 0..<5 {

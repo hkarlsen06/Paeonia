@@ -23,8 +23,15 @@ nonisolated struct VisitMemoryJoin: Sendable {
         case place(MemoryPlace)
         case deleteNote(expectedRevision: Int)
         case remove(UUID)
-        case attach([MemoryMediaSnapshot], callID: UUID?)
+        /// A queued add, for the joined memory now. It takes the place of the one with this operation ID.
+        case attach(AttachMemoryMediaOperationPayload, replacing: UUID)
         case describe([MemoryPhotoDescription])
+    }
+
+    /// Photos and videos the person added to the waiting memory. Only this write has their pictures.
+    struct QueuedAdd: Sendable {
+        let operationID: UUID
+        let payload: AttachMemoryMediaOperationPayload
     }
 
     /// The operation ID reaches the service. Base it on which edits contributed,
@@ -40,6 +47,7 @@ nonisolated struct VisitMemoryJoin: Sendable {
         joinedRow joined: MemoryRemoteRow,
         localJoinedNote: String? = nil,
         descriptionEdits descriptions: [MemoryPhotoDescription],
+        adds: [QueuedAdd] = [],
         sourceRevision: UUID
     ) {
         let owner = waiting.ownerUserID
@@ -79,9 +87,29 @@ nonisolated struct VisitMemoryJoin: Sendable {
         if kind == .visit, joined.place == nil, let place = waiting.place {
             writes.append(("place:\(version)", .place(place)))
         }
-        self.writes = writes + Self.mediaWrites(
-            waiting, sent, ownOnJoined: ownOnJoined, descriptions: descriptions, version: version
-        )
+        // A description needs its photo there first.
+        self.writes = writes
+            + Self.moves(of: adds, from: waiting, to: joined.memoryID, having: ownOnJoined, callID: sent.callID)
+            + Self.mediaWrites(waiting, sent, ownOnJoined: ownOnJoined, descriptions: descriptions, version: version)
+    }
+
+    /// The adds that still wait, without a photo the person removed or one the joined memory has. An add
+    /// moves once, because the write that replaces it takes its place in line in the same save.
+    private static func moves(
+        of adds: [QueuedAdd], from waiting: MemorySnapshot, to joinedID: UUID,
+        having ownOnJoined: [MemoryMediaSnapshot], callID: UUID?
+    ) -> [(key: String, write: Write)] {
+        let left = Set(waiting.media.filter { !$0.isVisible }.map(\.memoryMediaID))
+            .union(ownOnJoined.map(\.memoryMediaID))
+        return adds.compactMap { add in
+            let queued = add.payload.without(left)
+            guard !queued.optimisticMedia.isEmpty else { return nil }
+            let moved = AttachMemoryMediaOperationPayload(
+                memoryID: joinedID, mediaAssetIDs: queued.mediaAssetIDs, optimisticMedia: queued.optimisticMedia,
+                callID: callID, uploads: queued.uploads
+            )
+            return ("attach:\(add.operationID)", .attach(moved, replacing: add.operationID))
+        }
     }
 
     private static func mediaWrites(
@@ -97,11 +125,6 @@ nonisolated struct VisitMemoryJoin: Sendable {
         let keptIDs = Set(kept.map(\.memoryMediaID))
         writes += ownOnJoined.filter { known.subtracting(keptIDs).contains($0.memoryMediaID) }
             .map { ("remove:\($0.memoryMediaID)", .remove($0.memoryMediaID)) }
-        let onJoinedIDs = Set(ownOnJoined.map(\.memoryMediaID))
-        let addedWhileWaiting = kept.filter {
-            !onJoinedIDs.contains($0.memoryMediaID) && !sentIDs.contains($0.memoryMediaID)
-        }
-        writes += addedWhileWaiting.map { ("attach:\($0.memoryMediaID)", .attach([$0], callID: sent.callID)) }
         let changed = Self.edits(descriptions, on: kept)
         if !changed.isEmpty {
             writes.append(("describe:\(version)", .describe(changed)))
@@ -203,10 +226,9 @@ extension MemoryDataService {
             return existing
         }
         let write = VisitMemoryJoin.Write.deleteNote(expectedRevision: revision)
-        try await enqueue(write, on: existing.snapshot, operation: operation)
+        let next = try await enqueue(write, on: existing, operation: operation)
         let refused = try await refusedChanges([.upsertMemoryNote], on: memoryID, ownerUserID: ownerUserID)
         try await MemoryPendingOperationRefresh.discard(refused, in: pendingOperationStore, encryption: encryption)
-        let next = applying(write, to: existing, operation: operation)
         try await cacheQueuedRecord(next)
         return next
     }
@@ -220,18 +242,19 @@ extension MemoryDataService {
         guard var record = try await memoryStore.load(ownerUserID: ownerUserID, memoryID: joinedID) else { return }
         for (order, entry) in plan.writes.enumerated() {
             let operation = VisitMemoryJoin.stableOperation(entry.key, after: create, order: order)
-            try await enqueue(entry.write, on: record.snapshot, operation: operation, writing: plan.writing)
-            record = applying(entry.write, to: record, operation: operation)
+            record = try await enqueue(entry.write, on: record, operation: operation, writing: plan.writing)
         }
         try await memoryStore.saveLocal(record)
     }
 
+    /// Queues the write and returns the memory as it looks with it.
     private func enqueue(
         _ write: VisitMemoryJoin.Write,
-        on memory: MemorySnapshot,
+        on record: MemoryRecord,
         operation: SyncClientOperation,
         writing: CreateMemoryOperationPayload? = nil
-    ) async throws {
+    ) async throws -> MemoryRecord {
+        let (memory, next) = (record.snapshot, applying(write, to: record, operation: operation))
         let memoryID = memory.memoryID
         let scope = memoryID.uuidString.lowercased()
         func queue(_ kind: SyncPendingOperationKind, _ scope: String, _ payload: some Encodable) async throws {
@@ -261,10 +284,8 @@ extension MemoryDataService {
                 .removeMemoryMedia, "memory-media:\(mediaID.uuidString.lowercased())",
                 RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: mediaID)
             )
-        case let .attach(media, callID):
-            try await queue(.attachMemoryMedia, "memory-media:\(scope)", AttachMemoryMediaOperationPayload(
-                memoryID: memoryID, mediaAssetIDs: media.map(\.mediaAssetID), optimisticMedia: media, callID: callID
-            ))
+        case let .attach(payload, replaced):
+            try await move(payload, inPlaceOf: replaced, showing: next, operation: operation)
         case let .describe(descriptions):
             try await queue(.updateMemory, "memory:\(scope)", UpdateMemoryOperationPayload(
                 memoryID: memoryID, expectedRevision: memory.revision, title: memory.title ?? "",
@@ -272,6 +293,20 @@ extension MemoryDataService {
                 photoDescriptions: descriptions
             ))
         }
+        return next
+    }
+
+    /// One save, so the photos are in line once, always with their pictures, and the memory shows them.
+    private func move(
+        _ add: AttachMemoryMediaOperationPayload, inPlaceOf replaced: UUID, showing memory: MemoryRecord,
+        operation: SyncClientOperation
+    ) async throws {
+        var request = try request(
+            ownerUserID: memory.snapshot.ownerUserID, operation: operation, kind: .attachMemoryMedia,
+            scope: "memory-media:\(add.memoryID.uuidString.lowercased())", payload: add
+        )
+        request.replacing = [replaced]
+        try await memoryStore.saveLocal(memory, sending: request, in: pendingOperationStore)
     }
 
     private func applying(
@@ -301,8 +336,8 @@ extension MemoryDataService {
         case let .remove(mediaID):
             let media = snapshot.media.map { $0.memoryMediaID == mediaID ? $0.removed(at: at) : $0 }
             return self.record(record, media: media, operation)
-        case let .attach(media, _):
-            let merged = (snapshot.media + media).uniquedByMemoryMediaID().sortedForMemoryDisplay()
+        case let .attach(payload, _):
+            let merged = (snapshot.media + payload.optimisticMedia).uniquedByMemoryMediaID().sortedForMemoryDisplay()
             return self.record(record, media: merged, operation)
         case let .describe(descriptions):
             return self.record(

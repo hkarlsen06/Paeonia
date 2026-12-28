@@ -50,9 +50,7 @@ extension MemoryVisitJoinTests {
         )
         let right = Self.photo(owner: me, sortOrder: 2)
         if isReplaced {
-            _ = try await phone.service.attachMemoryMedia(
-                ownerUserID: me, memoryID: waitingID, optimisticMedia: [right], operation: phone.nextOperation()
-            )
+            try await add(right, on: phone)
             // The app quits right after the memory got the new photo, so it goes before the removal.
             let emptied = try #require(try await phone.queued(.createMemory).first)
             _ = try await phone.createHandler.send(emptied, context: phone.context)
@@ -68,15 +66,11 @@ extension MemoryVisitJoinTests {
     @Test func aPhotoAddedAfterTheAppEndedMidJoinReachesTheJoinedMemory() async throws {
         let phone = try await phoneWithWaitingMemory()
         let first = Self.photo(owner: me, sortOrder: 2)
-        _ = try await phone.service.attachMemoryMedia(
-            ownerUserID: me, memoryID: waitingID, optimisticMedia: [first], operation: phone.nextOperation()
-        )
+        try await add(first, on: phone)
         try await joinThenEndTheApp(phone)
 
         let second = Self.photo(owner: me, sortOrder: 3)
-        _ = try await phone.service.attachMemoryMedia(
-            ownerUserID: me, memoryID: waitingID, optimisticMedia: [second], operation: phone.nextOperation()
-        )
+        try await add(second, on: phone)
         try await phone.drain()
 
         #expect(await phone.server.visiblePhotos(of: me) == [myPhoto, first.mediaAssetID, second.mediaAssetID])
@@ -89,10 +83,7 @@ extension MemoryVisitJoinTests {
             ownerUserID: me, memoryID: waitingID, expectedRevision: nil, body: "Rain all week",
             operation: phone.nextOperation()
         )
-        _ = try await phone.service.attachMemoryMedia(
-            ownerUserID: me, memoryID: waitingID, optimisticMedia: [Self.photo(owner: me, sortOrder: 2)],
-            operation: phone.nextOperation()
-        )
+        try await add(Self.photo(owner: me, sortOrder: 2), on: phone)
         try await joinThenEndTheApp(phone)
 
         _ = try await phone.service.hideMemory(

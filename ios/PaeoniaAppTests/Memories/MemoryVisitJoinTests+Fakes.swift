@@ -24,25 +24,40 @@ actor VisitJoinServer: MemoryGateway {
     private(set) var photos: [Photo] = []
     private(set) var placeWrites = 0
     private(set) var attachedAssetIDs: [UUID] = []
+    private(set) var attachedMotions: [UUID] = []
     /// The request each create was taken with.
     private var joinedCreates: [UUID: Data] = [:]
     private var losesCreateAnswer = false
+    private var createFailure: (any Error)?
     private var updatedAt = Date(timeIntervalSince1970: 100)
     private var onNextLoad: (@Sendable () async throws -> Void)?
-    /// Refuses every attach the way the server refuses a photo whose upload it can't use.
-    private var refusesAttach = false
+    private var attachFailure: (any Error)?
+    private var losesAttachAnswer = false
+    /// What each attach was taken with.
+    private var takenAttaches: [UUID: Data] = [:]
+    private let uploads: RefusingUploads?
+    /// Every photo, video and clip that went up, by its asset id.
+    private var uploaded: Set<UUID> = []
     private var encryptedJoin = false
     private(set) var separate: CreateMemoryOperationPayload?
 
     private static let notWritable = PaeoniaConvexError.server(code: "42501", message: "memory is not writable")
     private static let conflict = PaeoniaConvexError.server(code: "40001", message: "memory revision conflict")
 
-    init(me: UUID, partner: UUID, coupleID: UUID, joinedID: UUID, visitID: UUID) {
+    private static let duplicate = PaeoniaConvexError.server(
+        code: "23505", message: "duplicate key value violates unique constraint \"memory_media_pkey\""
+    )
+    private static let unusable = PaeoniaConvexError.server(code: "23514", message: "memory media asset is not usable")
+
+    init(
+        me: UUID, partner: UUID, coupleID: UUID, joinedID: UUID, visitID: UUID, uploads: RefusingUploads? = nil
+    ) {
         self.me = me
         self.partner = partner
         self.coupleID = coupleID
         self.joinedID = joinedID
         self.visitID = visitID
+        self.uploads = uploads
     }
 
     func seedPartner(photo: UUID) {
@@ -69,15 +84,23 @@ actor VisitJoinServer: MemoryGateway {
         losesCreateAnswer = true
     }
 
-    func refuseAttach() {
-        refusesAttach = true
+    /// Fails the next create before the server takes it.
+    func failNextCreate(_ error: any Error) {
+        createFailure = error
     }
 
-    func visiblePhotos(of owner: UUID) -> [UUID] {
-        photos.filter { $0.owner == owner && !$0.isRemoved }.map(\.assetID)
+    /// Refuses every attach, by default the way the server refuses a photo whose upload it can't use.
+    func refuseAttach(_ error: (any Error)? = VisitJoinServer.unusable) {
+        attachFailure = error
+    }
+
+    func loseNextAttachAnswer() {
+        losesAttachAnswer = true
     }
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
+        defer { createFailure = nil }
+        if let createFailure { throw createFailure }
         if encryptedJoin, payload.joinedFrom != nil,
            payload.visitID == nil || CreateMemoryRequest(payload: payload, operation: operation).keepSeparate == true {
             separate = payload
@@ -92,6 +115,8 @@ actor VisitJoinServer: MemoryGateway {
             }
             return joinedID
         }
+        let linkIDs = Set(payload.optimisticMedia.map(\.memoryMediaID))
+        guard photos.allSatisfy({ !linkIDs.contains($0.linkID) }) else { throw Self.duplicate }
         joinedCreates[operation.id] = request
         // A call's photos join an earlier call's memory and bring nothing else.
         let note = [payload.title == title ? nil : payload.title, payload.noteBody].compactMap(\.self)
@@ -170,15 +195,29 @@ actor VisitJoinServer: MemoryGateway {
         _ payload: AttachMemoryMediaOperationPayload,
         operation: SyncClientOperation
     ) throws -> [UUID] {
-        try requireJoined(payload.memoryID)
-        if refusesAttach {
-            throw PaeoniaConvexError.server(code: "23514", message: "memory media asset is not usable")
+        if let attachFailure { throw attachFailure }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let request = AttachMemoryMediaRequest(payload: payload, operation: operation)
+        let data = try encoder.encode(request)
+        if let taken = takenAttaches[operation.id] {
+            guard taken == data else {
+                throw PaeoniaConvexError.server(code: "23505", message: "client operation replay hash mismatch")
+            }
+            return payload.optimisticMedia.map(\.memoryMediaID)
         }
+        try requireJoined(payload.memoryID)
+        guard uploaded.isSuperset(of: payload.mediaAssetIDs + request.motionAssetIDs) else { throw Self.unusable }
+        guard photos.allSatisfy({ !payload.mediaAssetIDs.contains($0.assetID) }) else { throw Self.duplicate }
+        takenAttaches[operation.id] = data
         attachedAssetIDs += payload.mediaAssetIDs
+        attachedMotions += request.motionAssetIDs
         photos += payload.optimisticMedia.map {
             Photo(linkID: $0.memoryMediaID, assetID: $0.mediaAssetID, owner: me, text: $0.accessibilityText)
         }
         touch()
+        defer { losesAttachAnswer = false }
+        if losesAttachAnswer { throw URLError(.networkConnectionLost) }
         return payload.optimisticMedia.map(\.memoryMediaID)
     }
 
@@ -241,6 +280,34 @@ actor VisitJoinServer: MemoryGateway {
     }
 }
 
+extension VisitJoinServer {
+    func visiblePhotos(of owner: UUID) -> [UUID] {
+        photos.filter { $0.owner == owner && !$0.isRemoved }.map(\.assetID)
+    }
+
+    func visibleLinks(of owner: UUID) -> [UUID] {
+        photos.filter { $0.owner == owner && !$0.isRemoved }.map(\.linkID)
+    }
+
+    /// Every photo the person ever had on the memory, in the order they came.
+    var everAdded: [UUID] { photos.filter { $0.owner == me }.map(\.linkID) }
+}
+
+extension VisitJoinServer: MemoryMediaUploading {
+    func uploadMedia(
+        _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID: UUID,
+        reserveOperation: SyncClientOperation, finalizeOperation: SyncClientOperation
+    ) async throws -> MemoryMediaUploadResult {
+        let result = try await uploads?.uploadMedia(
+            media, memoryMediaID: memoryMediaID, coupleID: coupleID, reserveOperation: reserveOperation,
+            finalizeOperation: finalizeOperation
+        )
+        let assetID = result?.mediaAssetID ?? media.mediaAssetID ?? reserveOperation.id
+        uploaded.insert(assetID)
+        return MemoryMediaUploadResult(memoryMediaID: memoryMediaID, mediaAssetID: assetID)
+    }
+}
+
 /// Runs a hook the first time a write is marked failed, which the join does while it holds the
 /// waiting memory. A hook that throws simulates the app quitting at that point.
 actor HookedPendingStore: PendingSyncOperationPersisting {
@@ -252,13 +319,17 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
     private(set) var isReadForCleanup = false
     /// Whether the phone has room to change the writes in line.
     private let isFull: Bool
+    /// The app quits instead of putting one more write than this in line.
+    private var enqueuesBeforeQuitting: Int
 
     init(
         _ inner: any PendingSyncOperationPersisting = InMemoryPendingSyncOperationRepository(), isFull: Bool = false,
+        enqueuesBeforeQuitting: Int = .max,
         onFirstFailure hook: @escaping @Sendable () async throws -> Void = {}
     ) {
         self.inner = inner
         self.isFull = isFull
+        self.enqueuesBeforeQuitting = enqueuesBeforeQuitting
         self.hook = hook
     }
 
@@ -273,6 +344,8 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
     }
 
     func enqueue(_ request: PendingSyncOperationRequest) async throws {
+        guard enqueuesBeforeQuitting > 0 else { throw CancellationError() }
+        enqueuesBeforeQuitting -= 1
         try await inner.enqueue(request)
     }
 

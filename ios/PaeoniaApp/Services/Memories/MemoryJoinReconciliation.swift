@@ -30,14 +30,16 @@ extension MemoryPendingOperationRefresh {
             guard !waiting.snapshot.isUnavailable else { throw ContentProtectionError.missingKey }
             try await memoryStore.saveRemote([row], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
             if row.isVisibleMemory {
+                let adds = try await queuedAdds(on: sent.memoryID, owner: owner, pendingStore: pendingStore)
                 let local = try await memoryStore.load(ownerUserID: owner, memoryID: joined)
                 let plan = VisitMemoryJoin(
                     waitingCopy: waiting.snapshot, sentCreate: sent, joinedRow: row,
                     localJoinedNote: independentNote(local, excluding: previous),
-                    descriptionEdits: descriptionEdits(in: queued),
+                    descriptionEdits: descriptionEdits(in: queued), adds: adds,
                     sourceRevision: waiting.pendingOperationID ?? create.operation.id
                 )
                 planned = plan.operationIDs(after: create.operation)
+                if waiting.snapshot.isVisible { planned.formUnion(movedAdds(in: previous, besides: adds)) }
                 try await MemoryDataService(memoryStore: memoryStore, pendingOperationStore: pendingStore)
                     .queue(plan, on: joined, ownerUserID: owner, after: create.operation)
                 try await moveComments(from: sent.memoryID, to: joined, owner: owner, pendingStore: pendingStore)
@@ -48,6 +50,33 @@ extension MemoryPendingOperationRefresh {
         )
         try await fail(queued, in: pendingStore)
         try await memoryStore.remove(ownerUserID: owner, memoryID: sent.memoryID)
+    }
+
+    /// What the person added to the waiting memory and that is not on its way to the joined one yet.
+    private nonisolated static func queuedAdds(
+        on memoryID: UUID, owner: UUID, pendingStore: any PendingSyncOperationPersisting
+    ) async throws -> [VisitMemoryJoin.QueuedAdd] {
+        try await unfinished(.attachMemoryMedia, owner: owner, in: pendingStore).compactMap { add in
+            guard let payload = queuedAdd(add), payload.memoryID == memoryID else { return nil }
+            return VisitMemoryJoin.QueuedAdd(operationID: add.operation.id, payload: payload)
+        }
+    }
+
+    private nonisolated static func queuedAdd(
+        _ write: PendingSyncOperationSnapshot
+    ) -> AttachMemoryMediaOperationPayload? {
+        guard write.operationKind == .attachMemoryMedia, let data = write.requestData else { return nil }
+        return try? JSONDecoder().decode(AttachMemoryMediaOperationPayload.self, from: data)
+    }
+
+    /// The adds an earlier run of the join moved. An earlier version of the app queued them again without
+    /// their pictures and kept the ones in `adds`, which then go instead.
+    private nonisolated static func movedAdds(
+        in previous: [PendingSyncOperationSnapshot], besides adds: [VisitMemoryJoin.QueuedAdd]
+    ) -> Set<UUID> {
+        let waiting = Set(adds.flatMap(\.payload.mediaAssetIDs))
+        return Set(previous.filter { queuedAdd($0).map { waiting.isDisjoint(with: $0.mediaAssetIDs) } == true }
+            .map(\.operation.id))
     }
 
     private nonisolated static func descriptionEdits(

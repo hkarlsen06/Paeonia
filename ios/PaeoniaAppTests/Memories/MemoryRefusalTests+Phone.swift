@@ -53,10 +53,13 @@ struct RefusalPhone {
         )
     }
 
-    /// One run of the queue, and what the screen shows after it.
+    /// One run of the queue, and what the screen shows after it. `partners` has a memory the partner made.
     func drain(
-        _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil
+        _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil,
+        to partners: VisitJoinServer? = nil
     ) async throws {
+        let server: any MemoryGateway = partners ?? self.server
+        let uploads: any MemoryMediaUploading = partners ?? self.uploads
         try await PendingSyncOperationDrainStream(
             handlers: [
                 CreateMemoryPendingOperationHandler(
@@ -84,14 +87,18 @@ struct RefusalPhone {
     /// A new key clears the memories on the phone, and the server fills them again. The queue is kept, so
     /// what waits in it is no longer in its memory.
     func loseHistory(of memoryID: UUID) async throws {
+        let row = try #require(await server.loadMemory(id: memoryID))
+        try await loseHistory(refilling: [row])
+        #expect(model.record(for: memoryID)?.snapshot.media.isEmpty == true)
+    }
+
+    func loseHistory(refilling rows: [MemoryRemoteRow]) async throws {
         let context = ModelContext(container)
         try SwiftDataMemoryRecordRepository.redactHistory(owner: owner, couple: nil, in: context)
         try context.save()
         MemoryRecordCache.shared.invalidate(container: container, ownerUserID: owner)
-        let row = try #require(await server.loadMemory(id: memoryID))
-        try await records.saveRemote([row], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
+        try await records.saveRemote(rows, ownerUserID: owner, mergePolicy: .preserveLocalChanges)
         await model.load()
-        #expect(model.record(for: memoryID)?.snapshot.media.isEmpty == true)
     }
 
     /// The sealed copies that the next try of a write would repeat.
@@ -109,14 +116,16 @@ struct RefusalPhone {
         return true
     }
 
-    func saveMemory(photos: Int = 0, video: PreparedVideo? = nil, note: String = "Cold water") async throws -> UUID {
+    func saveMemory(
+        photos: Int = 0, video: PreparedVideo? = nil, note: String = "Cold water", of visitID: UUID? = nil
+    ) async throws -> UUID {
         let memoryID = UUID()
         var media = MemoryDraftMedia.photos(
             (0 ..< photos).map { _ in makeMemoryTestImageData(color: .systemPink) }
         )
         if let video { media.append(MemoryDraftMedia(content: .video(video))) }
         try #require(await model.createMemory(
-            memoryID: memoryID, title: "Lake", date: "2026-06-30", note: note, media: media
+            memoryID: memoryID, title: "Lake", date: "2026-06-30", note: note, media: media, visitID: visitID
         ))
         return memoryID
     }
@@ -377,6 +386,9 @@ actor RefusingUploads {
 
     /// What the server does with uploads that nothing has used for a week.
     func deleteUnused() { deleted.formUnion(sealed.keys) }
+
+    /// What the server does with the file of a removed photo.
+    func delete(_ upload: MemoryQueuedUpload) { deleted.insert(upload.reserveOperation.id) }
 
     func uploadMedia(
         _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID _: UUID,

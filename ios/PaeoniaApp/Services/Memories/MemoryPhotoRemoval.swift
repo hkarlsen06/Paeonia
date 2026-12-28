@@ -173,7 +173,7 @@ extension MemoryPendingOperationRefresh {
     }
 
     /// Every write of a kind that is not over, also a refused one and one that stopped without an answer.
-    fileprivate nonisolated static func unfinished(
+    nonisolated static func unfinished(
         _ kind: SyncPendingOperationKind, owner: UUID, in store: any PendingSyncOperationPersisting
     ) async throws -> [PendingSyncOperationSnapshot] {
         if let all = try await store.operationsForMediaRetention(ownerUserID: owner, kind: kind) { return all }
