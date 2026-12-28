@@ -17,6 +17,8 @@ nonisolated struct MindMeldLocalDocument: GamesPersistedDocument {
     var refusedWords: [MindMeldRefusedWord] = []
     /// One entry per unexplained server refusal of a queued write, by operation id.
     var unexplainedRefusals: [UUID] = []
+    /// The couple the refused words were for, while `hideSharedGame` has taken the rest.
+    var wordsCoupleID: UUID?
 }
 
 /// The Mind Meld cache. The live feed writes `state` and the screens read it.
@@ -38,7 +40,8 @@ protocol MindMeldCaching: Actor {
     /// Keeps the first page of "Our melds".
     func saveHistoryFirstPage(_ page: RemoteMindMeldHistoryPage, ownerUserID: UUID)
     func recordRefusedWord(_ refused: MindMeldRefusedWord, ownerUserID: UUID)
-    /// Returns the refused words and forgets them.
+    /// Returns the refused words and forgets them. While the game is hidden they stay, because no screen
+    /// can put them back.
     func takeRefusedWords(ownerUserID: UUID) -> [MindMeldRefusedWord]
     /// Counts one unexplained server refusal of a queued write and returns how
     /// many that write has had.
@@ -46,6 +49,9 @@ protocol MindMeldCaching: Actor {
     /// Called when the person leaves the paired state, so private content does not
     /// stay on the phone. A one-shot read still on its way is not saved after it.
     func clearAll()
+    /// Called when premium lapses. The shared game leaves the phone, as with `clearAll`, and
+    /// this person's refused words wait here for the same couple.
+    func hideSharedGame()
 }
 
 extension MindMeldCaching {
@@ -70,8 +76,18 @@ nonisolated extension MindMeldLocalDocument {
         if let state, newState.isOlder(than: state) {
             return false
         }
+        if let wordsCoupleID, wordsCoupleID != newState.coupleID {
+            self = Self()
+        }
+        wordsCoupleID = nil
         state = newState
         return true
+    }
+
+    /// Only what the server refused, which this person hasn't seen come back yet.
+    var ownWords: Self {
+        guard !refusedWords.isEmpty else { return Self() }
+        return Self(refusedWords: refusedWords, wordsCoupleID: state?.coupleID ?? wordsCoupleID)
     }
 
     mutating func record(_ refused: MindMeldRefusedWord) {
@@ -148,6 +164,7 @@ actor FileMindMeldCache: MindMeldCaching {
     func takeRefusedWords(ownerUserID: UUID) -> [MindMeldRefusedWord] {
         var taken: [MindMeldRefusedWord] = []
         store.update(ownerUserID: ownerUserID) { document in
+            guard document.wordsCoupleID == nil else { return }
             taken = document.refusedWords
             document.refusedWords = []
         }
@@ -161,5 +178,10 @@ actor FileMindMeldCache: MindMeldCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
+    }
+
+    func hideSharedGame() {
+        order.overrideFetches()
+        store.reduceAll(to: \.ownWords)
     }
 }

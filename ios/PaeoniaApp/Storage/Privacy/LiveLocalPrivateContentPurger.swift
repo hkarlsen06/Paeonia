@@ -292,13 +292,14 @@ extension LiveLocalPrivateContentPurger {
     private func purgeDerivedCaches(scope: LocalPrivacyPurgeScope) async {
         dailyChallengeSnapshotCache.clearAll()
         await gamesCache.clearAll()
-        // An unsent line is the person's own and waits out a temporary hide.
+        // What the person wrote and never got sent is their own, and waits out a temporary hide.
         if scope == .relationshipAccessHidden {
             await storyChainCache.hideStories()
+            await mindMeldCache.hideSharedGame()
         } else {
             await storyChainCache.clearAll()
+            await mindMeldCache.clearAll()
         }
-        await mindMeldCache.clearAll()
         await PiccanteCache.shared.clearAll()
         await consensioCache.clearAll()
         await guessMySpotCache.clearAll()
