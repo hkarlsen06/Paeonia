@@ -387,7 +387,12 @@
           ),
         settingsViewModel: settingsViewModel,
         avatarStylingModel: AvatarStylingModel(gateway: DeveloperAvatarDecorationGateway(store: store)),
-        storiesViewModel: avatar?.viewModel,
+        // The camera sends to the chat through the stories' outbox, so it has to be the chat's own.
+        storiesViewModel: avatar?.viewModel ?? gameFlow.map { _ in
+          StoriesViewModel(
+            cache: DeveloperAvatarStoriesCache(StoriesSnapshot()), gateway: DeveloperAvatarStoriesGateway(),
+            pendingOperationStore: pendingOperationStore, operationProvider: operationProvider)
+        },
         mailViewModel: DeveloperMailFixture.viewModel(mail, cache: homeLaunch?.mail == nil ? nil : arrivals.mail),
         recapViewModel: seed == .paired ? DeveloperRecapFixture.model(recaps: [DeveloperRecapFixture.localFlow]) : nil,
         homeMapTiles: mapTiles.makeStatus(),

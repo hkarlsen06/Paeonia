@@ -29,8 +29,10 @@
       sync = PaeoniaSyncService(
         streams: [
           PendingSyncOperationDrainStream(handlers: [
-            CreateChatThreadOperationHandler(gateway: gateway, cache: cache),
-            SendChatMessageOperationHandler(gateway: gateway, cache: cache),
+            CreateChatThreadOperationHandler(
+              gateway: gateway, cache: cache, mediaUploadService: DeveloperChatMediaUpload()),
+            SendChatMessageOperationHandler(
+              gateway: gateway, cache: cache, mediaUploadService: DeveloperChatMediaUpload()),
           ])
         ],
         stateStore: InMemorySyncStateRepository(),
@@ -121,6 +123,14 @@
         continuation.onTermination = { _ in Task { @MainActor in self.continuations[id] = nil } }
       }
     }
+  }
+
+  /// Accepts every file at once and keeps none.
+  private nonisolated struct DeveloperChatMediaUpload: DailyAnswerMediaUploading {
+    func uploadMedia(
+      _: DailyAnswerUploadMedia, answerID _: UUID, coupleID _: UUID,
+      reserveOperation _: SyncClientOperation, finalizeOperation _: SyncClientOperation
+    ) -> UUID { UUID() }
   }
 
   private actor DeveloperGameConversationGateway: ThreadChatGateway {
