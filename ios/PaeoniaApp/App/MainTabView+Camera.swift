@@ -39,6 +39,8 @@ extension MainTabView {
                 selectTab(.camera)
             }
             .onChange(of: selection.wrappedValue) { old, new in
+                // The tab opens on the camera, also after a memory was left open there.
+                cameraTabModel.showCamera()
                 if new == .camera { cameraTabModel.opened(from: old) }
                 // The wave rings out from your own picture, which shows the story.
                 if new == .us, !models.youPage.isOpen, !widgetDrawingPresented.wrappedValue, usChat.question == nil,

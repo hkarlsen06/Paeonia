@@ -46,7 +46,6 @@ final class CameraTabModel {
 
     func opened(from tab: MainTab) {
         if tab != .camera { previousTab = tab }
-        showCamera()
     }
 
     /// Runs the camera while the tab shows. It ends the session on the way out only when nothing is held.
