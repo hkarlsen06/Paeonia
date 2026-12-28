@@ -72,6 +72,10 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 - A message written right after the first one in a new chat counts as tried when the phone reached the server but the first one failed there. Deleting it then works as above, although nothing of it was sent.
 - The first message in a new chat can't be deleted while another message waits behind it, because the first one creates the chat. The app says "Sendes fortsatt. Prøv å slette igjen når den er sendt.", and the partner gets the message. It takes two messages written without a connection in a chat nobody has written in. 1.1 does the same (`otherMessagesWaitForThread` in `ThreadChatService+Deleting.swift`). The next message could create the chat instead.
 
+## An old story that was never sent
+
+A story written without a connection waits and posts itself, also after days without a connection or a subscription. The partner sees it as new for 24 hours, counted from when the server gets it. The person's own ring on Us goes away after 24 hours, so they may have forgotten it by then. A chat message more than a day old asks first ("Ikke sendt", "Prøv igjen"). Decide whether a story should do the same.
+
 ## Small leftovers in the corners
 
 When a swiped row in You slides back, its outer corner goes from 20 to about 25 for a third of a second (`PaeoniaRowBackground`). A row that has just become the last one in its list shows iOS's own corner for one frame.
