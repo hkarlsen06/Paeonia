@@ -5,7 +5,9 @@ import Observation
 /// types, work offline, and what they type never leaves the phone. The phone's copies stop at some
 /// point back in time. What earlier searches read before that (`OlderHistory`) comes from the archive,
 /// and typing starts reading what is new or changed there. The screen says so while that runs, and when
-/// some of it could not be read. While Search is open the phone also looks at the couple's photos, so
+/// some of it could not be read. A chat that changes while Search is open is read again, and so is
+/// everything that failed once the phone is back online, so that a message somebody took back leaves
+/// Search without anyone opening the chat. While Search is open the phone also looks at the couple's photos, so
 /// that a search finds what is in them.
 @Observable
 final class SearchViewModel {
@@ -26,8 +28,9 @@ final class SearchViewModel {
         /// to the private topics, which `load` leaves out until then, and which rounds of Guess my spot
         /// there are. True when `load` may have more after it.
         var catchUp: (@MainActor () async -> Bool)?
-        /// Reads what comes before the phone's copies. Nil when there is nowhere to read it from.
-        var readOlder: (@MainActor () async -> AsyncStream<OlderHistory>?)?
+        /// Reads what comes before the phone's copies, and what changed in the chats. Nil when there is
+        /// nowhere to read it from.
+        var readOlder: (@MainActor (OlderHistoryPart) async -> AsyncStream<OlderHistory>?)?
         /// Looks at the photos the phone has not looked at yet. Each element says that `load` has more.
         var readPhotos: (@MainActor ([CouplePhoto]) async -> AsyncStream<Void>)?
     }
@@ -56,6 +59,8 @@ final class SearchViewModel {
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var catchUpTask: Task<Bool, Never>?
     @ObservationIgnored private var olderTask: Task<Void, Never>?
+    /// Tells `olderTask` that a chat changed.
+    @ObservationIgnored private var chatChanges: AsyncStream<Void>.Continuation?
     @ObservationIgnored private var photoTask: Task<Void, Never>?
     @ObservationIgnored private var loadRevision = 0
     @ObservationIgnored private var openings = 0
@@ -64,6 +69,10 @@ final class SearchViewModel {
 
     /// How long the typing has to rest before older history is read.
     private static let olderDelay = Duration.milliseconds(400)
+    /// After reading, the phone rests this many times as long as that took before it reads the chats again.
+    /// Comparing a chat of thousands of messages takes many requests, and the partner may be writing in it.
+    private static let restsPerRead = 4
+    private static let shortestRest = Duration.seconds(1)
     /// How long a search waits for somebody to come back from the wrong result.
     private static let leftOffLifetime = Duration.seconds(300)
 
@@ -105,11 +114,9 @@ final class SearchViewModel {
         hasContent = false
         catchUpTask?.cancel()
         catchUpTask = nil
-        olderTask?.cancel()
-        olderTask = nil
+        stopReadingOlder()
         photoTask?.cancel()
         photoTask = nil
-        isReadingOlder = false
         clear()
         query = ""
         library = .empty
@@ -153,7 +160,21 @@ final class SearchViewModel {
                 library = .empty
                 hasContent = false
                 results = SearchResults(ranked: results.all.filter { $0.kind != .message })
+                chatChanges?.yield()
             }
+            await refreshContent()
+        }
+    }
+
+    /// Reads again what a lost connection kept from being read. Coming back to the app counts too, because iOS
+    /// breaks off a request while the app is away and says nothing about the network.
+    func observeReconnects(of network: NetworkReconnectSignal = .shared) async {
+        for await _ in network.reconnects() {
+            guard !Task.isCancelled else { return }
+            guard olderTask != nil else { continue }
+            stopReadingOlder()
+            readOlder(older.isComplete ? .chats : .everything)
+            // The read that just stopped may have been bringing in what the phone holds.
             await refreshContent()
         }
     }
@@ -176,7 +197,7 @@ final class SearchViewModel {
         // The earlier matches stay until the new ones arrive, so the list does not empty and jump
         // on each letter.
         phase = .searching
-        readOlder()
+        if olderTask == nil { readOlder(.everything) }
         guard hasContent else { return }
         let library = library
         searchTask = Task { [weak self] in
@@ -187,26 +208,54 @@ final class SearchViewModel {
         }
     }
 
-    /// Once per opening, when somebody searches for something. What they typed is not part of it.
-    private func readOlder() {
-        guard olderTask == nil, let read = source?.readOlder else { return }
-        isReadingOlder = true
+    /// When somebody searches for something, once per opening. After that only the chats are read, each time
+    /// one of them changed. What they typed is not part of it.
+    private func readOlder(_ first: OlderHistoryPart) {
+        guard source?.readOlder != nil else { return }
+        isReadingOlder = first == .everything
+        let (changes, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        chatChanges = continuation
         olderTask = Task { [weak self] in
             try? await Task.sleep(for: Self.olderDelay)
             _ = await self?.catchUpTask?.value
-            guard !Task.isCancelled, let pages = await read() else {
-                if !Task.isCancelled { self?.isReadingOlder = false }
-                return
+            var rest = await self?.read(first)
+            for await _ in changes {
+                guard let pause = rest else { return }
+                try? await Task.sleep(for: pause)
+                rest = await self?.read(.chats)
             }
-            for await page in pages {
-                guard !Task.isCancelled else { return }
-                self?.older = page
-                await self?.refreshContent()
-            }
-            guard !Task.isCancelled else { return }
-            self?.isReadingOlder = false
-            self?.readPhotos()
         }
+    }
+
+    /// Returns how long to rest before the next read, or nil when there is nothing to read from any more.
+    private func read(_ part: OlderHistoryPart) async -> Duration? {
+        let start = ContinuousClock.now
+        guard !Task.isCancelled else { return nil }
+        guard let pages = await source?.readOlder?(part) else {
+            if !Task.isCancelled { isReadingOlder = false }
+            return nil
+        }
+        let wasComplete = older.isComplete
+        for await var page in pages {
+            guard !Task.isCancelled else { return nil }
+            // Reading the chats says nothing about the rest, and brings no note about missing history.
+            if part == .chats { page.isComplete = wasComplete }
+            older = page
+            await refreshContent()
+        }
+        guard !Task.isCancelled else { return nil }
+        if part == .everything {
+            isReadingOlder = false
+            readPhotos()
+        }
+        return max(Self.shortestRest, start.duration(to: .now) * Self.restsPerRead)
+    }
+
+    private func stopReadingOlder() {
+        olderTask?.cancel()
+        olderTask = nil
+        chatChanges = nil
+        isReadingOlder = false
     }
 
     /// Goes through the photos of everything a search can find now. After older history came in, that

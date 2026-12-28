@@ -89,7 +89,7 @@ struct SearchViewModelTests {
                     isChecked = true
                     return true
                 },
-                readOlder: {
+                readOlder: { _ in
                     #expect(isChecked)
                     reads += 1
                     return AsyncStream { $0.finish() }
@@ -117,7 +117,7 @@ struct SearchViewModelTests {
                     Story(id: UUID(), authorUserID: UUID(), mediaAssetID: UUID(), caption: caption, createdAt: .now),
                 ])
             },
-            readOlder: {
+            readOlder: { _ in
                 reads += 1
                 return pages
             }
@@ -140,6 +140,46 @@ struct SearchViewModelTests {
         model.end()
         await model.begin(source: SearchViewModel.Source(load: source.load))
         #expect(model.query.isEmpty)
+    }
+
+    /// Nobody has to close Search for a message that was taken back meanwhile to leave it.
+    @Test func aChangedChatIsReadAgainAndALostConnectionReadsTheRestAgainToo() async {
+        let owner = UUID()
+        let model = SearchViewModel()
+        let network = NetworkReconnectSignal(paths: { AsyncStream { $0.finish() } })
+        var parts: [OlderHistoryPart] = []
+        let watching = [
+            Task { await model.observeContentChanges(ownerUserID: owner) },
+            Task { await model.observeReconnects(of: network) },
+        ]
+        defer { watching.forEach { $0.cancel() } }
+        await model.begin(source: .init(load: { _ in SearchLocalContent() }, readOlder: { part in
+            parts.append(part)
+            // The first read meets a lost connection.
+            let history = OlderHistory(coupleID: owner, isComplete: parts.count > 1)
+            return AsyncStream {
+                $0.yield(history)
+                $0.finish()
+            }
+        }))
+        LocalStoreChanges.post(.threadChat, ownerUserID: owner)
+        network.notifyForegrounded()
+        try? await Task.sleep(for: .milliseconds(600))
+        // Nobody has searched for anything yet.
+        #expect(parts.isEmpty)
+
+        model.query = "birthday"
+        #expect(await waitUntil { parts == [.everything] && !model.isReadingOlder })
+        network.notifyForegrounded()
+        #expect(await waitUntil { parts == [.everything, .everything] && !model.isReadingOlder })
+
+        LocalStoreChanges.post(.threadChat, ownerUserID: owner)
+        #expect(await waitUntil { parts == [.everything, .everything, .chats] })
+        #expect(!model.isReadingOlder)
+        // Everything else was read, so coming back asks for the chats alone.
+        network.notifyForegrounded()
+        #expect(await waitUntil { parts == [.everything, .everything, .chats, .chats] })
+        model.end()
     }
 }
 

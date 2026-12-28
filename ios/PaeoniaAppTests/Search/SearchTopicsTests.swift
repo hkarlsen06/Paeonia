@@ -232,7 +232,7 @@ struct SearchTopicsTests {
             let reader = OlderHistoryReader(
                 chats: ChatTestGateway(threadID: UUID(), messageID: UUID()), daily: await server.daily(),
                 mail: NoLetters(), storyChain: ScriptedStoryChainDataGateway(),
-                topic: { try await server.loadTopic(key: $0) }, archive: archive
+                topic: { try await server.loadTopic(key: $0) }, readAgain: { _ in }, archive: archive
             )
             let start = await loader.olderHistoryStart(ownerUserID: owner, coupleID: couple, topics: check)
             let purges = await archive.purgeCount()

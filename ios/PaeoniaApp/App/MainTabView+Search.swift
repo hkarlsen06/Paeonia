@@ -45,7 +45,7 @@ extension MainTabView {
                 await loadsRounds
                 return topicsViewModel.hasPrivateTopicsConsent || !rounds.rounds.isEmpty
             },
-            readOlder: { await olderHistory(topics: topics) },
+            readOlder: { await olderHistory($0, topics: topics) },
             readPhotos: { await readPhotos($0, using: photos) }
         )
         Task { await search.begin(query: term, source: source) }
@@ -76,13 +76,16 @@ extension MainTabView {
         )
     }
 
-    /// Reads what the server has before the phone's own copies. It is not told what is searched for.
-    private func olderHistory(topics: TopicsCheck) async -> AsyncStream<OlderHistory>? {
+    /// Reads what the server has before the phone's own copies, and what changed in the chats. It is not
+    /// told what is searched for.
+    private func olderHistory(_ part: OlderHistoryPart, topics: TopicsCheck) async -> AsyncStream<OlderHistory>? {
         let purgeCount = await HistoryArchive.shared.purgeCount()
+        let loader = searchLoader
         guard let userID = identity.currentUserID, let coupleID = identity.coupleID,
-              let reader = OlderHistoryReader.live() else { return nil }
+              let reader = OlderHistoryReader.live(readAgain: { try await loader.readAgain($0, ownerUserID: userID) })
+        else { return nil }
         return reader.read(
-            from: await searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID, topics: topics),
+            part, from: await loader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID, topics: topics),
             unlessPurgedSince: purgeCount
         )
     }

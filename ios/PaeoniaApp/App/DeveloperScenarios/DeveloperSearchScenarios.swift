@@ -197,7 +197,7 @@ private struct DeveloperSearchHost: View {
         .task {
             let shown = content ?? DeveloperSearchFixture.content(historyIsPartial: historyIsPartial)
             var source = SearchViewModel.Source(load: { _ in shown })
-            if keepsReading { source.readOlder = { AsyncStream { _ in } } }
+            if keepsReading { source.readOlder = { _ in AsyncStream { _ in } } }
             await model.begin(query: query, source: source)
         }
     }

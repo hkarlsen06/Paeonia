@@ -9,7 +9,7 @@ nonisolated struct OlderHistory: Sendable {
     fileprivate(set) var takenBackIDs: Set<UUID> = []
     fileprivate(set) var rest = HistoryArchive.Rest()
     /// Everything there is was read, or is known to be as it was.
-    fileprivate(set) var isComplete = false
+    var isComplete = false
 
     static let none = OlderHistory(coupleID: nil)
 
@@ -26,6 +26,13 @@ nonisolated enum TopicsCheck: Sendable {
     case pending, answered, failed
 }
 
+/// What a read of older history goes through.
+nonisolated enum OlderHistoryPart: Sendable {
+    case everything
+    /// Only the chats that changed since they were last read. It asks for nothing while none did.
+    case chats
+}
+
 /// What this phone's own copies stop before.
 nonisolated struct OlderHistoryStart: Sendable {
     struct Chat: Sendable {
@@ -33,6 +40,8 @@ nonisolated struct OlderHistoryStart: Sendable {
         let subject: ThreadChatSubject
         /// Moves with every change in the chat.
         let updatedAt: Date
+        /// The phone's own copy has messages that can be read.
+        var hasCopy = false
     }
 
     let owner: HistoryArchive.Owner
@@ -40,6 +49,9 @@ nonisolated struct OlderHistoryStart: Sendable {
     var coupleChat: Chat?
     /// The others, newest first.
     var otherChats: [Chat] = []
+    /// The chats the phone has from their first message to their newest. Nothing older is missing, but a
+    /// message can have been taken back since the chat was last open.
+    var wholeChats: [Chat] = []
     /// The phone knows which chats there are, so a chat missing here has nothing older to read.
     var knowsChats = false
     var letters: [MailboxTab: LetterCursor] = [:]
@@ -62,6 +74,8 @@ nonisolated struct OlderHistoryReader: Sendable {
     let storyChain: any StoryChainGateway
     /// One topic, by its key.
     let topic: @Sendable (String) async throws -> RemoteTopicDetail
+    /// Reads a chat the phone has all of again, into the copy its screen opens.
+    let readAgain: @Sendable (OlderHistoryStart.Chat) async throws -> Void
     var archive = HistoryArchive.shared
 
     /// Pages of a hundred messages. Enough for thousands of messages, and a bound on what one search
@@ -76,17 +90,20 @@ nonisolated struct OlderHistoryReader: Sendable {
     /// until a later search reads them.
     private static let wholeStories = 20
     private static let topicsAtOnce = 2
+    private static let wholeChatsAtOnce = 4
     /// How many pages of a chat may be lost when the app is closed while it reads.
     private static let pagesPerSave = 10
 
     /// Nil when the app has no server to ask, as in a developer scenario.
-    static func live() -> OlderHistoryReader? {
+    static func live(
+        readAgain: @escaping @Sendable (OlderHistoryStart.Chat) async throws -> Void
+    ) -> OlderHistoryReader? {
         guard let client = try? PaeoniaConvexClientProvider.shared.client(), let mail = try? LiveMailGateway.live()
         else { return nil }
         return OlderHistoryReader(
             chats: LiveThreadChatGateway(client: client), daily: LiveDailyChallengeGateway(client: client),
             mail: mail, storyChain: LiveGamesGateway(client: client),
-            topic: { try await LiveTopicsGateway(client: client).loadTopic(key: $0) }
+            topic: { try await LiveTopicsGateway(client: client).loadTopic(key: $0) }, readAgain: readAgain
         )
     }
 
@@ -98,7 +115,9 @@ nonisolated struct OlderHistoryReader: Sendable {
     /// The archive, then what has been read so far, now and then while it reads and once at the end.
     /// Reading stops when the caller stops listening. `purgeCount` is the archive's from before the
     /// caller checked who is signed in, so nothing is kept for somebody who left since.
-    func read(from start: OlderHistoryStart, unlessPurgedSince purgeCount: Int) -> AsyncStream<OlderHistory> {
+    func read(
+        _ part: OlderHistoryPart = .everything, from start: OlderHistoryStart, unlessPurgedSince purgeCount: Int
+    ) -> AsyncStream<OlderHistory> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task(priority: .userInitiated) {
                 let found = await Progress(
@@ -108,14 +127,16 @@ nonisolated struct OlderHistoryReader: Sendable {
                     group.addTask {
                         await readChats([start.coupleChat].compactMap(\.self), pages: coupleChatPages, into: found)
                     }
-                    group.addTask { await readChats(start.otherChats, pages: otherChatPages, into: found) }
+                    group.addTask { await readOtherChats(start.otherChats, into: found) }
+                    group.addTask { await readWholeChats(start.wholeChats, into: found) }
+                    guard part == .everything else { return await group.allSatisfy(\.self) }
                     group.addTask { await readAnswers(seen: start.seenAnswers, into: found) }
                     group.addTask { await readTopics(start.topics, seen: start.seenAnswers, into: found) }
                     group.addTask { await readLetters(from: start.letters, into: found) }
                     group.addTask { await readStories(into: found) }
                     return await group.allSatisfy(\.self)
                 }
-                if !Task.isCancelled { await found.finish(isComplete: isComplete) }
+                if !Task.isCancelled { await found.finish(isComplete: isComplete && part == .everything) }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -123,6 +144,44 @@ nonisolated struct OlderHistoryReader: Sendable {
     }
 
     // MARK: - Each kind. True when all of it is as the server has it.
+
+    /// The chats this phone has words from come first, with room for all of them. A message taken back in
+    /// one of them must not wait behind chats that were never read here.
+    private func readOtherChats(_ chats: [OlderHistoryStart.Chat], into found: Progress) async -> Bool {
+        let known = await found.withWords(chats)
+        let knownIDs = Set(known.map(\.threadID))
+        guard await readChats(known, pages: known.count + otherChatPages, into: found) else { return false }
+        return await readChats(chats.filter { !knownIDs.contains($0.threadID) }, pages: otherChatPages, into: found)
+    }
+
+    /// Nothing older is missing here, so only a change can matter, such as a message somebody took back. Each
+    /// chat that changed since this phone last read it costs one request.
+    private func readWholeChats(_ chats: [OlderHistoryStart.Chat], into found: Progress) async -> Bool {
+        let changed = await found.changed(chats)
+        guard !changed.isEmpty else { return true }
+        let isComplete = await withTaskGroup(of: Bool.self) { group in
+            for first in 0..<Self.wholeChatsAtOnce {
+                group.addTask {
+                    var isComplete = true
+                    for chat in stride(from: first, to: changed.count, by: Self.wholeChatsAtOnce).map({ changed[$0] }) {
+                        guard !Task.isCancelled else { return false }
+                        do {
+                            try await readAgain(chat)
+                            await found.hasRead(chat)
+                        } catch {
+                            isComplete = false
+                            // Without a connection the rest would fail too, each after its own wait.
+                            if error is URLError { return false }
+                        }
+                    }
+                    return isComplete
+                }
+            }
+            return await group.allSatisfy(\.self)
+        }
+        await found.saveReadDates(for: chats)
+        return isComplete
+    }
 
     private func readChats(_ chats: [OlderHistoryStart.Chat], pages: Int, into found: Progress) async -> Bool {
         var pagesLeft = pages
@@ -284,7 +343,7 @@ nonisolated struct OlderHistoryReader: Sendable {
 }
 
 /// Puts what was read together with the archive and saves it, and hands on what there is at most every
-/// other second, because each time Search indexes all of it again.
+/// other second, because each time Search indexes all of it again. A message taken back goes at once.
 private actor Progress {
     private let start: OlderHistoryStart
     private let archive: HistoryArchive
@@ -292,6 +351,8 @@ private actor Progress {
     private let continuation: AsyncStream<OlderHistory>.Continuation?
     private var chats: [UUID: ArchivedChat] = [:]
     private var rest = HistoryArchive.Rest()
+    /// How each whole chat was dated when this phone last read it, by thread.
+    private var readDates: [UUID: Date] = [:]
     private var lastSent = ContinuousClock.now
     private var hasNews = false
 
@@ -304,6 +365,7 @@ private actor Progress {
         self.purgeCount = purgeCount
         self.continuation = continuation
         rest = await archive.rest(of: start.owner)
+        readDates = await archive.readDates(of: start.owner)
         // Before the phone knows its chats, an empty list says nothing about the archived ones.
         guard start.knowsChats else { return }
         chats = await archive.chats(Set(start.chats.map(\.threadID)), of: start.owner)
@@ -324,9 +386,30 @@ private actor Progress {
         chats[threadID] ?? ArchivedChat(threadID: threadID)
     }
 
+    /// The chats this phone keeps readable words from, in its own copy or in the archive.
+    func withWords(_ list: [OlderHistoryStart.Chat]) -> [OlderHistoryStart.Chat] {
+        list.filter { $0.hasCopy || chats[$0.threadID]?.messages.isEmpty == false }
+    }
+
+    func changed(_ list: [OlderHistoryStart.Chat]) -> [OlderHistoryStart.Chat] {
+        list.filter { readDates[$0.threadID] != $0.updatedAt }
+    }
+
+    func hasRead(_ chat: OlderHistoryStart.Chat) {
+        readDates[chat.threadID] = chat.updatedAt
+    }
+
+    /// Keeps the dates of `list` only. Any other chat is read again before Search trusts the phone's copy.
+    func saveReadDates(for list: [OlderHistoryStart.Chat]) async {
+        let ids = Set(list.map(\.threadID))
+        readDates = readDates.filter { ids.contains($0.key) }
+        await archive.save(readDates, of: start.owner, unlessPurgedSince: purgeCount)
+    }
+
     func show(_ chat: ArchivedChat) {
+        let isTakenBack = !Set(chat.takenBackIDs).isSubset(of: chats[chat.threadID]?.takenBackIDs ?? [])
         chats[chat.threadID] = chat
-        send(at: .seconds(2))
+        send(at: isTakenBack ? .zero : .seconds(2))
     }
 
     func save(_ chat: ArchivedChat) async {

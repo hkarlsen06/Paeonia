@@ -51,6 +51,7 @@ struct SearchScreen: View {
         .task(id: people.currentUserID) {
             await viewModel.observeContentChanges(ownerUserID: people.currentUserID)
         }
+        .task { await viewModel.observeReconnects() }
         .onChange(of: stories.stories) {
             Task { await viewModel.refreshContent() }
         }

@@ -34,6 +34,7 @@ actor HistoryArchive {
     private static let restName = "rest"
     /// Change it to have every photo looked at again, after a change in what `PhotoContents` keeps.
     private static let photosName = "photos.v1"
+    private static let readDatesName = "readDates.v1"
     /// An empty file that says something from a private topic may be in the archive.
     private static let privateName = "private"
 
@@ -56,7 +57,8 @@ actor HistoryArchive {
     /// The chats Search still reads, by thread. Any other chat is deleted: the phone has all of it, or
     /// nobody can open it any longer.
     func chats(_ threadIDs: Set<UUID>, of owner: Owner) -> [UUID: ArchivedChat] {
-        let names = Set(threadIDs.map(Self.name)).union([Self.restName, Self.photosName, Self.privateName])
+        let names = Set(threadIDs.map(Self.name))
+            .union([Self.restName, Self.photosName, Self.readDatesName, Self.privateName])
         for file in files(of: owner) where !names.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)
         }
@@ -76,6 +78,16 @@ actor HistoryArchive {
 
     func save(_ photos: [UUID: PhotoContents], of owner: Owner, unlessPurgedSince purgeCount: Int) {
         write(photos, name: Self.photosName, of: owner, unlessPurgedSince: purgeCount)
+    }
+
+    /// How the server dated each chat the phone has all of when this phone last read it, by thread. While that
+    /// date stays the same, the phone's copy is right.
+    func readDates(of owner: Owner) -> [UUID: Date] {
+        read(Self.readDatesName, of: owner) ?? [:]
+    }
+
+    func save(_ readDates: [UUID: Date], of owner: Owner, unlessPurgedSince purgeCount: Int) {
+        write(readDates, name: Self.readDatesName, of: owner, unlessPurgedSince: purgeCount)
     }
 
     func save(_ chat: ArchivedChat, of owner: Owner, unlessPurgedSince purgeCount: Int) {

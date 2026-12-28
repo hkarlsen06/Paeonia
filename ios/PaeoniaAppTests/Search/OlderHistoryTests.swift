@@ -123,7 +123,43 @@ struct OlderHistoryTests {
         #expect(await archived(server, in: archive).isEmpty)
     }
 
+    /// A phone that is seldom used can find more changed chats than one search may read.
+    @Test func aTakenBackMessageDoesNotWaitBehindChatsThePhoneNeverRead() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = MessageServer(count: 5)
+        let archive = HistoryArchive(directoryURL: directory)
+        #expect(await read(others: [old], pages: 2, in: archive).contains("text 3"))
+
+        await old.takeBack(3)
+        let unread = (0..<4).map { _ in MessageServer(count: 1) }
+        let found = await read(others: unread + [old], pages: 2, in: archive)
+        #expect(!found.contains("text 3") && found.contains("text 4"))
+        // The others still get no more than one search may read.
+        var asked = 0
+        for server in unread where await server.takeRequests() != Requests() { asked += 1 }
+        #expect(asked == 2)
+    }
+
     // MARK: - Fixtures
+
+    /// The texts a search has once the read of `servers` ended, newest chat first.
+    private func read(others servers: [MessageServer], pages: Int, in archive: HistoryArchive) async -> Set<String> {
+        var reader = OlderHistoryReader(
+            chats: MessageServers(all: servers), daily: RecordingDailyChallengeReadGateway(rows: []), mail: NoMail(),
+            storyChain: UnavailableGamesGateway(), topic: { _ in throw URLError(.badURL) }, readAgain: { _ in },
+            archive: archive
+        )
+        reader.otherChatPages = pages
+        var start = OlderHistoryStart(owner: owner)
+        start.knowsChats = true
+        for server in servers {
+            start.otherChats.append(.init(
+                threadID: server.threadID, subject: .question(server.threadID), updatedAt: await server.updatedAt
+            ))
+        }
+        for await _ in reader.read(from: start, unlessPurgedSince: await archive.purgeCount()) {}
+        return Set(await OlderHistoryReader.archived(from: start, in: archive).messages.values.joined().map(\.body))
+    }
 
     private func start(_ server: MessageServer, for owner: HistoryArchive.Owner) async -> OlderHistoryStart {
         var start = OlderHistoryStart(owner: owner)
@@ -140,7 +176,8 @@ struct OlderHistoryTests {
         let archive = archive ?? HistoryArchive(directoryURL: directory)
         var reader = OlderHistoryReader(
             chats: server, daily: RecordingDailyChallengeReadGateway(rows: []), mail: NoMail(),
-            storyChain: UnavailableGamesGateway(), topic: { _ in throw URLError(.badURL) }, archive: archive
+            storyChain: UnavailableGamesGateway(), topic: { _ in throw URLError(.badURL) }, readAgain: { _ in },
+            archive: archive
         )
         reader.coupleChatPages = pages
         let purges = await archive.purgeCount()
@@ -169,6 +206,58 @@ private struct Requests: Equatable {
     var named = 0
     /// Messages asked for by id.
     var messages = 0
+}
+
+/// Several chats, each with its own messages.
+private actor MessageServers: ThreadChatGateway {
+    private let all: [MessageServer]
+
+    init(all: [MessageServer]) {
+        self.all = all
+    }
+
+    private func server(_ threadID: UUID) throws -> MessageServer {
+        guard let server = all.first(where: { $0.threadID == threadID }) else {
+            throw ThreadChatServiceError.unavailable
+        }
+        return server
+    }
+
+    func loadNamedPage(
+        threadID: UUID, subject: ThreadChatSubject, before: ThreadChatMessageCursor?, isWhole: Bool
+    ) async throws -> ThreadChatNamedPage {
+        try await server(threadID).loadNamedPage(
+            threadID: threadID, subject: subject, before: before, isWhole: isWhole
+        )
+    }
+
+    func loadNamedMessages(
+        _ ids: [UUID], threadID: UUID, subject: ThreadChatSubject
+    ) async throws -> [ThreadChatNamedMessage] {
+        try await server(threadID).loadNamedMessages(ids, threadID: threadID, subject: subject)
+    }
+
+    func loadThreadSummaryPage(after _: ThreadSummaryCursor?) throws -> ThreadSummaryPage {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func loadMessages(
+        threadID _: UUID, subjectID _: UUID, before _: ThreadChatMessageCursor?
+    ) throws -> ThreadChatMessagePage {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func createThreadWithMessage(
+        _: CreateChatThreadPayload, mediaAssetIDs _: [UUID], operation _: SyncClientOperation
+    ) throws -> ThreadChatMessageResponse {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func sendMessage(
+        threadID _: UUID, payload _: SendChatMessagePayload, mediaAssetIDs _: [UUID], operation _: SyncClientOperation
+    ) throws -> ThreadChatMessageResponse {
+        throw ThreadChatServiceError.unavailable
+    }
 }
 
 /// Stands in for `threads:get_thread_messages`.

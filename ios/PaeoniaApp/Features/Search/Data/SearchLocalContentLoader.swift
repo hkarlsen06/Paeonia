@@ -94,11 +94,18 @@ nonisolated struct SearchLocalContentLoader: Sendable {
             .sorted { ($0.lastMessageAt ?? .distantPast) > ($1.lastMessageAt ?? .distantPast) }
         start.knowsChats = !summaries.isEmpty
         for summary in summaries {
-            guard await hasOlderMessages(summary, ownerUserID: ownerUserID) else { continue }
+            let copy = await copy(of: summary, ownerUserID: ownerUserID)
             let chat = OlderHistoryStart.Chat(
-                threadID: summary.threadID, subject: summary.subject, updatedAt: summary.updatedAt
+                threadID: summary.threadID, subject: summary.subject, updatedAt: summary.updatedAt,
+                hasCopy: !copy.words.isEmpty
             )
-            if summary.subject == .couple { start.coupleChat = chat } else { start.otherChats.append(chat) }
+            if copy.isWhole {
+                if chat.hasCopy { start.wholeChats.append(chat) }
+            } else if summary.subject == .couple {
+                start.coupleChat = chat
+            } else {
+                start.otherChats.append(chat)
+            }
         }
         if let mail = try? await mailCache.snapshot(ownerUserID: ownerUserID) {
             start.letters[.received] = mail.received.nextBefore
@@ -107,14 +114,49 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         return start
     }
 
-    /// False when the phone has the whole chat.
-    private func hasOlderMessages(_ summary: ThreadChatSummary, ownerUserID: UUID) async -> Bool {
+    /// Reads a chat the phone has all of again, into the copy its screen opens. A message somebody took back
+    /// while the chat was closed then loses its words and files there, and the screens are told.
+    @concurrent
+    func readAgain(_ chat: OlderHistoryStart.Chat, ownerUserID: UUID) async throws {
+        let before = await words(in: chat.subject, ownerUserID: ownerUserID)
+        if case let .game(game) = chat.subject {
+            try await chatService.refreshGameTimeline(ownerUserID: ownerUserID, subject: game)
+        } else {
+            _ = try await chatService.refreshNewestMessages(
+                ownerUserID: ownerUserID, subjectID: chat.subject.id, threadID: chat.threadID
+            )
+        }
+        guard await words(in: chat.subject, ownerUserID: ownerUserID) != before else { return }
+        LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+    }
+
+    private func messages(in subject: ThreadChatSubject, ownerUserID: UUID) async -> [ThreadChatMessage] {
+        if case let .game(game) = subject {
+            return await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)?.messages ?? []
+        }
+        return await chatService.cachedMessages(ownerUserID: ownerUserID, subjectID: subject.id)
+    }
+
+    /// The texts a search can find in the phone's own copy of a chat, by message.
+    private func words(in subject: ThreadChatSubject, ownerUserID: UUID) async -> [UUID: String] {
+        Self.words(of: await messages(in: subject, ownerUserID: ownerUserID))
+    }
+
+    private static func words(of messages: [ThreadChatMessage]) -> [UUID: String] {
+        Dictionary(messages.filter { !$0.isDeleted }.map { ($0.id, $0.body) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// What the phone has of a chat, and whether that is all of it.
+    private func copy(
+        of summary: ThreadChatSummary, ownerUserID: UUID
+    ) async -> (words: [UUID: String], isWhole: Bool) {
         if case let .game(game) = summary.subject {
-            guard summary.lastMessageID != nil else { return false }
-            return await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)?.hasMore ?? true
+            let timeline = await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)
+            let isWhole = summary.lastMessageID == nil || timeline?.hasMore == false
+            return (Self.words(of: timeline?.messages ?? []), isWhole)
         }
         let cached = await chatService.cachedMessages(ownerUserID: ownerUserID, subjectID: summary.subject.id)
-        return Self.isPartial(cached, of: summary)
+        return (Self.words(of: cached), !Self.isPartial(cached, of: summary))
     }
 
     /// Without the newest message, or with a full page or more, older messages may be on the
