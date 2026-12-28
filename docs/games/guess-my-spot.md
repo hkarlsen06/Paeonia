@@ -11,6 +11,7 @@ Norwegian "Gjett hvor". It needs no written content, so both languages get the s
 - **For an encrypted couple the server never sees a spot, place, date or guess** (2026-12-14). It hands the sender's sealed envelope to the guesser only after storing their sealed guess. A phone that has opened both reports the distance, and the first report stands, so the server still learns how close each guess was.
 - **The guess map starts on the whole world**, so it hints at no region.
 - **Only sending counts toward the streak**, as in Consensio.
+- **A refused photo waits out a lapse of premium.** The shared game leaves the phone, and the photo, spot and place stay for the same couple (`hideSharedGame`), as in Story Chain.
 - **The points stay when a sender deletes a round**, because taking them back would change a score the partner already saw.
 - **"Our guesses" is the game's map**, so it isn't confused with the Memories "Our places" map. Guessed rounds on "Our places" never count in its countries and cities.
 - **Search finds a round by its place only once it is guessed** (2026-12-26), by the same rule as the map. Before that a search would give away the place, the date or what the photo shows.

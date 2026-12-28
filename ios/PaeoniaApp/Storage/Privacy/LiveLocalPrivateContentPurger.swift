@@ -297,13 +297,14 @@ extension LiveLocalPrivateContentPurger {
             await storyChainCache.hideStories()
             await mindMeldCache.hideSharedGame()
             await consensioCache.hideSharedGame()
+            await guessMySpotCache.hideSharedGame()
         } else {
             await storyChainCache.clearAll()
             await mindMeldCache.clearAll()
             await consensioCache.clearAll()
+            await guessMySpotCache.clearAll()
         }
         await PiccanteCache.shared.clearAll()
-        await guessMySpotCache.clearAll()
         // These are owned unsent photos and drafts, not a shared-media cache.
         // A temporary access hide must allow the same send to resume later.
         if scope != .relationshipAccessHidden { guessMySpotPhotos.clearAll() }

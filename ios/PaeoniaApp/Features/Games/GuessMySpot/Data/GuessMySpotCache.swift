@@ -21,6 +21,8 @@ nonisolated struct GuessMySpotLocalDocument: GamesPersistedDocument {
     var refusedMoves: [GuessMySpotRefusedMove] = []
     /// One entry per unexplained server refusal of a queued write, by operation id.
     var unexplainedRefusals: [UUID] = []
+    /// The couple the refused moves were for, while `hideSharedGame` has taken the rest.
+    var movesCoupleID: UUID?
 }
 
 /// The Guess my spot cache. The live feed writes `state` and the screens read it.
@@ -51,6 +53,9 @@ protocol GuessMySpotCaching: Actor {
     /// Called when the person leaves the paired state, so private content does not
     /// stay on the phone. A one-shot read still on its way is not saved after it.
     func clearAll()
+    /// Called when premium lapses. The shared game leaves the phone, as with `clearAll`, and
+    /// this person's refused moves wait here for the same couple.
+    func hideSharedGame()
 }
 
 extension GuessMySpotCaching {
@@ -74,8 +79,18 @@ nonisolated extension GuessMySpotLocalDocument {
         if let state, newState.isOlder(than: state) {
             return false
         }
+        if let movesCoupleID, movesCoupleID != newState.coupleID {
+            self = Self()
+        }
+        movesCoupleID = nil
         state = newState
         return true
+    }
+
+    /// Only what the server refused, which this person hasn't seen come back yet.
+    var ownMoves: Self {
+        guard !refusedMoves.isEmpty else { return Self() }
+        return Self(refusedMoves: refusedMoves, movesCoupleID: state?.coupleID ?? movesCoupleID)
     }
 
     mutating func record(_ refused: GuessMySpotRefusedMove) {
@@ -174,6 +189,12 @@ actor FileGuessMySpotCache: GuessMySpotCaching {
         order.overrideFetches()
         purges += 1
         store.clear()
+    }
+
+    func hideSharedGame() {
+        order.overrideFetches()
+        purges += 1
+        store.reduceAll(to: \.ownMoves)
     }
 }
 
