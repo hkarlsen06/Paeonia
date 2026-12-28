@@ -2,12 +2,14 @@ import SwiftUI
 
 /// The camera tab: the live camera over the whole screen, with the tab bar on it. A taken or chosen
 /// photo or video turns the same screen into the editor. The picture stays where it is, and the
-/// editor's buttons take the tab bar's place. The xmark brings the camera and the bar back.
+/// editor's buttons take the tab bar's place. The xmark brings the camera and the bar back. A picture
+/// sent to Memories alone opens there as a memory, and the camera waits under it.
 struct CameraTabView: View {
     let model: CameraTabModel
     let isSelected: Bool
     let people: StoryPeople
     let questions: [CameraQuestion]
+    let memories: MemoriesViewModel
 
     /// The room above and below the camera's buttons with the tab bar up. An iPad has the bar at the top.
     @State private var barRoom: StillRoom.Room?
@@ -19,10 +21,10 @@ struct CameraTabView: View {
 
     /// Behind the app's lock the camera neither runs nor asks for access.
     private var isShowing: Bool {
-        isSelected && scenePhase == .active && !AppLockModel.shared.isCovering
+        isSelected && scenePhase == .active && !AppLockModel.shared.isCovering && model.path.isEmpty
     }
 
-    var body: some View {
+    private var camera: some View {
         ZStack {
             Color.black
                 .ignoresSafeArea()
@@ -66,10 +68,25 @@ struct CameraTabView: View {
         // The words being typed make room for the keyboard themselves, and the picture stays put.
         .ignoresSafeArea(.keyboard)
         .toolbarVisibility(model.isEditing ? .hidden : .automatic, for: .tabBar)
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack(path: $model.path) {
+            camera
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(for: MemoriesDestination.self) { destination in
+                    MemoryDetailView(memoryID: destination.id, currentUserID: people.currentUserID, viewModel: memories)
+                        .analyticsScreen("memory_detail")
+                }
+        }
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
         .task(id: isShowing) {
             await model.show(isShowing, banners: bannerCenter)
+        }
+        .task(id: model.destination?.choice.opensMemory) {
+            if let choice = model.destination?.choice { await model.prepareMoment(for: choice) }
         }
         .onChange(of: model.session?.isCurrent) { model.dropEndedSession() }
         // The buttons VoiceOver was on are gone, so it starts from the top of the new ones.

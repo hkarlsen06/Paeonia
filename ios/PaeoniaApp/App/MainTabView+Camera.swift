@@ -10,7 +10,7 @@ extension MainTabView {
     var cameraTab: some View {
         CameraTabView(
             model: cameraTabModel, isSelected: selection.wrappedValue == .camera,
-            people: storyPeople, questions: recentQuestions
+            people: storyPeople, questions: recentQuestions, memories: memoriesViewModel
         )
         // Read once a picture is taken, so opening the camera costs nothing.
         .task(id: cameraTabModel.isEditing) {
@@ -35,6 +35,7 @@ extension MainTabView {
             .onChange(of: storiesViewModel.isComposerRequested, initial: true) { _, isRequested in
                 guard isRequested else { return }
                 storiesViewModel.consumeComposerRequest()
+                cameraTabModel.showCamera()
                 selectTab(.camera)
             }
             .onChange(of: selection.wrappedValue) { old, new in

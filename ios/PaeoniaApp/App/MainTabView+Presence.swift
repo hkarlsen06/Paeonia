@@ -22,7 +22,8 @@ extension MainTabView {
             )
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
             .modifier(CallTogetherSharing(
-                openTopic: openTopicKey, openMemory: memoriesPath.last?.memoryID, topics: topicsViewModel,
+                openTopic: openTopicKey, openMemory: memoriesPath.last?.memoryID,
+                savedMemory: cameraTabModel.path.last?.memoryID, topics: topicsViewModel,
                 rounds: models.topicRounds, presence: presenceModel))
     }
 
@@ -110,7 +111,9 @@ extension MainTabView {
             if case let .topic(key) = questionsPath.last { return .topic(key) }
         case .memories:
             if let memoryID = memoriesPath.last?.memoryID { return .memory(memoryID) }
-        case .us, .camera:
+        case .camera:
+            if let memoryID = cameraTabModel.path.last?.memoryID { return .memory(memoryID) }
+        case .us:
             break
         }
         // The camera counts as the tab this person came from.
@@ -267,6 +270,8 @@ extension MainTabView {
 struct CallTogetherSharing: ViewModifier {
     let openTopic: String?
     let openMemory: UUID?
+    /// Open on the camera it came from.
+    let savedMemory: UUID?
     let topics: TopicsViewModel
     let rounds: TopicRoundCoordinator
     let presence: PartnerPresenceModel
@@ -279,6 +284,9 @@ struct CallTogetherSharing: ViewModifier {
                 if let key { callCenter?.engine.shareTogether(.topic(key: key)) }
             }
             .onChange(of: openMemory) { _, id in
+                if let id { callCenter?.engine.shareTogether(.memory(id: id)) }
+            }
+            .onChange(of: savedMemory) { _, id in
                 if let id { callCenter?.engine.shareTogether(.memory(id: id)) }
             }
             .onChange(of: rounds.round) { _, round in

@@ -23,6 +23,7 @@ struct StoryEditorView: View {
     @State private var editor: StoryEditorModel
     @State private var isShowingDescription = false
     @State private var isPickingPlaces = false
+    @State private var isSent = false
     @State private var isConfirmingDiscard = false
     /// How far a swipe down has moved the media.
     @State private var dismissal: CGFloat = 0
@@ -109,12 +110,17 @@ struct StoryEditorView: View {
             if let camera = destination as? CameraSendDestination {
                 CameraSendSheet(
                     camera: camera, isInMemories: editor.isInMemories,
-                    isSending: editor.work == .sharing
-                ) {
+                    isSending: editor.work == .sharing, isSent: isSent
+                ) { close in
                     Task {
                         guard await editor.share(to: camera) else { return }
-                        isPickingPlaces = false
-                        posted()
+                        MemoryMoment.settle { isSent = true }
+                        camera.onSent {
+                            // A memory can lie over the editor by now, so the sheet closes itself.
+                            close()
+                            isPickingPlaces = false
+                            posted()
+                        }
                     }
                 }
             }

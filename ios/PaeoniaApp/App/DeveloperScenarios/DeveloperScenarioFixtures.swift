@@ -264,7 +264,7 @@
   }
 
   actor DeveloperScenarioMemoryDataService: MemoryDataServicing {
-    private let repository: InMemoryMemoryRecordRepository
+    nonisolated let repository: InMemoryMemoryRecordRepository
     private let service: MemoryDataService
     private let pendingOperations = InMemoryPendingSyncOperationRepository()
     private let records: [MemoryRecord]

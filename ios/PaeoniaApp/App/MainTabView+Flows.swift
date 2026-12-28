@@ -294,6 +294,7 @@ extension MainTabView {
         case .game, .gamesHub:
             await openGames(for: deepLink)
         case .camera:
+            cameraTabModel.showCamera()
             selection.wrappedValue = .camera
             self.deepLink.wrappedValue = nil
         case .streak:

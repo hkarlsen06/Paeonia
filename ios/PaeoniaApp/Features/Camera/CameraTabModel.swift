@@ -23,10 +23,13 @@ final class CameraTabModel {
     private(set) var hasSendFailed = false
     /// Where the last photo or video went, for a moment after it left.
     private(set) var note: CameraNote?
+    /// The memory that opened on top of the camera (`CameraTabModel+Memory`). Empty when the camera shows.
+    var path: [MemoriesDestination] = []
+    @ObservationIgnored var arriving: ArrivingMemory?
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
     @ObservationIgnored private let stories: StoriesViewModel
-    @ObservationIgnored private let sending: CameraSending?
-    @ObservationIgnored private var isShowing = false
+    @ObservationIgnored let sending: CameraSending?
+    @ObservationIgnored private(set) var isShowing = false
     @ObservationIgnored private var people = StoryPeople(currentName: "", partnerName: "")
     @ObservationIgnored private var questions: [CameraQuestion] = []
 
@@ -43,6 +46,7 @@ final class CameraTabModel {
 
     func opened(from tab: MainTab) {
         if tab != .camera { previousTab = tab }
+        showCamera()
     }
 
     /// Runs the camera while the tab shows. It ends the session on the way out only when nothing is held.
@@ -89,14 +93,22 @@ final class CameraTabModel {
         #endif
         let destination = CameraSendDestination(
             session: session, people: people, questions: questions
-        ) { [weak self, send] in
+        ) { [weak self, send] media, choice, words, accessibilityText in
             self?.hasSendFailed = false
-            if await send?($0, $1, $2, $3) == true { return true }
+            async let photos = self?.momentPhotos(of: media, for: choice)
+            if let saved = await send?(media, choice, words, accessibilityText) {
+                self?.arriving = choice.opensMemory ? ArrivingMemory(saved.memory, photos: await photos) : nil
+                return true
+            }
             // After a breakup or a sign-out there is nothing to try again.
             self?.hasSendFailed = session.isCurrent
             return false
         }
         destination.onRemembered = { [weak self] in self?.say(.savingToMemories) }
+        destination.onSent = { [weak self] close in
+            guard let self else { return close() }
+            leaveSendTo(close)
+        }
         return destination
     }
 
@@ -136,6 +148,8 @@ final class CameraTabModel {
 
     func posted() {
         hasSent = true
+        // The memory's screen says it all, as after a save in Memories. The next session begins with the camera.
+        guard path.isEmpty else { return endSession() }
         let places = destination?.placeNames ?? []
         Task {
             let isOnline = await isOnline()

@@ -16,9 +16,14 @@ nonisolated struct CameraSendChoice: Equatable, Sendable {
     private(set) var places: Set<CameraPlace> = []
     /// What the person typed as the memory's title.
     var memoryTitle = ""
+    /// The picture stays, so the person can still send it.
+    private(set) var staysInEditor = false
 
     /// Only Memories, for the button that saves at once.
-    static let memoriesOnly = CameraSendChoice(places: [.memories])
+    static let memoriesOnly = CameraSendChoice(places: [.memories], staysInEditor: true)
+
+    /// The memory's screen opens once it is saved. After a send to a chat or the story too, it would be in the way.
+    var opensMemory: Bool { places == [.memories] && !staysInEditor }
 
     mutating func toggle(_ place: CameraPlace) {
         if places.remove(place) == nil { places.insert(place) }

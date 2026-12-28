@@ -17,6 +17,8 @@ final class CameraSendDestination: StoryComposerDestination {
     private(set) var isPosting = false
     /// The button that saves in Memories at once has saved.
     @ObservationIgnored var onRemembered: () -> Void = {}
+    /// "Send to" has sent, and closes with `close`.
+    @ObservationIgnored var onSent: (_ close: @escaping () -> Void) -> Void = { close in close() }
     @ObservationIgnored private let session: StoryComposerSession?
     @ObservationIgnored private let send: Sender
 

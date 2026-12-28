@@ -7,12 +7,14 @@ struct CameraSendSheet: View {
     /// The photo or video is in Memories already, saved with the button in the editor.
     let isInMemories: Bool
     let isSending: Bool
-    let onSend: () -> Void
+    var isSent = false
+    let onSend: (_ close: DismissAction) -> Void
 
     @FocusState private var focusedField: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.dismiss) private var dismiss
 
     private enum Field { case title }
 
@@ -202,11 +204,13 @@ struct CameraSendSheet: View {
     private var sendButton: some View {
         Button {
             focusedField = nil
-            onSend()
+            onSend(dismiss)
         } label: { Text(.dailyChatComposerSend) }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSending))
             .disabled(camera.choice.places.isEmpty)
             .accessibilityIdentifier("camera.send.send")
+            // A new button once it has sent, so no spinner fades in the picture that `MemoryMoment` takes of the sheet.
+            .id(isSent)
             .paeoniaBannerBottomEdge()
             .paeoniaReadableWidth()
             .contentMargins(for: .container, edges: .horizontal)
