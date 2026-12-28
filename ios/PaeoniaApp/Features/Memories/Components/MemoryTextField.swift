@@ -11,6 +11,7 @@ struct MemoryTextField<Field: Hashable>: View {
     let field: Field
     var lineLimit: ClosedRange<Int>? = 1...4
     var characterLimit: Int?
+    var placement = PaeoniaTextFieldPlacement.screen
     /// Return runs this instead of starting a new line (`PaeoniaMultilineTextField`).
     var onReturn: (() -> Void)?
 
@@ -24,7 +25,7 @@ struct MemoryTextField<Field: Hashable>: View {
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .focused(isFocused, equals: field)
-                .paeoniaTextFieldChrome(isFocused: isActive) { isFocused.wrappedValue = field }
+                .paeoniaTextFieldChrome(isFocused: isActive, placement: placement) { isFocused.wrappedValue = field }
             if let characterLimit {
                 let left = characterLimit - text.unicodeScalars.count
                 if left <= characterLimit / 10 {

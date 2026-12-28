@@ -94,7 +94,7 @@ struct StoryEditorIdleControls: View {
             }
             .padding(.vertical, PaeoniaSpacing.space8)
             .padding(.horizontal, PaeoniaSpacing.space12)
-            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.radius16))
+            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.chip))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

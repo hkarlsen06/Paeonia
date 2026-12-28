@@ -97,6 +97,7 @@ struct CameraSendSheet: View {
                 field: .title,
                 lineLimit: nil,
                 characterLimit: MemoryDataService.titleCharacterLimit,
+                placement: .card,
                 onReturn: { focusedField = nil }
             )
             .submitLabel(.done)
@@ -132,7 +133,7 @@ struct CameraSendSheet: View {
 
     private func group(@ViewBuilder _ rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0, content: rows)
-            .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
+            .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.card, style: .continuous))
     }
 
     private var divider: some View {

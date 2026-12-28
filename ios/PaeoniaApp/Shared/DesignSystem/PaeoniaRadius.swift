@@ -21,8 +21,8 @@ package nonisolated enum PaeoniaRadius {
     /// The message field under a chat, and the voice bar in its place. One line makes it a pill.
     package static let composer: CGFloat = 24
 
-    // For real things. Onboarding, the encryption screens, the banner and the camera also use them for the roles
-    // above, until they move over.
+    // For real things. Onboarding, the encryption screens and the banner also use them for the roles above, until
+    // they move over.
     package static let radius8: CGFloat = 8
     package static let radius12: CGFloat = 12
     package static let radius16: CGFloat = 16
