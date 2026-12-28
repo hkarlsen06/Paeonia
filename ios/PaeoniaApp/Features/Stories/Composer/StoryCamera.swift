@@ -24,6 +24,11 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     /// Told on the main actor when the flashlight goes on or off without `setTorch(_:)`, such as when
     /// the phone gets too hot for it. Set it before the camera starts.
     @MainActor var onTorchChange: (Bool) -> Void = { _ in }
+    /// Told on the main actor when the first frame has come after `start()`. Set it before the camera
+    /// starts.
+    @MainActor var onFrames: (_ start: Int) -> Void = { _ in }
+    /// Told on the main actor. Set it before the camera starts.
+    @MainActor var onInterruption: (Interruption) -> Void = { _ in }
     // Touched only on `queue`.
     /// The person turned the flashlight on and it should still be lit. iOS turns it off whenever the
     /// session changes, as when the microphone joins it for a video.
@@ -35,6 +40,8 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var audioInput: AVCaptureDeviceInput?
     private var controls = Controls()
     private var isConfigured = false
+    /// The `start()` that no frame has come for yet.
+    private var awaitedStart: Int?
     /// By their settings' id. A photo thrown away before it was ready can still be on its way when
     /// the next one is taken.
     private var photoRequests: [Int64: PhotoRequest] = [:]
@@ -44,7 +51,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
-    private var callObserver: (any NSObjectProtocol)?
+    private var observers: [any NSObjectProtocol] = []
     private var topRegion: CGRect?
     private var lastTopMeasurement = CMTime.negativeInfinity
 
@@ -54,17 +61,16 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         super.init()
         // A call that starts or rings takes the microphone, so a video stops here and is kept as
         // far as it got.
-        callObserver = NotificationCenter.default.addObserver(
+        observers.append(NotificationCenter.default.addObserver(
             forName: PaeoniaAudioSession.callWillTakeAudio, object: nil, queue: nil
         ) { [weak self] _ in
             self?.stopRecording()
-        }
+        })
+        observeInterruptions()
     }
 
     deinit {
-        if let callObserver {
-            NotificationCenter.default.removeObserver(callObserver)
-        }
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 
     /// Asks for camera access when needed and sets the session up with the back camera, or the
@@ -85,12 +91,45 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
     }
 
-    func start() {
+    /// Asking for the camera is not enough to know that it shows something, so `onFrames` answers with
+    /// `start` when a frame has come. Without one within a second the camera starts over, once.
+    func start(_ start: Int = 0) {
         queue.async {
             self.afterPhotos {
-                guard self.isConfigured, !self.session.isRunning else { return }
-                self.session.startRunning()
+                guard self.isConfigured else { return }
+                // A camera without frames, such as a call's video message, has nothing to wait for.
+                let hasFrames = self.frameOutput?.connection(with: .video) != nil
+                self.awaitedStart = hasFrames ? start : nil
+                if !self.session.isRunning { self.session.startRunning() }
+                guard hasFrames else {
+                    Task { @MainActor in self.onFrames(start) }
+                    return
+                }
+                self.queue.asyncAfter(deadline: .now() + 1) {
+                    self.afterPhotos {
+                        guard self.awaitedStart == start, !self.session.isInterrupted,
+                              case .idle = self.recording
+                        else { return }
+                        self.session.stopRunning()
+                        self.session.startRunning()
+                    }
+                }
             }
+        }
+    }
+
+    private func observeInterruptions() {
+        let events: [(Notification.Name, Interruption)] = [
+            (AVCaptureSession.wasInterruptedNotification, .taken),
+            (AVCaptureSession.interruptionEndedNotification, .givenBack),
+            (AVCaptureSession.runtimeErrorNotification, .broken),
+        ]
+        for (name, event) in events {
+            observers.append(NotificationCenter.default.addObserver(
+                forName: name, object: session, queue: nil
+            ) { [weak self] _ in
+                Task { @MainActor in self?.onInterruption(event) }
+            })
         }
     }
 
@@ -99,8 +138,10 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         queue.async {
             self.afterPhotos {
                 self.wantsTorch = false
-                guard self.session.isRunning else { return }
+                self.awaitedStart = nil
+                guard self.isConfigured else { return }
                 _ = self.applyTorch(false)
+                // Also when iOS has the camera, or iOS starts it again by itself afterwards.
                 self.session.stopRunning()
                 self.latestFrame.withLock { $0 = nil }
             }
@@ -506,6 +547,10 @@ nonisolated extension StoryCamera: AVCaptureVideoDataOutputSampleBufferDelegate 
             isMirrored: input?.device.position == .front
         )
         latestFrame.withLockUnchecked { $0 = latest }
+        if let start = awaitedStart {
+            awaitedStart = nil
+            Task { @MainActor in onFrames(start) }
+        }
         let time = sampleBuffer.presentationTimeStamp
         guard (time - lastTopMeasurement).seconds >= 0.25 else { return }
         lastTopMeasurement = time

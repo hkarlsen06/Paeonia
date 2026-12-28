@@ -15,6 +15,15 @@ nonisolated extension StoryCamera {
         case unavailable
     }
 
+    /// What happened to a camera that should run.
+    enum Interruption: Sendable {
+        /// iOS has the camera, such as for a video call.
+        case taken
+        case givenBack
+        /// The camera broke down and stays off until it is started again.
+        case broken
+    }
+
     /// What the camera in use lets the person change.
     struct Controls: Equatable, Sendable {
         /// Only the back camera has a flashlight.

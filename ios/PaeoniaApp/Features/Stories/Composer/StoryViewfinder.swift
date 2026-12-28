@@ -34,7 +34,7 @@ struct StoryViewfinder: View {
     static var controlBackdrop: Color { .black.opacity(0.4) }
 
     private var isLive: Bool {
-        model.availability == .ready && model.failedRecording == nil
+        model.availability == .ready && model.failedRecording == nil && !model.hasNoPicture
     }
 
     /// The shutter is taking a photo or recording, or a video is being made ready.
@@ -110,9 +110,13 @@ struct StoryViewfinder: View {
                     failedRecording
                 } else {
                     switch model.availability {
-                    case .ready: EmptyView()
-                    case .denied: message(.storiesComposerCameraDenied, showsSettings: true)
-                    case .unavailable: message(.storiesComposerCameraUnavailable, showsSettings: false)
+                    case .ready:
+                        message(.storiesComposerCameraUnavailable, button: .commonTryAgain, action: model.retryCamera)
+                    case .denied:
+                        message(.storiesComposerCameraDenied, button: .commonOpenSettings) {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }
+                    case .unavailable: message(.storiesComposerCameraUnavailable)
                     case .unknown: PaeoniaLoadingState { ProgressView().tint(.white) }
                     }
                 }
@@ -339,7 +343,9 @@ extension StoryViewfinder {
         .paeoniaReadableWidth()
     }
 
-    private func message(_ text: LocalizedStringResource, showsSettings: Bool) -> some View {
+    private func message(
+        _ text: LocalizedStringResource, button: LocalizedStringResource? = nil, action: @escaping () -> Void = {}
+    ) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: "camera")
                 .font(.largeTitle)
@@ -348,13 +354,9 @@ extension StoryViewfinder {
                 .font(PaeoniaTypography.body)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if showsSettings {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                } label: {
-                    Text(.commonOpenSettings)
-                }
-                .buttonStyle(PaeoniaQuietButtonStyle())
+            if let button {
+                Button(action: action) { Text(button) }
+                    .buttonStyle(PaeoniaQuietButtonStyle())
             }
         }
         .foregroundStyle(.paeoniaTextSecondary)

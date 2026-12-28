@@ -10,6 +10,8 @@ enum DeveloperCameraPicture {
     /// `-paeonia-scenario-camera-photo slow` is a camera that spends five seconds on the photo, and
     /// `fails` one that has no photo to show for it.
     private static let photo: String? = UserDefaults.standard.string(forKey: "paeonia-scenario-camera-photo")
+    /// `black` is a camera that runs and shows nothing.
+    static let isBlack = photo == "black"
     /// `-paeonia-scenario-camera-sending fails` is a phone too full to save what it sends.
     /// `offline` is one without a connection, as far as the camera's line after Send goes.
     static let sending: String? = UserDefaults.standard.string(forKey: "paeonia-scenario-camera-sending")

@@ -81,6 +81,13 @@ final class StoryComposerModel {
     /// The preview shows live frames. Off from when the camera stops until its frames come back,
     /// because until then the preview holds the last frame, such as the photo just taken.
     private(set) var showsLivePreview = false
+    /// The camera should run and shows nothing, also after it started over by itself.
+    private(set) var hasNoPicture = false
+    /// Counts the starts, so a frame that comes late never answers for a newer one.
+    @ObservationIgnored private var cameraStart = 0
+    @ObservationIgnored private var pictureWatch: Task<Void, Never>?
+    /// The camera broke down and was started again, and no frame has come since.
+    @ObservationIgnored private var hasRestartedBrokenCamera = false
     /// The picture behind the status bar, live or in the editor, is so bright that its text is dark.
     var wantsDarkStatusBar: Bool { statusBarContrast.wantsDarkText }
     private var statusBarContrast = StatusBarContrast()
@@ -111,9 +118,8 @@ final class StoryComposerModel {
         let camera = StoryCamera(takesPhotos: true)
         self.camera = camera
         cameraPreview = StoryCameraPreview.PreviewView(camera: camera)
-        cameraPreview.onPreviewingChange = { [weak self] isPreviewing in
-            if isPreviewing { self?.showsLivePreview = true }
-        }
+        camera.onFrames = { [weak self] in self?.framesCame(for: $0) }
+        camera.onInterruption = { [weak self] in self?.cameraInterrupted($0) }
         camera.onTopBrightness = { [weak self] in self?.cameraMeasured($0) }
         camera.onTorchChange = { [weak self] in self?.torchChanged($0) }
     }
@@ -215,13 +221,13 @@ final class StoryComposerModel {
             return
         }
         #if DEBUG
-        if DeveloperCameraPicture.image != nil {
+        if DeveloperCameraPicture.image != nil, !DeveloperCameraPicture.isBlack {
             showsLivePreview = true
             measureStandIn()
             return
         }
         #endif
-        camera.start()
+        startCamera()
         if isTorchOn, !isViewfinderLive, !isPhotoOnItsWay {
             isTorchOn = false
             Task { _ = await camera.setTorch(false) }
@@ -655,8 +661,68 @@ extension StoryComposerModel {
         isCameraArmed && media == nil
     }
 
+    /// A camera that shows no picture for `longestBlack` says so instead of staying black.
+    private func startCamera() {
+        cameraStart += 1
+        camera.start(cameraStart)
+        watchForPicture()
+    }
+
+    private func watchForPicture() {
+        guard !showsLivePreview, pictureWatch == nil else { return }
+        pictureWatch = Task {
+            try? await Task.sleep(for: Self.longestBlack)
+            guard !Task.isCancelled else { return }
+            hasNoPicture = true
+        }
+    }
+
+    /// Long enough for the camera to start over once by itself.
+    private static let longestBlack: Duration = .seconds(4)
+
+    private func framesCame(for start: Int) {
+        guard start == cameraStart, isCameraArmed else { return }
+        endPictureWatch()
+        hasRestartedBrokenCamera = false
+        showsLivePreview = true
+    }
+
+    private func endPictureWatch() {
+        pictureWatch?.cancel()
+        pictureWatch = nil
+        hasNoPicture = false
+    }
+
+    /// Nothing starts while iOS has the camera, and a broken camera starts again only once until a
+    /// frame has come. Otherwise each start could end in the next interruption, on and on.
+    private func cameraInterrupted(_ interruption: StoryCamera.Interruption) {
+        #if DEBUG
+        // A simulator's camera is always broken, and the picture stands in for it.
+        if DeveloperCameraPicture.image != nil, !DeveloperCameraPicture.isBlack { return }
+        #endif
+        guard isCameraArmed else { return }
+        if interruption != .givenBack { showsLivePreview = false }
+        switch interruption {
+        case .givenBack:
+            startCamera()
+        case .broken where !hasRestartedBrokenCamera:
+            hasRestartedBrokenCamera = true
+            startCamera()
+        case .taken, .broken:
+            watchForPicture()
+        }
+    }
+
+    /// The person asks for the camera again after `hasNoPicture`.
+    func retryCamera() {
+        hasRestartedBrokenCamera = false
+        stopCamera()
+        updateCamera(isAppActive: isAppActive)
+    }
+
     /// The flashlight goes off with the camera.
     private func stopCamera() {
+        endPictureWatch()
         showsLivePreview = false
         isTorchOn = false
         camera.stop()

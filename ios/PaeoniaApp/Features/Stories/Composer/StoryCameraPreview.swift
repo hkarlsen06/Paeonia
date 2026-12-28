@@ -16,10 +16,6 @@ struct StoryCameraPreview: UIViewRepresentable {
     final class PreviewView: UIView {
         override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
-        /// Told when the layer starts or stops showing the camera's frames. A stopped or frozen
-        /// layer keeps its last frame.
-        var onPreviewingChange: (Bool) -> Void = { _ in }
-        private var previewingObservation: NSKeyValueObservation?
         private let still = UIImageView()
 
         var previewLayer: AVCaptureVideoPreviewLayer {
@@ -38,11 +34,6 @@ struct StoryCameraPreview: UIViewRepresentable {
             still.frame = bounds
             still.isHidden = true
             addSubview(still)
-            // The observation is the view's, so it must not keep the view.
-            previewingObservation = previewLayer.observe(\.isPreviewing) { [weak self] layer, _ in
-                let isPreviewing = layer.isPreviewing
-                Task { @MainActor in self?.onPreviewingChange(isPreviewing) }
-            }
         }
 
         /// Shows `picture` over the live frames in the screen's next frame, until the viewfinder goes.
