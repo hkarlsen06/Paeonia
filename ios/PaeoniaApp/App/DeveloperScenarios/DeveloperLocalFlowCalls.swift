@@ -227,6 +227,10 @@
       center?.session?.cameraNotice = nil
     }
 
+    func dismissAddressNotice() {
+      center?.session?.stillShowsAddress = false
+    }
+
     /// Saves the call's photo through the app's own `keepPhoto`, so the flow's memories get it as a
     /// real call's would. Robin's photo stands for their camera, Alex's for Alex's, and a day's plans for
     /// Robin's screen (`DeveloperCallStills`). Its moving part slowly zooms in on the big video, written

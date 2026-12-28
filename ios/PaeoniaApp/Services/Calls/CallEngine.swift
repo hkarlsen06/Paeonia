@@ -414,6 +414,7 @@ private extension CallEngine {
                 guard run === self.run, !run.isFinished else { return }
                 let media = try makeMedia(for: run, servers: servers, initialTicket: initialTicket)
                 run.media = media
+                followOwnPause(in: run)
                 media.start()
                 if run.machine.phase.isAnswered {
                     media.answer()

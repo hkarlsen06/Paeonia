@@ -84,6 +84,21 @@ nonisolated struct CallIceCandidate: Equatable, Sendable {
     let sdpMLineIndex: Int32
 }
 
+nonisolated extension CallSignal.Message {
+    /// The message without this phone's own addresses, and nil for one that only carries such an address.
+    var hidingAddress: CallSignal.Message? {
+        switch self {
+        case let .offer(sdp, number): .offer(sdp: CallSDP.hidingAddresses(in: sdp), number: number)
+        case let .answer(sdp, number): .answer(sdp: CallSDP.hidingAddresses(in: sdp), number: number)
+        case let .candidate(candidate):
+            CallSDP.hidingAddress(inCandidate: candidate.sdp).map {
+                .candidate(CallIceCandidate(sdp: $0, sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex))
+            }
+        default: self
+        }
+    }
+}
+
 /// Reads only whether the `call` key is there, so the connection can route a message before
 /// anyone decodes it.
 nonisolated struct CallLiveEnvelopeTag: Decodable {

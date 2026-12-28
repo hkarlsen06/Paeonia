@@ -5437,6 +5437,24 @@
         }
       }
     },
+    "calls.addressNotice" : {
+      "comment" : "Shown once on a running call after the person paused sharing their location, when the call could not move to the relay that hides their IP address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This call can still show your partner your IP address. Hang up if you don't want that."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samtalen kan fortsatt vise partneren din IP-adressen din. Legg på hvis du ikke vil det."
+          }
+        }
+      }
+    },
     "calls.announcement.connected" : {
       "comment" : "Spoken by VoiceOver when a call connects, or connects again after the connection dropped.",
       "extractionState" : "manual",

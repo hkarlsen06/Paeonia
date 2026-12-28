@@ -166,6 +166,15 @@ nonisolated struct CallIceServers: Decodable, Sendable {
         case iceServers = "ice_servers"
         case relayOnly = "relay_only"
     }
+
+    /// Whether they can carry a call at all, which a STUN server can't.
+    var hasRelay: Bool {
+        iceServers.contains { server in
+            server.credential != nil && server.urls.contains { $0.lowercased().hasPrefix("turn") }
+        }
+    }
+
+    var throughRelayOnly: CallIceServers { CallIceServers(iceServers: iceServers, relayOnly: true) }
 }
 
 /// The server functions a call uses (`backend/convex/calls.ts`).

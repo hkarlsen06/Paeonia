@@ -64,6 +64,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var cameraOffSuggestion: CallCameraOffSuggestion?
     /// What the call says about this person's camera, or nil (`CallCameraNotice`).
     var cameraNotice: CallCameraNotice?
+    /// This person paused their location, but the relay didn't answer, so the partner's phone still has their
+    /// address. The call says so once, until they close it (`CallEngine+Address.swift`).
+    var stillShowsAddress = false
     /// What the call says about a photo of the call for a few seconds.
     var photoNotice: CallPhotoNotice?
     /// Goes up by one each time either person takes a photo, or the partner a screenshot of this

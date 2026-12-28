@@ -69,6 +69,8 @@ protocol CallEngineActions: AnyObject {
     func dismissCameraOffSuggestion()
     /// Closes `CallSession.cameraNotice`.
     func dismissCameraNotice()
+    /// Closes `CallSession.stillShowsAddress`.
+    func dismissAddressNotice()
     /// Zooms the back camera. `factor` counts the way `CameraZoom` does.
     func setBackCameraZoom(_ factor: Double)
     /// Focuses the person's own camera where `point` lands on its video in a view of `size`.

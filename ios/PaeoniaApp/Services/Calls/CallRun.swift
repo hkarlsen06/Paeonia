@@ -53,6 +53,8 @@ final class CallRun {
     var heartbeat: Task<Void, Never>?
     /// Reads the server's row while the call rings, connects or reconnects (`CallEngine.updateRingWatch`).
     var ringWatch: Task<Void, Never>?
+    /// Follows whether this person pauses their location (`CallEngine.followOwnPause`).
+    var pauseWatch: Task<Void, Never>?
     /// Tells the server the call ended here.
     var serverEnd: Task<Void, Never>?
     /// The person answered with "Answer with video", so their camera turns on once the server took
@@ -99,6 +101,8 @@ final class CallRun {
         ringWatch = nil
         mediaStart?.cancel()
         mediaStart = nil
+        pauseWatch?.cancel()
+        pauseWatch = nil
         media?.close()
         media = nil
         if let power {

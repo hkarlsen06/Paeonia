@@ -730,6 +730,10 @@
       center?.session?.cameraNotice = nil
     }
 
+    func dismissAddressNotice() {
+      center?.session?.stillShowsAddress = false
+    }
+
     func makeVideoView(_ source: CallVideoSource) -> UIView {
       let session = center?.session
       return makeVideoView(session?.arrangement(of: source).main ?? .local(.first))

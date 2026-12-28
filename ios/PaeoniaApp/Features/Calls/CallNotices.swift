@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// What the call says beside its video, newest worries first: that this person shares their screen
-/// or that their share did not start, a photo of the partner's video, an offer to turn the camera
-/// off, a weak connection, that the partner turned sleep mode on or off, what the partner opened from
-/// Together, what the partner just did (`CallCallout`), and the offer of the quiet screen. The full call screen shows
-/// it above its buttons and the bubble beside itself.
+/// or that their share did not start, that the partner's phone still has their address, a photo of the
+/// partner's video, an offer to turn the camera off, a weak connection, that the partner turned sleep mode
+/// on or off, what the partner opened from Together, what the partner just did (`CallCallout`), and the
+/// offer of the quiet screen. The full call screen shows it above its buttons and the bubble beside itself.
 struct CallNotices: View {
     let session: CallSession
     let engine: any CallEngineActions
@@ -33,7 +33,7 @@ struct CallNotices: View {
     static func hasNews(_ session: CallSession, callout: PresenceCallout?, together: CallTogetherNotice?) -> Bool {
         if case .ended = session.phase { return false }
         return session.shareNotice != nil || session.photoNotice != nil
-            || cameraOffSuggestion(in: session) != nil || session.cameraNotice != nil
+            || cameraOffSuggestion(in: session) != nil || session.cameraNotice != nil || session.stillShowsAddress
             || session.weakConnection != nil || session.videoPausedFor != nil || session.sleepNotice != nil
             || callout != nil || together != nil
     }
@@ -47,6 +47,7 @@ struct CallNotices: View {
         if Self.showsAny(session, callout: callout, together: together) || (offersQuiet && session.quiet.isOffered) {
             VStack(alignment: alignment, spacing: PaeoniaSpacing.space8) {
                 shareNotices
+                addressNotice
                 if let notice = session.photoNotice {
                     CallPhotoNoticeView(
                         notice: notice, partnerName: partnerName,
@@ -83,6 +84,21 @@ struct CallNotices: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("calls.notices")
+        }
+    }
+
+    @ViewBuilder
+    private var addressNotice: some View {
+        if session.stillShowsAddress {
+            CallNoticeRow {
+                CallNoticeMessage(
+                    text: .callsAddressNotice, symbol: "location.slash.fill", tint: .paeoniaWarning)
+            } actions: {
+                CallNoticeDismiss(label: .commonClose, action: engine.dismissAddressNotice)
+            }
+            .accessibilityIdentifier("calls.addressNotice")
+            .callNoticeFrame()
+            .transition(Self.arrival)
         }
     }
 

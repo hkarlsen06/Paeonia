@@ -27,6 +27,9 @@ private struct CallAnnouncements: ViewModifier {
                 announce(capture == .photo
                     ? .callsPhotoPartnerTook(partnerName) : .callsPhotoPartnerScreenshot(partnerName))
             }
+            .onChange(of: session?.stillShowsAddress == true) { _, shows in
+                if shows { announce(.callsAddressNotice) }
+            }
             .onChange(of: session?.isPartnerSharingScreen == true) { _, isSharing in
                 // A share that takes over this person's own says so in its own notice.
                 guard isSharing, session?.isSharingScreen != true, session?.shareNotice != .partnerSharing

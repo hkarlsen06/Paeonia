@@ -85,7 +85,9 @@ final class CallMediaSession {
     let role: Role
     private let relay: CallRelay
     var relayRoundTrip: Double? { relay.roundTripSeconds }
-    private let servers: CallIceServers
+    /// Relay only for someone who paused their location, from the call's start or from the moment they pause
+    /// (`hideAddress`), and then for the rest of the call.
+    private(set) var servers: CallIceServers
     private(set) var peerConnection: LKRTCPeerConnection
     private let observer: PeerConnectionObserver
     private let audioTrack: LKRTCAudioTrack
@@ -202,6 +204,11 @@ final class CallMediaSession {
     private var pathMonitorHasReported = false
     /// Set while `replaceConnection` reports the old connection's end, which needs no new relay socket.
     private var isReplacingConnection = false
+    /// This phone moved the call to the relay, and the partner's phone starts afresh too, so this one says its
+    /// state again once they are connected.
+    private var saysStateOnceConnected = false
+    /// The call moved to the relay while this phone rang, so the offer it had taken is gone.
+    private var asksForOfferOnceAnswered = false
 
     /// A restart offer also carries the plan, so it covers an update.
     enum OfferKind: Comparable {
@@ -216,6 +223,7 @@ final class CallMediaSession {
         case partnerAbsent
         case offer
         case answer
+        case moveToRelay
     }
 
     init(
@@ -422,8 +430,11 @@ final class CallMediaSession {
         case .answer:
             guard isHeld else { return }
             isHeld = false
+            if asksForOfferOnceAnswered { send(.restart) }
             await sendAnswer()
             sendState()
+        case .moveToRelay:
+            moveToRelay()
         }
     }
 
@@ -440,9 +451,10 @@ final class CallMediaSession {
         send(.upload(isWeak: uplink.isUploadWeak))
     }
 
-    /// Every message to the relay goes through here, so a ringing phone sends nothing.
+    /// Every message to the partner's phone goes through here, so a ringing phone sends nothing and one that
+    /// hides its address never sends it.
     func send(_ message: CallSignal.Message) {
-        guard !isHeld else { return }
+        guard !isHeld, let message = servers.relayOnly ? message.hidingAddress : message else { return }
         relay.send(message)
     }
 
@@ -549,7 +561,7 @@ final class CallMediaSession {
             // The partner's app came back, or the partner's other device answered after the
             // one the call is moving from. The answer belongs to the old connection's offer,
             // so a new connection offers again.
-            replaceConnection()
+            partnerReturned()
             queueOffer(.restart)
             return
         }
@@ -653,15 +665,22 @@ extension CallMediaSession {
         return CallSDP.fingerprint(in: current.sdp) != CallSDP.fingerprint(in: sdp)
     }
 
-    /// Starts a new connection with the same tracks, in place of one the partner's phone left. A
-    /// connection that was up ends first, so the call shows "Reconnecting" until the new one is.
-    private func replaceConnection() {
-        guard let replacement = try? Self.makePeerConnection(servers: servers, observer: observer) else { return }
+    /// Starts a new connection in place of one the partner's phone left.
+    private func partnerReturned() {
+        guard replaceConnection() else { return }
+        CallStatsLog.note("the partner's phone offers a new connection, so this one starts a new one")
+        onPartnerAway?()
+        forgetPartnersUpload()
+        onPartnerReturned?()
+    }
+
+    /// Starts a new connection with the same tracks. A connection that was up ends first, so the call shows
+    /// "Reconnecting" until the new one is.
+    private func replaceConnection() -> Bool {
+        guard let replacement = try? Self.makePeerConnection(servers: servers, observer: observer) else { return false }
         let old = peerConnection
         peerConnection = replacement
         old.close()
-        CallStatsLog.note("the partner's phone offers a new connection, so this one starts a new one")
-        onPartnerAway?()
         if isConnected {
             isReplacingConnection = true
             connectionStateChanged(.disconnected)
@@ -674,8 +693,49 @@ extension CallMediaSession {
         if role == .offerer {
             addTransceivers()
         }
-        forgetPartnersUpload()
-        onPartnerReturned?()
+        return true
+    }
+}
+
+// MARK: Hiding this phone's address
+
+extension CallMediaSession {
+    /// The person paused their location, so from now on their partner's phone gets no address of this one. A path
+    /// that runs directly already uses it, and negotiating again keeps that path, so the call moves to the relay
+    /// with a new connection. That one stays until the call ends.
+    ///
+    /// Without a relay the call goes on as it runs. Then this returns false, because the partner's phone still has
+    /// the address the direct path uses.
+    func hideAddress(newServers: () async throws -> CallIceServers) async -> Bool {
+        guard !servers.relayOnly else { return true }
+        var known = servers
+        servers = known.throughRelayOnly
+        if !known.hasRelay, let new = try? await newServers() {
+            known = new
+            servers = new.throughRelayOnly
+        }
+        guard known.hasRelay, await CallRelayCheck.answers(servers) else {
+            CallStatsLog.note("the relay doesn't answer, so the call keeps its path")
+            // Whatever is negotiated later on this connection goes through the relay or not at all.
+            peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
+            return false
+        }
+        work.yield(.moveToRelay)
+        return true
+    }
+
+    private func moveToRelay() {
+        guard replaceConnection() else { return }
+        CallStatsLog.note("the person paused their location, so the call moves to the relay")
+        saysStateOnceConnected = true
+        switch role {
+        case .offerer:
+            queueOffer(.restart)
+        case .answerer:
+            // Any build of the caller's phone offers when asked, and meets the new connection's keys in the answer.
+            asksForOfferOnceAnswered = isHeld
+            send(.restart)
+        }
     }
 }
 
@@ -687,7 +747,7 @@ extension CallMediaSession {
     /// handshake, which could be the one from the partner's other ringing device.
     private func acceptOffer(_ sdp: String, number: Int) async {
         if isFromNewConnection(sdp) {
-            replaceConnection()
+            partnerReturned()
         }
         // An older offer can come late through the caller's socket from before it reconnected.
         guard peerConnection.remoteDescription == nil || number >= offerNumber else { return }
@@ -704,7 +764,7 @@ extension CallMediaSession {
             // one just as it sent it, offers again with new media section ids. A connection that
             // answered the first offer refuses those ("The order of m-lines in subsequent offer
             // doesn't match"), so a new one takes the offer.
-            replaceConnection()
+            partnerReturned()
             guard (try? await peerConnection.setRemoteDescription(offer)) != nil else { return }
         }
         (offerNumber, isAskPending) = (number, false)
@@ -847,6 +907,10 @@ extension CallMediaSession {
                 self?.checkUplink(sample)
             }
             negotiatePlan()
+            if saysStateOnceConnected {
+                saysStateOnceConnected = false
+                sendState()
+            }
             onConnectionChange?(true)
         case .disconnected, .failed:
             guard isConnected else { return }
