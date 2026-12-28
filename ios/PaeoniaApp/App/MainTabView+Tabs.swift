@@ -343,6 +343,7 @@ extension MainTabView {
             .analyticsScreen("settings")
             // Privacy and safety has the switch for private topics.
             .environment(topicsViewModel)
+            .environment(models.youPage)
     }
 
     private var settingsView: some View {

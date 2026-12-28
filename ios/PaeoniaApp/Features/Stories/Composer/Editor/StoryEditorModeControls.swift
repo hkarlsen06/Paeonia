@@ -40,6 +40,8 @@ struct StoryEditorIdleControls: View {
                 explanation
                 actions.layoutPriority(1).paeoniaBannerBottomEdge(isActive: isFrontTab)
             }
+            // On an iPad the row stays short, in the middle where the shutter was.
+            .frame(maxWidth: isInCameraTab ? 480 : .infinity)
             .padding(.horizontal, isInCameraTab ? PaeoniaSpacing.space12 : PaeoniaSpacing.space16)
         }
         .padding(.bottom, PaeoniaSpacing.space8)
