@@ -752,6 +752,14 @@ extension CallMediaSession {
         return true
     }
 
+    /// The person shares their location again. A call that never moved to the relay gets its other paths back, or it
+    /// would end when it changes network while the relay is silent. One that moved stays there until it ends.
+    func stopHidingAddress() {
+        guard servers.relayOnly, !connectionServers.relayOnly else { return }
+        servers = CallIceServers(iceServers: servers.iceServers, relayOnly: false)
+        peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
+    }
+
     private func moveToRelay() async {
         guard hasDirectConnection, replaceConnection() else { return }
         CallStatsLog.note("the person paused their location, so the call moves to the relay")

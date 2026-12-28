@@ -50,6 +50,41 @@ struct CallHideAddressTests {
             #expect(direct.configuration.iceTransportPolicy == .relay)
         }
     }
+
+    @Test func sharingAgainGivesACallThatStayedDirectItsOtherPathsBack() async throws {
+        let call = try await LoopbackCall()
+        defer { call.close() }
+        call.callee.answer()
+        try await callWaitFor("the call to connect") { call.caller.isConnected && call.callee.isConnected }
+        let direct = call.caller.peerConnection
+        #expect(await !call.caller.hideAddress { call.silentRelay })
+
+        call.caller.stopHidingAddress()
+        #expect(direct.configuration.iceTransportPolicy == .all && !call.caller.servers.relayOnly)
+        #expect(call.caller.peerConnection === direct && call.caller.isConnected)
+        // The next pause hides it again.
+        #expect(await !call.caller.hideAddress { call.silentRelay })
+        #expect(direct.configuration.iceTransportPolicy == .relay && call.caller.servers.relayOnly)
+    }
+
+    @Test func onlySharingAgainShowsTheAddress() {
+        let pause = Date(timeIntervalSince1970: 60)
+        func sharing(isOn: Bool, until: Date?, at now: TimeInterval) -> CallOwnSharing {
+            let me = UUID()
+            let row = LocationVisibilitySnapshot(
+                ownerUserID: me, coupleID: UUID(), viewerUserID: me, partnerUserID: nil, visibilityState: .viewerPaused,
+                viewerSharingEnabled: isOn, partnerSharingEnabled: false, partnerLocation: nil,
+                partnerLocationIsStale: false, updatedAt: .distantPast, refreshedAt: .distantPast,
+                viewerPausedUntil: until
+            )
+            return CallOwnSharing(row, at: Date(timeIntervalSince1970: now))
+        }
+        #expect(sharing(isOn: true, until: pause, at: 59) == .paused(until: pause))
+        #expect(sharing(isOn: true, until: pause, at: 60) == .on)
+        #expect(sharing(isOn: true, until: nil, at: 59) == .on)
+        #expect(sharing(isOn: false, until: nil, at: 59) == .unknown)
+        #expect(sharing(isOn: false, until: pause, at: 59) == .unknown)
+    }
 }
 
 /// Two phones' call sessions, connected through the loopback relay room.

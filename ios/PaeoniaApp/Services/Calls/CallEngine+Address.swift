@@ -18,19 +18,13 @@ extension CallEngine {
     }
 
     private func followOwnPauseNow(in run: CallRun?) async {
-        let isPaused = await Self.isPausedByThisPerson()
-        guard let run, isCurrent(run), let media = run.media else { return }
-        guard isPaused else {
-            run.saidAddressShows = false
-            forgetSilentRelay(in: run)
-            return
-        }
+        guard let run, let media = run.media, await hidesAddress(in: run, media) else { return }
         let callID = run.callID
         let isHidden = await media.hideAddress { [backend] in try await backend.iceServers(callID: callID) }
-        if isCurrent(run) { run.machine.isRelaySilent = media.isRelaySilent }
+        guard isCurrent(run), run.media === media else { return }
+        run.machine.isRelaySilent = media.isRelaySilent
         // They can share again before a silent relay has had its time to answer.
-        let isStillPaused = await Self.isPausedByThisPerson()
-        guard isCurrent(run), run.media === media, isStillPaused else { return }
+        guard await Self.ownSharing() != .on, isCurrent(run), run.media === media else { return }
         if isHidden {
             dismissAddressNotice()
         } else if !run.saidAddressShows {
@@ -39,17 +33,39 @@ extension CallEngine {
         }
     }
 
+    /// Whether this phone hides its address in the call.
+    private func hidesAddress(in run: CallRun, _ media: CallMediaSession) async -> Bool {
+        var sharing = await Self.ownSharing()
+        if sharing == .on, media.servers.relayOnly {
+            // The server's word from before the pause can arrive after it and say "on" for a moment.
+            try? await Task.sleep(for: .seconds(2))
+            sharing = await Self.ownSharing()
+        }
+        guard isCurrent(run), run.media === media else { return false }
+        switch sharing {
+        case .on:
+            run.saidAddressShows = false
+            forgetSilentRelay(in: run)
+            media.stopHidingAddress()
+            return false
+        case .paused:
+            return true
+        case .unknown:
+            return media.servers.relayOnly
+        }
+    }
+
     private func isCurrent(_ run: CallRun) -> Bool {
         !Task.isCancelled && run === self.run && !run.isFinished
     }
 
     /// What the phone knows, so it holds before the server has heard of the pause.
-    private static func isPausedByThisPerson() async -> Bool {
+    private static func ownSharing() async -> CallOwnSharing {
         guard PaeoniaLocalStore.isReadable, let me = PendingSyncAccess.currentIdentity, let coupleID = me.coupleID
-        else { return false }
+        else { return .unknown }
         let store = SwiftDataLocationVisibilityRepository(container: PaeoniaLocalStore.shared.container)
-        guard let row = try? await store.load(ownerUserID: me.userID, coupleID: coupleID) else { return false }
-        return row.viewerSharingEnabled && row.pausedUntil(at: .now) != nil
+        guard let row = try? await store.load(ownerUserID: me.userID, coupleID: coupleID) else { return .unknown }
+        return CallOwnSharing(row, at: .now)
     }
 
     /// The relay carries the call, or nothing has to go through it any more. A timeout after this has another reason.
@@ -62,5 +78,24 @@ extension CallEngine {
     func dismissAddressNotice() {
         guard center?.session?.stillShowsAddress == true else { return }
         center?.session?.stillShowsAddress = false
+    }
+}
+
+/// This person's own location sharing, as a call sees it.
+nonisolated enum CallOwnSharing: Equatable {
+    case on
+    case paused(until: Date)
+    /// Off, or the phone can't tell. A call that hides the address goes on hiding it, because someone who turns
+    /// sharing off during a pause hides more than before.
+    case unknown
+
+    init(_ row: LocationVisibilitySnapshot, at now: Date) {
+        if !row.viewerSharingEnabled {
+            self = .unknown
+        } else if let until = row.pausedUntil(at: now) {
+            self = .paused(until: until)
+        } else {
+            self = .on
+        }
     }
 }
