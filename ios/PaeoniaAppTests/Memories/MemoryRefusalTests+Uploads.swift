@@ -100,4 +100,50 @@ extension MemoryRefusalTests {
         #expect(try await phone.isIdle())
         #expect(phone.sealedCopies.isEmpty)
     }
+    /// The memory on the phone can lack a photo or video that waits, and nobody removed it. The upload is
+    /// refused for good, or the server no longer has it and the phone renews it once by itself.
+    @Test(arguments: [false, true])
+    func aWaitingVideoThatTheMemoryLacksIsNeverTakenForRemoved(isUploadGone: Bool) async throws {
+        let phone = try await RefusalPhone()
+        let memoryID = try await phone.saveMemory()
+        try await phone.drain()
+        let video = try phone.makeVideo()
+        #expect(await phone.edit(memoryID, title: "Lake", date: "2026-06-30", video: video))
+        try await phone.loseHistory(of: memoryID)
+        await phone.uploads.refuse(isUploadGone ? Self.uploadGone : Self.tooMany)
+        try await phone.drain()
+
+        #expect(phone.model.notSentMemoryIDs == [memoryID])
+        #expect(await phone.uploads.tries == (isUploadGone ? 2 : 1))
+        #expect(try await phone.queue.nextPendingOperationDate(ownerUserID: phone.owner, now: Date()) == nil)
+        #expect(FileManager.default.fileExists(atPath: video.fileURL.path))
+
+        await phone.uploads.refuse(nil)
+        await phone.model.sendAgain(memoryID)
+        let shown = try #require(phone.model.record(for: memoryID)?.snapshot)
+        #expect(shown.visibleMedia.map(\.kind) == [.video])
+        #expect(shown.visibleMemoryMediaIDs == shown.visibleMedia.map(\.memoryMediaID))
+        #expect(FileManager.default.fileExists(atPath: video.fileURL.path))
+        try await phone.drain()
+
+        #expect(await phone.server.photos[memoryID] == Set(shown.visibleMediaAssetIDs))
+        #expect(try await phone.isIdle())
+        #expect(phone.sealedCopies.isEmpty)
+    }
+
+    /// The write that sends the video has nothing left to send, so nothing was refused.
+    @Test func aVideoRemovedWhileItsUploadIsRefusedLeavesNoMark() async throws {
+        let phone = try await RefusalPhone()
+        let memoryID = try await phone.saveMemory()
+        try await phone.drain()
+        let video = try phone.makeVideo()
+        #expect(await phone.edit(memoryID, title: "Lake", date: "2026-06-30", video: video))
+        await phone.uploads.refuse(Self.uploadGone) { [phone] in await phone.removePhotos(from: memoryID, count: 1) }
+        try await phone.drain()
+
+        #expect(phone.model.notSentMemoryIDs.isEmpty)
+        #expect(await phone.uploads.tries == 1)
+        #expect(!FileManager.default.fileExists(atPath: video.fileURL.path))
+        #expect(try await phone.isIdle())
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 import UIKit
 @testable import PaeoniaApp
@@ -18,9 +19,10 @@ struct RefusalPhone {
     let queue: SwiftDataPendingSyncOperationRepository
     let records: SwiftDataMemoryRecordRepository
     let model: MemoriesViewModel
+    private let container: ModelContainer
 
     init() async throws {
-        let container = try PaeoniaLocalStore(inMemory: true).container
+        container = try PaeoniaLocalStore(inMemory: true).container
         let pair = EncryptionFixture.Pair()
         (owner, couple) = (pair.alice.id, pair.couple)
         encryption = PaeoniaEncryption(retries: ContentRetryStore(directory: folder.appending(path: "seals")))
@@ -69,6 +71,19 @@ struct RefusalPhone {
         await model.load()
     }
 
+    /// A new key clears the memories on the phone, and the server fills them again. The queue is kept, so
+    /// what waits in it is no longer in its memory.
+    func loseHistory(of memoryID: UUID) async throws {
+        let context = ModelContext(container)
+        try SwiftDataMemoryRecordRepository.redactHistory(owner: owner, couple: nil, in: context)
+        try context.save()
+        MemoryRecordCache.shared.invalidate(container: container, ownerUserID: owner)
+        let row = try #require(await server.loadMemory(id: memoryID))
+        try await records.saveRemote([row], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
+        await model.load()
+        #expect(model.record(for: memoryID)?.snapshot.media.isEmpty == true)
+    }
+
     /// The sealed copies that the next try of a write would repeat.
     var sealedCopies: [URL] {
         let mine = folder.appending(path: "seals").appending(path: owner.encryptionID)
@@ -112,6 +127,14 @@ struct RefusalPhone {
             newMedia: video.map { [MemoryDraftMedia(content: .video($0))] } ?? [], removedMedia: [],
             place: base.snapshot.place
         )).isSaved
+    }
+
+    func removePhotos(from memoryID: UUID, count: Int) async {
+        guard let base = model.record(for: memoryID) else { return }
+        _ = await model.saveEdits(MemoryEdit(
+            base: base, title: base.snapshot.title ?? "", date: base.snapshot.memoryDate, note: "Cold water",
+            newMedia: [], removedMedia: Array(base.snapshot.visibleMedia.prefix(count)), place: nil
+        ))
     }
 
     func makeVideo() throws -> PreparedVideo {
@@ -271,6 +294,7 @@ actor RefusingMemoryServer: MemoryGateway {
 actor RefusingUploads {
     private let encryption: PaeoniaEncryption
     private var refusal: (any Error)?
+    private var meanwhile: (@Sendable () async -> Void)?
     private var sealed: [UUID: String] = [:]
     private var deleted: Set<UUID> = []
     private(set) var tries = 0
@@ -279,7 +303,10 @@ actor RefusingUploads {
 
     init(encryption: PaeoniaEncryption) { self.encryption = encryption }
 
-    func refuse(_ error: (any Error)?) { refusal = error }
+    /// `meanwhile` runs while a refused upload is on its way.
+    func refuse(_ error: (any Error)?, meanwhile: (@Sendable () async -> Void)? = nil) {
+        (refusal, self.meanwhile) = (error, meanwhile)
+    }
 
     /// What the server does with uploads that nothing has used for a week.
     func deleteUnused() { deleted.formUnion(sealed.keys) }
@@ -287,8 +314,9 @@ actor RefusingUploads {
     func uploadMedia(
         _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID _: UUID,
         reserveOperation: SyncClientOperation, finalizeOperation _: SyncClientOperation
-    ) throws -> MemoryMediaUploadResult {
+    ) async throws -> MemoryMediaUploadResult {
         tries += 1
+        await meanwhile?()
         if let refusal { throw refusal }
         let id = media.mediaAssetID ?? UUID()
         let intent = try encryption.sealText("1", for: ContentBinding(

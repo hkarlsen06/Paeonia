@@ -398,6 +398,9 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
             guard !payload.optimisticMedia.isEmpty else { return .succeeded }
             _ = try await gateway.attachMemoryMedia(payload, operation: operation.operation)
         } catch {
+            // The person may have removed the photos while they went up.
+            payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+            guard !payload.optimisticMedia.isEmpty else { return .succeeded }
             // An earlier try whose answer was lost can have added the photos.
             let photoIDs = Set(payload.optimisticMedia.map(\.memoryMediaID))
             let isUploadRefused = MemoryRefusal(error) == .upload
@@ -415,12 +418,7 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
             else { return result }
             return .retry(after: Date())
         }
-        return try await refresh.succeeded(
-            operation,
-            gateway: gateway,
-            memoryStore: memoryStore,
-            context: context
-        )
+        return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
     }
 }
 
