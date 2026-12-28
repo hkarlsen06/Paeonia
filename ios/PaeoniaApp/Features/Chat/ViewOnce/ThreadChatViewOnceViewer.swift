@@ -65,6 +65,7 @@ struct ThreadChatViewOnceViewer: View {
         _reveal = State(initialValue: ThreadChatViewOnceReveal(
             open: onOpen,
             onScreenshot: onScreenshot,
+            onOpenedAfterClosing: { Self.dropCopy(of: attachment, in: mediaCache) },
             isLeaving: { PaeoniaAppWindow.presentedControllers.contains(where: \.isBeingDismissed) }
         ))
     }
@@ -256,8 +257,13 @@ struct ThreadChatViewOnceViewer: View {
         reveal.close()
         dropPicture()
         // An unopened one waits in the chat for another try.
-        guard reveal.isOpened, !isSaved, let mediaAssetID = attachment.mediaAssetID else { return }
-        Task { [mediaCache] in await mediaCache?.evict(mediaAssetIDs: [mediaAssetID]) }
+        guard reveal.isOpened, !isSaved else { return }
+        Self.dropCopy(of: attachment, in: mediaCache)
+    }
+
+    private static func dropCopy(of attachment: ThreadChatAttachment, in mediaCache: (any MediaCacheEvicting)?) {
+        guard let mediaAssetID = attachment.mediaAssetID else { return }
+        Task { await mediaCache?.evict(mediaAssetIDs: [mediaAssetID]) }
     }
 
     private func dropPicture() {

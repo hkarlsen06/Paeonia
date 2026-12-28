@@ -149,6 +149,24 @@ struct ThreadChatViewOnceTests {
         }
     }
 
+    /// The sync had already picked the open up when the viewer closed. The message is used up, so its copy goes.
+    @Test func anOpenThatWasSentAfterClosingLeavesNoCopy() async {
+        var drops = 0
+        var reveal: ThreadChatViewOnceReveal!
+        reveal = ThreadChatViewOnceReveal(
+            open: { show in
+                reveal.close()
+                return show() ? .shown : .sentUnseen
+            },
+            onScreenshot: {},
+            onOpenedAfterClosing: { drops += 1 }
+        )
+        reveal.update(.clear, isCaptured: false)
+        reveal.loaded()
+        #expect(await waitUntil { reveal.stage == .openedUnseen })
+        #expect(drops == 1)
+    }
+
     /// One viewer over a chat with the partner's unopened photo. Only the server is missing.
     @MainActor
     private final class Viewing {

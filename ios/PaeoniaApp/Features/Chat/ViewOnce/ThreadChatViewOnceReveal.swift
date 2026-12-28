@@ -49,16 +49,20 @@ final class ThreadChatViewOnceReveal {
     /// Opens the message for good. It calls `show` once that is saved on this phone.
     @ObservationIgnored private let open: (_ show: () -> Bool) async -> ThreadChatViewOnceOpening
     @ObservationIgnored private let onScreenshot: () -> Void
+    /// The message opened for good after the viewer closed.
+    @ObservationIgnored private let onOpenedAfterClosing: () -> Void
     /// The viewer is on its way off the screen without `close`, such as when a call starts.
     @ObservationIgnored private let isLeaving: () -> Bool
 
     init(
         open: @escaping (_ show: () -> Bool) async -> ThreadChatViewOnceOpening,
         onScreenshot: @escaping () -> Void,
+        onOpenedAfterClosing: @escaping () -> Void = {},
         isLeaving: @escaping () -> Bool = { false }
     ) {
         self.open = open
         self.onScreenshot = onScreenshot
+        self.onOpenedAfterClosing = onOpenedAfterClosing
         self.isLeaving = isLeaving
     }
 
@@ -125,7 +129,10 @@ final class ThreadChatViewOnceReveal {
             switch await open(show) {
             case .shown: break
             case .takenBack: stage = .waiting
-            case .sentUnseen: stage = .openedUnseen
+            case .sentUnseen:
+                stage = .openedUnseen
+                // The viewer closed before the open counted, so its own cleanup kept the phone's copy.
+                if isClosed { onOpenedAfterClosing() }
             case .failed: stage = .failed(.other)
             }
             // The cover can be gone again by now.
