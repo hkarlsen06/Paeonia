@@ -53,8 +53,10 @@ nonisolated struct CallBubblePlacement {
 
     /// With the avatar in `slot`, when that is a place in the row over the free area.
     func fitting(_ slot: CGRect?) -> Self {
-        guard let slot, slot.minX >= 0, slot.maxX <= size.width,
-              slot.midY >= 0, slot.midY < area.minY, slot.maxY <= area.maxY else { return self }
+        guard let slot, slot.minX >= 0, slot.maxX <= size.width, slot.midY >= 0, slot.maxY <= area.maxY,
+              // On an iPad the camera's buttons start under the tab bar, inside the free area.
+              slot.midY < area.minY || layout.hasButtons(below: CGPoint(x: slot.midX, y: slot.midY))
+        else { return self }
         var result = self
         let height = PresenceAvatar.outerSize.height
         // The toolbar can sit closer to the window edge than a floating bubble.
