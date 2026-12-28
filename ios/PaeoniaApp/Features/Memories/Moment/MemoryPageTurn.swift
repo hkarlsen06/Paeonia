@@ -10,7 +10,8 @@ struct MemoryPageTurn: View {
     private var turn: CGFloat {
         MemoryMomentScore.share(
             time, of: MemoryMomentScore.Page.turn,
-            .bezier(startControlPoint: UnitPoint(x: 0.42, y: 0.04), endControlPoint: UnitPoint(x: 0.5, y: 0.96))
+            // The start is quick because the corner only shows once it has come up.
+            .bezier(startControlPoint: UnitPoint(x: 0.16, y: 0.10), endControlPoint: UnitPoint(x: 0.5, y: 0.96))
         )
     }
 

@@ -41,7 +41,7 @@ nonisolated struct MemoryMomentScore {
             beats = [Beat(at: Page.turn.upperBound, what: .end)]
             haptics = [
                 leaving,
-                .rise(over: 0.12...0.62, peak: 0.16, sharpness: 0.35),
+                .rise(over: 0.05...0.55, peak: 0.16, sharpness: 0.35),
                 .tap(at: 0.82, intensity: 0.55, sharpness: 0.15),
             ]
         }

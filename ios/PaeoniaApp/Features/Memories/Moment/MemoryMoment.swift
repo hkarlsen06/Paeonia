@@ -42,7 +42,7 @@ final class MemoryMoment {
         return Task.isCancelled ? nil : photos
     }
 
-    /// Changes the form at once. It is as it was before Save by the time `play` takes a picture of it.
+    /// Changes the form at once, so nothing on it is halfway through a fade when `play` takes a picture of it.
     static func settle(_ form: () -> Void) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -71,9 +71,8 @@ final class MemoryMoment {
         cover(next)
         // A touch ends the waits, never the closing.
         beats = Task {
-            // The picture of the form is over the form before that leaves.
-            if next.formPicture != nil { try? await Task.sleep(for: .milliseconds(40)) }
             // The memory's screen lays itself out while the form still covers it, so nothing that moves drops a frame.
+            // The picture of the form is over the form by then too.
             try? await Task.sleep(for: .milliseconds(70))
             var transaction = Transaction()
             transaction.disablesAnimations = next.formPicture != nil
