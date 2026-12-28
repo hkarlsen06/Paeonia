@@ -15,7 +15,7 @@ struct CallCallout: View {
     }
 
     var body: some View {
-        CallNoticeRow(cornerRadius: 26, hasActions: isRoundInvite || dismiss != nil) {
+        CallNoticeRow(hasActions: isRoundInvite || dismiss != nil) {
             PresenceCalloutContent(callout: callout, partnerName: partnerName, canOpen: callout.destination != nil) {
                 openDestination()
             }

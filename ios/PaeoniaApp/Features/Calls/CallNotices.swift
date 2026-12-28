@@ -315,7 +315,7 @@ struct CallNoticeLine: View {
         .padding(.vertical, PaeoniaSpacing.space8)
         // Wraps at the notice's width (`CallNoticeWidth`), so a long line stays on screen.
         .fixedSize(horizontal: false, vertical: true)
-        .paeoniaGlassEffect(.regular, in: .rect(cornerRadius: 22))
+        .paeoniaGlassEffect(.regular, in: .rect(cornerRadius: PaeoniaRadius.card))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }
@@ -352,14 +352,14 @@ private struct CallPhotoTakenNotice: View {
     let open: () -> Void
 
     var body: some View {
-        CallNoticeRow(cornerRadius: PaeoniaRadius.radius16) {
+        CallNoticeRow {
             HStack(spacing: PaeoniaSpacing.space8) {
                 if let thumbnail {
                     Image(uiImage: thumbnail)
                         .resizable()
                         .scaledToFill()
                         .frame(width: 36, height: 36)
-                        .clipShape(.rect(cornerRadius: PaeoniaRadius.radius8))
+                        .clipShape(.rect(cornerRadius: PaeoniaRadius.inside))
                         .accessibilityHidden(true)
                 }
                 Text(.callsPhotoSaved)

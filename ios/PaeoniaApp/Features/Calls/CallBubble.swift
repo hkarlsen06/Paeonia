@@ -34,7 +34,7 @@ struct CallBubble: View {
     /// How far a pinch may shrink or grow the video.
     nonisolated static let videoScales: ClosedRange<CGFloat> = 0.75...2.5
     private static let avatarSize: CGFloat = 44
-    private static let videoCornerRadius = PaeoniaRadius.radius20
+    private static let videoCornerRadius = PaeoniaRadius.card
 
     /// The radius of the bubble's corners: the video's, or the round ends of the voice controls.
     static func cornerRadius(for session: CallSession) -> CGFloat {

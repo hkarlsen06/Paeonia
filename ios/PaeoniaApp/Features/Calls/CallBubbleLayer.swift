@@ -160,14 +160,14 @@ struct CallScreenWindow: View {
         let size = Self.size(for: session)
         CallVideoView(engine: engine, source: .partnerScreen)
             .overlay { CallPartnerScreenCover(session: session) }
-            .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
+            .clipShape(.rect(cornerRadius: PaeoniaRadius.card))
             .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius20).strokeBorder(.white.opacity(0.25))
+                RoundedRectangle(cornerRadius: PaeoniaRadius.card).strokeBorder(.white.opacity(0.25))
             }
-            .background { CallShapeShadow(cornerRadius: PaeoniaRadius.radius20, radius: 16, y: 6) }
+            .background { CallShapeShadow(cornerRadius: PaeoniaRadius.card, radius: 16, y: 6) }
             .callMorph(.video(.partnerScreen))
             .frame(width: size.width * scale, height: size.height * scale)
-            .contentShape(.rect(cornerRadius: PaeoniaRadius.radius20))
+            .contentShape(.rect(cornerRadius: PaeoniaRadius.card))
             .onTapGesture(perform: open)
             .accessibilityElement()
             .accessibilityLabel(Text(.callsPartnerScreen(partnerName)))

@@ -249,7 +249,7 @@ struct CallSleepScreen: View {
             .overlay(alignment: .bottomTrailing) {
                 CallFlipButton(hint: session.flipHint) { engine.flipCamera() }
             }
-            .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
+            .clipShape(.rect(cornerRadius: PaeoniaRadius.card))
             .simultaneousGesture(TapGesture().onEnded { touches += 1 })
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(CallVideoSource.local.accessibilityLabel(partnerName: partnerName))

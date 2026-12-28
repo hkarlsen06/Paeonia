@@ -5,8 +5,6 @@ import SwiftUI
 /// stay on screen at every size (`CallNotices`). Each button takes a 44 pt tall tap (`CallNoticeButton`,
 /// `CallNoticeDismiss`).
 struct CallNoticeRow<Message: View, Actions: View>: View {
-    /// Round enough to be a capsule while the row is one line.
-    var cornerRadius: CGFloat = 22
     /// False while `actions` draws nothing, so no room is kept for them.
     var hasActions = true
     @ViewBuilder let message: Message
@@ -31,7 +29,7 @@ struct CallNoticeRow<Message: View, Actions: View>: View {
                     .fixedSize()
             }
         }
-        .paeoniaGlassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius))
+        .paeoniaGlassEffect(.regular.interactive(), in: .rect(cornerRadius: PaeoniaRadius.card))
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
         .accessibilityElement(children: .contain)
     }

@@ -123,7 +123,7 @@ private struct CallTogetherMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let choices = CallTogetherChoice.allCases
-    private static let cornerRadius = PaeoniaRadius.radius24
+    private static let cornerRadius = PaeoniaRadius.card
 
     var body: some View {
         GeometryReader { proxy in
@@ -174,7 +174,7 @@ private struct CallTogetherMenu: View {
     /// Keep the clock and avatar out of the gaps without blurring live video.
     private func menuBackground(bottom: CGFloat) -> some View {
         UnevenRoundedRectangle(
-            topLeadingRadius: PaeoniaRadius.standard, topTrailingRadius: PaeoniaRadius.standard
+            topLeadingRadius: PaeoniaRadius.panel, topTrailingRadius: PaeoniaRadius.panel
         )
         .fill(.paeoniaBackgroundSecondary)
         .padding(.bottom, -bottom)
