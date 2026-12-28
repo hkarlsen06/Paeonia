@@ -48,3 +48,10 @@ Found on 28 December 2026 while fixing "turning sharing off always wins". They w
 - A phone whose clock is more than 5 minutes fast can't turn sharing on.
 - If a phone learns behind App Lock that sharing was turned off elsewhere, the first tap on "on" after unlocking is refused with the notice. The second tap works.
 - After a pause that ended while the phone was offline, turning sharing off and on again can need one more tap.
+
+## Small leftovers in memories
+
+Found on 28 December 2026 while fixing edits that never got sent. Both wait.
+
+- An old title can come back. The person changes a memory's date twice without internet, while their partner changes the title and picks the same date as the first change. The first edit then has nothing left to send, the second one has the revision the server expects, and it carries the old title. 1.0.2 and 1.1 do the same. It comes from the phone guessing the next revision (`MemoryDataServiceCommands.swift`).
+- A change the server refused in 1.0 or 1.1 never gets the mark "Ikke sendt" after the update, and disappears after seven days. In practice only a memory with more than 500 photos causes it.
