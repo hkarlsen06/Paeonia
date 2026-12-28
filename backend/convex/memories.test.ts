@@ -6,7 +6,7 @@ import { endCouple, failure, op, photo, sealedReservation, setMediaEnv, uploadAs
 import { sealedSend } from "./sealedChat.testHelpers";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
-import { addDevice, createCouple, createSignedInUser, newTest, rateLimitValue, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, endSubscriptions, newTest, rateLimitValue, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -640,6 +640,51 @@ describe("update_memory", () => {
   });
 });
 
+describe("taking back after the subscription ended", () => {
+  const refused = { code: "42501", message: "active entitled memory access is required" };
+
+  test("a person's own photo, note and memory go, and it counts nothing towards the streak", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const memoryId = await createMemory(couple.first, { p_media_asset_ids: [up.assetId] });
+    const activity = () => t.run(async (ctx) =>
+      [(await ctx.db.query("couple_activity_events").collect()).length, (await ctx.db.query("couple_days").collect()).length]);
+    const before = await activity();
+    await endSubscriptions(t);
+    tick(3 * 86_400);
+
+    expect(await failure(couple.first.as.mutation(api.memories.upsert_memory_note, {
+      ...op(), p_memory_id: memoryId, p_expected_revision: 1, p_body: "New words",
+    }))).toEqual({ code: "42501", message: "active entitled couple access is required" });
+    await couple.first.as.mutation(api.memories.remove_memory_media, { ...op(), p_memory_media_id: up.parentId });
+    expect((await t.run((ctx) => ctx.db.query("media_assets").first()))?.storage_delete_status).toBe("pending");
+    await couple.first.as.mutation(api.memories.delete_memory_note, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+    expect(await t.run((ctx) => ctx.db.query("memory_notes").collect())).toEqual([]);
+    const { revision } = (await memoryRow(t, memoryId))!;
+    await couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: revision });
+    expect((await memoryRow(t, memoryId))!.deleted_at).toBeDefined();
+    expect(await activity()).toEqual(before);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("the partner's memory and photo stay, and so does everything once the couple has ended", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const memoryId = await createMemory(couple.first, { p_media_asset_ids: [up.assetId] });
+    const hide = (user: TestUser) =>
+      user.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+    await endSubscriptions(t);
+    expect(await failure(hide(couple.second))).toEqual(refused);
+    expect(await failure(couple.second.as.mutation(api.memories.remove_memory_media, { ...op(), p_memory_media_id: up.parentId })))
+      .toEqual({ code: "42501", message: "memory media is not removable" });
+    await endCouple(t, couple.coupleId, couple.first.userId);
+    expect(await failure(hide(couple.first))).toEqual(refused);
+    expect((await memoryRow(t, memoryId))!.deleted_at).toBeUndefined();
+  });
+});
+
 describe("hide_memory", () => {
   test("soft deletes the memory and its thread and queues its media", async () => {
     const t = newTest();
@@ -1142,7 +1187,7 @@ describe("access", () => {
     });
     expect(
       await failure(
-        couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: "00000000-0000-4000-8000-000000000001", p_expected_revision: 1 }),
+        couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: "00000000-0000-4000-8000-000000000001", p_expected_revision: 1 }),
       ),
     ).toEqual({ code: "42501", message: "active entitled memory access is required" });
   });

@@ -2,7 +2,7 @@ import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./lib/functions";
-import { canAccessCoupleContent, getCurrentEntitledCoupleId, isActiveCoupleMember } from "./lib/access";
+import { canAccessCoupleContent, coupleHasEntitledMember, getCurrentEntitledCoupleId, isActiveCoupleMember } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
@@ -295,14 +295,28 @@ async function recordMemoryEdit(ctx: WriterCtx, userId: string, memory: Doc<"mem
   });
 }
 
-/** The memory, if the caller may write to it. Fails with 42501 otherwise. */
-async function requireWritableMemory(ctx: ReaderCtx, userId: string, memoryId: string): Promise<Doc<"memories">> {
+/** `recordMemoryEdit`, but nothing counts towards the streak while the couple has no subscription. */
+async function recordMemoryRemoval(ctx: WriterCtx, userId: string, memory: Doc<"memories">): Promise<void> {
+  if (await coupleHasEntitledMember(ctx, memory.couple_id)) await recordMemoryEdit(ctx, userId, memory);
+}
+
+/**
+ * The memory, if the caller may write to it. Fails with 42501 otherwise. `takesBackOwn` says that the
+ * caller removes something they made, which needs no subscription.
+ */
+async function requireWritableMemory(
+  ctx: ReaderCtx,
+  userId: string,
+  memoryId: string,
+  takesBackOwn = false,
+): Promise<Doc<"memories">> {
   const memory = await getByUuid(ctx, "memories", memoryId);
+  const hasAccess = takesBackOwn ? isActiveCoupleMember : canAccessCoupleContent;
   if (
     !memory ||
     memory.deleted_at !== undefined ||
     memory.moderation_status !== "visible" ||
-    !(await canAccessCoupleContent(ctx, userId, memory.couple_id))
+    !(await hasAccess(ctx, userId, memory.couple_id))
   ) {
     return fail("42501", "active entitled memory access is required");
   }
@@ -813,7 +827,8 @@ export const hide_memory = mutation({
         request: ["hide_memory", memoryId, args.p_expected_revision],
       }),
       async () => {
-        const memory = await requireWritableMemory(ctx, userId, memoryId);
+        const isOwn = (await getByUuid(ctx, "memories", memoryId))?.created_by_user_id === userId;
+        const memory = await requireWritableMemory(ctx, userId, memoryId, isOwn);
         if (memory.revision !== args.p_expected_revision) fail("40001", "memory revision conflict");
         const hidden = await patchMemory(ctx, memory, { deleted_at: nowIso(), last_edited_by_user_id: userId });
         await deleteReactionsOf(ctx, "memory", memory.id);
@@ -901,7 +916,7 @@ export const delete_memory_note = mutation({
         request: ["delete_memory_note", memoryId, args.p_expected_revision],
       }),
       async () => {
-        const memory = await requireWritableMemory(ctx, userId, memoryId);
+        const memory = await requireWritableMemory(ctx, userId, memoryId, true);
         const note = await ctx.db
           .query("memory_notes")
           .withIndex("by_memory_id_user_id", (q) => q.eq("memory_id", memory.id).eq("user_id", userId))
@@ -912,7 +927,7 @@ export const delete_memory_note = mutation({
         await tombstoneReportTargets(ctx, "memory_note", note.id);
         await ctx.db.delete(note._id);
         await ctx.db.patch(memory._id, withUpdatedAt({}));
-        await recordMemoryEdit(ctx, userId, memory);
+        await recordMemoryRemoval(ctx, userId, memory);
         return null;
       },
     );
@@ -984,7 +999,7 @@ export const remove_memory_media = mutation({
         ) {
           fail("42501", "memory media is not removable");
         }
-        const memory = await requireWritableMemory(ctx, userId, link.memory_id);
+        const memory = await requireWritableMemory(ctx, userId, link.memory_id, true);
 
         await consumeRateLimit(ctx, "contentEdit", userId);
         const now = nowIso();
@@ -992,7 +1007,7 @@ export const remove_memory_media = mutation({
         await tombstoneReportTargets(ctx, "memory_media", link.id);
         await ctx.db.delete(link._id);
         await ctx.db.patch(memory._id, withUpdatedAt({}));
-        await recordMemoryEdit(ctx, userId, memory);
+        await recordMemoryRemoval(ctx, userId, memory);
         for (const assetId of memoryMediaAssetIds(link)) {
           const asset = await getByUuid(ctx, "media_assets", assetId);
           if (asset && asset.owner_user_id === userId && asset.storage_delete_status !== "deleted") {
