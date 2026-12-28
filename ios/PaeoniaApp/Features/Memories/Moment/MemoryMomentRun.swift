@@ -47,12 +47,13 @@ final class MemoryMomentRun {
     /// Nothing is drawn over the memory's screen, so its bar can be used all along.
     var leavesBarFree: Bool { style == .develop || reduceMotion }
 
-    /// The header and the note, down to the bottom of the screen when the note is longer than that.
+    /// The header and the note. A long note is cut a little below the screen, so a sheet with it that is laid down
+    /// smaller still reaches the bottom.
     var wordsFrame: CGRect {
         let all = headerFrame.union(noteFrame)
-        guard let bottom = PaeoniaAppWindow.window?.bounds.maxY, all.maxY > bottom, all.minY < bottom
-        else { return all }
-        return CGRect(x: all.minX, y: all.minY, width: all.width, height: bottom - all.minY)
+        guard let window = PaeoniaAppWindow.window?.bounds, all.minY < window.maxY else { return all }
+        let height = min(all.height, window.maxY + window.height * 0.15 - all.minY)
+        return CGRect(x: all.minX, y: all.minY, width: all.width, height: height)
     }
 
     /// Before the moment starts this is -1.
