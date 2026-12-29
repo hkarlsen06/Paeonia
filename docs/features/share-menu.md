@@ -31,7 +31,7 @@ iOS starts Paeonia only when a background download from the extension is done an
 - The couple's keys never leave the app, and the extension can't reach them. The app makes a key pair for the share menu alone (`ShareKey`). The extension gets the public half, so it can close a parcel and never open one.
 - Every person and couple on a phone has a key pair of their own, called a door. A parcel from another door is deleted unread.
 - The sealed manifest says where the parcel goes. Every file is bound to the manifest, the parcel and its place in it, so a file that is changed, cut, swapped or moved to another parcel can't be opened.
-- Every id in the outbox comes from the parcel's id. A parcel that is taken in twice makes the same writes, so it is still sent once.
+- Everything in a parcel goes into the outbox in one save, or nothing does, and it is noted as taken right after. Every write gets its id from the parcel's id. The app looks for those ids in the outbox before it takes a parcel in, and the server takes a write with the same id once. The ids of stories, memories and files are new each time, so a second write is refused and never becomes a second story.
 
 ## What lies on the phone
 
@@ -39,8 +39,11 @@ iOS starts Paeonia only when a background download from the extension is done an
 |---|---|---|
 | The sealed parcel, and how the tries went | `ShareMenu/` in the app group, never in a backup | the outbox has it, or the person signs out or leaves the couple |
 | The public key and the titles of the three questions in the list | the keychain, only while the phone is unlocked | sign-out, a breakup or a lapsed subscription |
+| A copy that iOS makes of a photo or video it can't open where it lies, readable | the share menu's own temporary folder, which only the share menu reaches | iOS has read it. If iOS closes the menu in the middle, the next time the menu opens ten minutes later or more |
 | The key that opens parcels | the app's own keychain group, from the first unlock after a restart | sign-out or a breakup |
 
 A lapsed subscription closes the share menu, and what already waits stays. If the subscription is back within a day it is sent. After that a message says "Ikke sendt", as in the chat.
 
-With App Lock on, the share menu asks for Face ID or the passcode every time, before it shows or reads anything.
+With App Lock on, the share menu asks for Face ID or the passcode every time, before it shows or reads anything, also whether there is a couple. While the other app isn't in front it covers itself, for the picture in the app switcher. When the other app has been in the background it is locked again and asks on return, whatever time is chosen in the app. What is being sealed goes on.
+
+Nothing here may need the phone's database until there is a parcel to take in. A push after a restart comes before the phone is unlocked, and opening the database then stops the app (`PaeoniaLocalStore.shared`).

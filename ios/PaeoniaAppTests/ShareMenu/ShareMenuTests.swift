@@ -92,6 +92,28 @@ struct ShareMenuTests {
         #expect(try await phone.queued().count == 1)
     }
 
+    // MARK: - Before the first unlock
+
+    /// Every push asks whether something waits, also for a person who never shares anything. After a restart that is
+    /// before the phone is unlocked, and opening the database then stops the app.
+    @Test func thePhoneIsAskedForItsDatabaseOnlyWhenSomethingWaits() async throws {
+        let phone = try ShareMenuPhone(account: account)
+        defer { phone.erase() }
+        phone.canReadDatabase = false
+        #expect(!phone.inbox.hasWaiting)
+        #expect(await !phone.takeIn())
+        try await phone.share(text: "Hi")
+        #expect(phone.inbox.hasWaiting)
+        #expect(phone.databaseOpenings == 0)
+
+        #expect(await !phone.takeIn())
+        #expect(phone.waiting.count == 1)
+        #expect(!phone.tellsOfSomethingLost())
+        phone.canReadDatabase = true
+        #expect(await phone.takeIn())
+        #expect(try await phone.queued().count == 1)
+    }
+
     // MARK: - Only this couple
 
     /// Signing out, deleting the account and leaving the couple, through the app's own purge.
@@ -104,7 +126,9 @@ struct ShareMenuTests {
         defer { phone.erase() }
         try await phone.share(photos: 1, to: [.justUs])
         let copy = try phone.copyWaiting()
+        let shared = Set(phone.waiting.map(\.parcel))
         try await phone.purge(scope)
+        #expect(phone.stopped.parcels.withLock { $0 } == shared)
         #expect(!FileManager.default.fileExists(atPath: phone.root.path))
         #expect(try phone.store.readKey() == nil)
         #expect(try phone.store.door.read() == nil)

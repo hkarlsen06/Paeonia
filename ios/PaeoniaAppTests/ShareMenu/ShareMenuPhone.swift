@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 import UIKit
 @testable import PaeoniaApp
 
@@ -13,9 +14,16 @@ final class ShareMenuPhone {
     let memories: SwiftDataMemoryRecordRepository
     private let defaults: UserDefaults
     private let suite = "share-menu-\(UUID().uuidString)"
-    private lazy var inbox = ShareInbox(
-        store: store, sender: sender, defaults: defaults, isOnScreen: { [weak self] in self?.isOnScreen == true })
+    private(set) lazy var inbox = ShareInbox(
+        store: store, makeSender: { [weak self] in self?.openDatabase() }, defaults: defaults,
+        isOnScreen: { [weak self] in self?.isOnScreen == true })
     var isOnScreen = true
+    /// False from a restart until the phone is unlocked.
+    var canReadDatabase = true
+    private(set) var databaseOpenings = 0
+    /// The parcels iOS no longer starts the app for.
+    let stopped = Stopped()
+    final class Stopped: Sendable { let parcels = Mutex<Set<UUID>>([]) }
     /// The launch sweep takes the opened videos away while the app copies them, as a full phone would also stop it.
     var losesItsFiles = false
 
@@ -28,7 +36,8 @@ final class ShareMenuPhone {
                 service: "test.key.\(id)", group: ShareKey.item.group, accessible: ShareKey.item.accessible),
             door: ShareKeychainItem(
                 service: "test.door.\(id)", group: ShareKeychainItem.door.group,
-                accessible: ShareKeychainItem.door.accessible))
+                accessible: ShareKeychainItem.door.accessible),
+            stopWaking: { [stopped] parcel in _ = stopped.parcels.withLock { $0.insert(parcel) } })
         let container = try PaeoniaLocalStore(inMemory: true).container
         outbox = SwiftDataPendingSyncOperationRepository(container: container)
         memories = SwiftDataMemoryRecordRepository(container: container, mediaCache: nil)
@@ -39,6 +48,11 @@ final class ShareMenuPhone {
     func erase() {
         try? store.removeAll()
         defaults.removePersistentDomain(forName: suite)
+    }
+
+    private func openDatabase() -> CameraSender? {
+        databaseOpenings += 1
+        return canReadDatabase ? sender : nil
     }
 
     private var sender: CameraSender {
