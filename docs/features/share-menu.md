@@ -9,7 +9,7 @@ A person shares photos, videos, a link or a text from another app, picks Paeonia
 - A message holds four photos and videos, so more become several messages, in the order the other app hands them over (Photos uses the library's order, not the order they were picked). Each one becomes a story of its own, and all of them become one memory.
 - A link or a text goes only to chats. The title comes from the other app. The share menu never fetches the page, its title or its picture.
 - A link that comes with photos goes to the chats too, in a message before them, and the menu shows it. When only a story or Memories is ticked it stays out, and it dims in the menu. A text that comes with photos is left out, because it is often the other app's own words about the picture.
-- A video may run for a minute in a story and three minutes elsewhere. One that runs up to half a second over is cut. One file goes to every place, so with a story among them it is cut at a minute.
+- A video may run for a minute in a story and three minutes elsewhere. One that runs up to half a second over is cut, with its sound, because the partner's phone measures the file and shows nothing that is longer. One file goes to every place, so with a story among them it is cut at a minute.
 - A memory gets the photo's own day, or else the day it was shared, also when it was taken in later.
 - A Live Photo goes as its photo, and a GIF still moves in a chat.
 - An app can share a picture it has in memory, without a file. iOS then gives an archive of it, which the menu unpacks (`HandedPicture`).
@@ -26,7 +26,7 @@ iOS starts Paeonia only when a background download from the extension is done an
 
 Apple says that iOS doesn't start an app the person has swiped away in the app switcher (`URLSessionConfiguration.background(withIdentifier:)`). For a download from the extension it did: on 29 December 2026, on an iPhone 18 Pro with iOS 27.3, a link, a photo and a 90-second video were on the server 5 to 14 seconds after Send with Paeonia swiped away. A link was there after 5 seconds when Paeonia had been swiped away for four minutes. The text stays for that reason, but nobody has promised it. If it stops working, the menu notices when an earlier parcel has waited for more than a minute, and the parcel goes the next time Paeonia opens.
 
-When Paeonia opens, only the parcels that are queued already are cleared before the queue runs (`ShareInbox.clearQueued`). The tabs take in the rest, so a message written now doesn't wait for photos and films.
+When Paeonia opens, only the parcels that are queued already are cleared before the queue runs (`ShareInbox.clearQueued`). The tabs take in the rest, so a message written now doesn't wait for photos and films. They open on saved keys, which only read, and look for parcels again when the server has confirmed the keys.
 
 ## When something goes wrong
 
