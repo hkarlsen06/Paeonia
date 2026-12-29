@@ -15,6 +15,7 @@ extension MainTabView {
             }
         }
         .tabBarMinimizeBehavior(.never)
+        .laysOutTabBarAfterFold()
         .revealedAfterPassThrough(self)
         .paeoniaBanner(
             bannerCenter,
