@@ -42,7 +42,7 @@ final class StatusBarText {
     private func update() {
         anchors = anchors.filter { $0.value() != nil }
         let isDark = !isUnderCall && anchors.values.contains { $0()?.isInFront == true }
-        if isDark { show() } else { window?.isHidden = true }
+        if isDark { show() } else { hide() }
         guard !anchors.isEmpty else {
             watch?.cancel()
             watch = nil
@@ -71,6 +71,13 @@ final class StatusBarText {
             self.window = window
         }
         if window?.isHidden == true { window?.isHidden = false }
+    }
+
+    /// The next one is new. A window that was hidden while an iPhone Duo folded took the whole status bar away
+    /// when it showed again.
+    private func hide() {
+        window?.isHidden = true
+        window = nil
     }
 
     private final class PassiveWindow: UIWindow {
