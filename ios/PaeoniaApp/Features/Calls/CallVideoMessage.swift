@@ -32,6 +32,8 @@ final class CallVideoMessage {
     @ObservationIgnored private var take: URL?
     /// The screen went. A recording that finishes now becomes the take without playing.
     @ObservationIgnored private var isSuspended = false
+    /// The person closed the camera, so a recording that finishes now is deleted.
+    @ObservationIgnored private var isClosed = false
     /// Taken when the recording starts, so a privacy purge since then drops the take.
     @ObservationIgnored private var ticket = VideoPreparation.ticket()
     @ObservationIgnored private var clock: Task<Void, Never>?
@@ -105,6 +107,10 @@ final class CallVideoMessage {
                 phase = .ready
                 return
             }
+            guard !isClosed else {
+                try? FileManager.default.removeItem(at: file)
+                return
+            }
             take = file
             camera.stop()
             phase = .review
@@ -166,6 +172,7 @@ final class CallVideoMessage {
 
     /// The person closed the camera, which throws a take away.
     func close() {
+        isClosed = true
         suspend()
         discardTake()
     }
