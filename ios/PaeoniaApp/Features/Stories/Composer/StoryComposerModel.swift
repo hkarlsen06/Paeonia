@@ -212,6 +212,7 @@ final class StoryComposerModel {
     /// while a video is made ready, and the flashlight is on only in the viewfinder.
     func updateCamera(isAppActive: Bool) {
         self.isAppActive = isAppActive
+        previewPlayer.isOnScreen = isAppActive
         if hasUntoldFailure, isAppActive {
             hasUntoldFailure = false
             onPhotoFailed(true)
@@ -259,17 +260,7 @@ final class StoryComposerModel {
                 }
             }
         } else {
-            prepareTask = Task {
-                let data = try? await item.loadTransferable(type: Data.self)
-                guard !isClosed else { return }
-                isPreparing = false
-                if let data {
-                    setPhoto(data)
-                } else {
-                    onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
-                    updateCamera(isAppActive: isAppActive)
-                }
-            }
+            prepareTask = Task { await showPhoto { try? await item.loadTransferable(type: Data.self) } }
         }
     }
 
@@ -313,18 +304,21 @@ final class StoryComposerModel {
         if case .photoOnItsWay = media { true } else { false }
     }
 
-    private func setPhoto(_ data: Data) {
-        Task {
-            let image = await MemoryImageDecoding.downsample(data, maxPixelSize: StoryPhotoView.maxPixelSize)
-            guard !isClosed else { return }
-            guard let image else {
-                onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
-                updateCamera(isAppActive: isAppActive)
-                return
-            }
+    /// The shutter waits until the photo shows. A press before that took a photo with the resting camera,
+    /// and when it failed the chosen photo went with it.
+    func showPhoto(_ load: () async -> Data?) async {
+        isPreparing = true
+        let data = await load()
+        var image: UIImage?
+        if let data { image = await MemoryImageDecoding.downsample(data, maxPixelSize: StoryPhotoView.maxPixelSize) }
+        isPreparing = false
+        guard !isClosed else { return }
+        if let data, let image {
             media = .photo(data, preview: image)
-            updateCamera(isAppActive: isAppActive)
+        } else {
+            onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
         }
+        updateCamera(isAppActive: isAppActive)
     }
 
     /// Makes a recording ready to upload and keeps it as the video's original.

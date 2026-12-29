@@ -19,12 +19,21 @@ final class StoryLoopingPlayer {
         set { player.isMuted = newValue }
     }
 
+    /// Off while the person is on another screen or out of the app. The video waits without a sound, and
+    /// goes on when they are back.
+    var isOnScreen = true {
+        didSet {
+            guard looper != nil else { return }
+            if isOnScreen { player.play() } else { player.pause() }
+        }
+    }
+
     /// A new video starts with its sound on.
     func play(_ fileURL: URL) {
         stop()
         player.isMuted = false
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: fileURL))
-        player.play()
+        if isOnScreen { player.play() }
     }
 
     func stop() {
