@@ -139,7 +139,11 @@ nonisolated enum VideoTranscoder {
     /// app is in the background. `maxDurationMs` is the one the pieces were made with.
     @concurrent
     static func joiningPieces(_ file: URL, into directory: URL, maxDurationMs: Int) async throws -> PreparedVideo {
-        let outputURL = try await copyingTracks(of: AVURLAsset(url: file), into: directory)
+        let pieces = AVURLAsset(url: file)
+        // The last packet of sound ends a few milliseconds after the cut, and the partner's phone plays nothing that
+        // is longer than the limit.
+        let end = min(try await pieces.load(.duration), CMTime(value: CMTimeValue(maxDurationMs), timescale: 1_000))
+        let outputURL = try await copyingTracks(of: pieces, upTo: end, into: directory)
         let video = AVURLAsset(url: outputURL)
         guard let track = try await video.loadTracks(withMediaType: .video).first else {
             throw VideoTranscodeError.unreadable
@@ -148,16 +152,18 @@ nonisolated enum VideoTranscoder {
         let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
         return PreparedVideo(
             fileURL: outputURL, width: Int(size.width), height: Int(size.height),
-            // The last audio packet can end a few milliseconds after the cut.
-            durationMs: min(milliseconds(duration), maxDurationMs), byteSize: byteSize ?? 0
+            durationMs: milliseconds(duration), byteSize: byteSize ?? 0
         )
     }
 
-    private static func copyingTracks(of asset: sending AVAsset, into directory: URL) async throws -> URL {
+    private static func copyingTracks(
+        of asset: sending AVAsset, upTo end: CMTime = .positiveInfinity, into directory: URL
+    ) async throws -> URL {
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
             throw VideoTranscodeError.failed
         }
         session.shouldOptimizeForNetworkUse = true
+        session.timeRange = CMTimeRange(start: .zero, duration: end)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let outputURL = directory.appendingPathComponent("\(UUID().uuidString.lowercased()).mp4")
         do {

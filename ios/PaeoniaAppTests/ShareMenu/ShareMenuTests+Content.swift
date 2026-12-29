@@ -9,11 +9,11 @@ import UniformTypeIdentifiers
 /// queue.
 extension ShareMenuTests {
     /// The camera and the Photos editor stop a film a moment after the limit, and the last packet of sound ends later
-    /// still. The server's own limit is exact, so a film that says a millisecond more is never sent.
+    /// still. The partner's phone measures the file itself, and shows nothing that is longer than the limit.
     @Test(arguments: [
         (60.0, .story, 60_000), (60.3, .story, 60_000), (180.0, .justUs, 180_000), (180.3, .justUs, 180_000),
     ] as [(Double, SharedParcel.Place, Int)])
-    func aVideoAtTheLimitIsCutToIt(seconds: Double, place: SharedParcel.Place, limit: Int) async throws {
+    func aVideoAtTheLimitCanBePlayedByThePartner(seconds: Double, place: SharedParcel.Place, limit: Int) async throws {
         let phone = try ShareMenuPhone(account: account)
         defer { phone.erase() }
         try await phone.shareVideo(seconds: seconds, to: [place])
@@ -25,7 +25,13 @@ extension ShareMenuTests {
         #expect(video.0 == limit)
         let file = try #require(video.1)
         defer { try? FileManager.default.removeItem(at: file) }
-        #expect(abs(try await AVURLAsset(url: file).load(.duration).seconds * 1_000 - Double(limit)) < 100)
+        try await EncryptedMediaPlayback.validateVideo(
+            at: file,
+            metadata: EncryptedMediaMetadata(
+                mimeType: "video/mp4", fileExtension: "mp4", width: 160, height: 120, durationMs: limit),
+            for: MediaFileIdentity(
+                id: UUID(), ownerUserID: account.userID, parentID: UUID(), reserveOperationID: UUID(),
+                purpose: place == .story ? "story_photo" : "thread_message", mediaType: "video"))
     }
 
     /// It may wait past midnight, or for weeks when the subscription lapses.
