@@ -64,12 +64,22 @@ struct ShowBusyFocusFilter: SetFocusFilterIntent {
     private static let saidBusyKey = "talk-status.focus-said-busy"
 
     /// iOS can't run the filter while Paeonia is closed, so the app asks as it opens what a Focus says now, and
-    /// saves it if this phone last said something else. The first time it always saves: the default was
-    /// busy before 1.2.0, so a restart showed people as busy for 12 hours. A busy the person set by hand
-    /// stays (`StoredTalkStatus.keepsStatus`).
+    /// saves it if this phone last said something else. A busy the person set by hand stays
+    /// (`StoredTalkStatus.keepsStatus`).
     static func catchUp() async {
         let filter = (try? await current) ?? Self()
-        guard UserDefaults.standard.object(forKey: saidBusyKey) as? Bool != (filter.showsBusy == true) else { return }
+        let isBusy = filter.showsBusy == true
+        guard missed(isBusy: isBusy, lastSaid: UserDefaults.standard.object(forKey: saidBusyKey) as? Bool) else {
+            UserDefaults.standard.set(isBusy, forKey: saidBusyKey)
+            return
+        }
         _ = try? await filter.perform()
+    }
+
+    /// The first time, only "free" is saved. The default was busy before 1.2.0, so a restart showed people as
+    /// busy for 12 hours. A busy may be one the person has turned off since the Focus began.
+    nonisolated static func missed(isBusy: Bool, lastSaid: Bool?) -> Bool {
+        guard let lastSaid else { return !isBusy }
+        return lastSaid != isBusy
     }
 }

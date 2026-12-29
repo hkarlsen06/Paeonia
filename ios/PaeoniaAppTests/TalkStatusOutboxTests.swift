@@ -61,4 +61,12 @@ struct TalkStatusOutboxTests {
     @Test func aFocusFilterNobodySetDoesNotSayBusy() {
         #expect(ShowBusyFocusFilter().showsBusy == nil)
     }
+
+    /// Someone can turn busy off by hand while the Focus runs, and 1.1 kept no note of what the Focus said.
+    @Test func theFirstLookAtAFocusNeverTurnsBusyOn() {
+        #expect(!ShowBusyFocusFilter.missed(isBusy: true, lastSaid: nil))
+        #expect(ShowBusyFocusFilter.missed(isBusy: false, lastSaid: nil))
+        #expect(ShowBusyFocusFilter.missed(isBusy: true, lastSaid: false))
+        #expect(!ShowBusyFocusFilter.missed(isBusy: true, lastSaid: true))
+    }
 }
