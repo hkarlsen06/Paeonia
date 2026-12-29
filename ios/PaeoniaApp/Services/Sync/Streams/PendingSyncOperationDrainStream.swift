@@ -387,7 +387,8 @@ nonisolated extension PendingSyncOperationDrainStream {
         // iOS drops the connection of an app it pauses, which says nothing about the network. So the
         // write goes again at once, not up to a minute after the person is back.
         let wasCutOff = stintNow != stint && Self.isNetworkDown(error)
-        var failure = PendingSyncFailure(error)
+        var failure = error is OperationDeadlineExceeded
+            ? PendingSyncFailure(kind: .noAnswer, description: error.logDescription) : PendingSyncFailure(error)
         failure.timedOut = timedOutInFront
         try await recordRetryOrTerminalFailure(
             operation: operation,

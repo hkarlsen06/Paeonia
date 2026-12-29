@@ -84,8 +84,10 @@ nonisolated enum PendingSyncFailureKind: String, Sendable {
     case uploading
     /// The server or a time limit ended an upload that was still sending (`UploadCutShort`).
     case cutShort
-    /// Anything that may happen on a working connection, such as a server error,
-    /// a refusal or a timeout.
+    /// The server can't be reached or answers too late, which says nothing about the write. The phone may still
+    /// have a connection, so screens don't blame it.
+    case noAnswer
+    /// Anything that may happen on a working connection, such as a server error or a refusal.
     case other
 
     var waitsForAccess: Bool { self == .awaitingAccess || self == .interrupted }
@@ -105,6 +107,10 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     /// An earlier try may have reached the server, so this one counts.
     var keepsAttempt = false
 
+    private static let withoutAnswer: Set<URLError.Code> = [
+        .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed
+    ]
+
     init(kind: PendingSyncFailureKind, description: String, timedOut: Bool = false) {
         self.kind = kind
         self.description = description
@@ -114,8 +120,10 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     init(_ error: any Error) {
         kind = if error is UploadCutShort {
             .cutShort
+        } else if PaeoniaFailure(error) == .offline {
+            .offline
         } else {
-            PaeoniaFailure(error) == .offline ? .offline : .other
+            (error as? URLError).map { Self.withoutAnswer.contains($0.code) } == true ? .noAnswer : .other
         }
         description = error.logDescription
     }
@@ -191,7 +199,7 @@ extension PendingSyncOperationSnapshot {
     /// The last try failed on what may be a working connection. A write that
     /// waits behind an earlier one and a phone with no connection do not count.
     nonisolated var failedWhileOnline: Bool {
-        lastFailureKind == .other || lastFailureKind == .cutShort
+        lastFailureKind == .other || lastFailureKind == .noAnswer || lastFailureKind == .cutShort
     }
 
     /// What the person sent after this write waits for it, so everything arrives in the order it was sent. That ends
@@ -203,7 +211,7 @@ extension PendingSyncOperationSnapshot {
         // That can take hours.
         case .tooManyRequests: false
         // Nil is a write that is new, is sending now, or was sending when the app closed.
-        case .uploading, .cutShort, .offline, .waiting, .awaitingAccess, .interrupted, nil: true
+        case .uploading, .cutShort, .offline, .noAnswer, .waiting, .awaitingAccess, .interrupted, nil: true
         }
     }
 

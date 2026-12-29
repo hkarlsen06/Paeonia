@@ -87,6 +87,10 @@ struct BackgroundUploadTests {
         case .timedOut:
             phone.carrier.finish(film, .stored("kg2storage-id"))
             try await phone.fail(film, URLError(.timedOut), retryAt: .distantFuture)
+        case .timedOutAfterLostConnections:
+            phone.carrier.finish(film, .stored("kg2storage-id"))
+            for _ in 1...3 { try await phone.fail(film, URLError(.networkConnectionLost), retryAt: Date()) }
+            try await phone.fail(film, URLError(.timedOut), retryAt: .distantFuture)
         case .offline:
             phone.carrier.finish(film, .stored("kg2storage-id"))
             try await phone.fail(film, URLError(.notConnectedToInternet), retryAt: .distantFuture)
@@ -647,7 +651,7 @@ struct UploadPaceTests {
 }
 
 private enum Stop: CaseIterable {
-    case closedWhileSending, interrupted, timedOut, offline
+    case closedWhileSending, interrupted, timedOut, timedOutAfterLostConnections, offline
 }
 
 private enum Wait: CaseIterable {
