@@ -35,6 +35,10 @@ nonisolated protocol PendingSyncOperationHandling: Sendable {
     /// copy. An uncertain delivery must not overwrite another draft.
     func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
 
+    /// The same for a write that gives up because its files don't get through. The server has nothing of it, since
+    /// `send` hands in the write itself only when all of them are there. Does the same by default.
+    func recoverUnsent(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
+
     /// The drain saved that `operation` succeeded, so it is never sent again. Delete
     /// files that only a replay needed. Until now, a crash replays the send, which
     /// still needs them. Does nothing by default.
@@ -82,6 +86,10 @@ nonisolated extension PendingSyncOperationHandling {
         guard showsGivenUpWrites else { return false }
         await gaveUp(on: operation, context: context)
         return true
+    }
+
+    func recoverUnsent(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await recoverUnconfirmed(operation, context: context)
     }
 
     nonisolated func timeLimit(for _: PendingSyncOperationSnapshot) -> Duration? { nil }

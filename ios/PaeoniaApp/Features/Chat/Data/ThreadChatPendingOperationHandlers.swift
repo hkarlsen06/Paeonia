@@ -92,6 +92,16 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
         await recoverChatMessage(operation, context: context, in: cache)
     }
 
+    func recoverUnsent(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        guard await recoverChatMessage(operation, neverArrived: true, context: context, in: cache) else { return false }
+        if let payload = operation.requestData.flatMap({
+            try? JSONDecoder().decode(CreateChatThreadPayload.self, from: $0)
+        }), await cache.threadID(of: payload.subject, coupleID: payload.coupleID, owner: operation.ownerUserID) == nil {
+            try? await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
+        }
+        return true
+    }
+
     func gaveUp(on operation: PendingSyncOperationSnapshot, context _: SyncContext) async {
         await markChatMessageFailed(operation, cache: cache)
         await ThreadChatSendAttachments.evictFinishedUploads(
@@ -209,8 +219,9 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
         if operation.hasMissedItsDay() {
             return try await refuseChatMessage(operation, Self.missedItsDay, context: context, in: cache)
         }
-        let cachedThreadID = await cache.summaries(ownerUserID: operation.ownerUserID)
-            .first(where: { $0.subject == payload.subject && $0.coupleID == payload.coupleID })?.threadID
+        let cachedThreadID = await cache.threadID(
+            of: payload.subject, coupleID: payload.coupleID, owner: operation.ownerUserID
+        )
         guard let threadID = payload.threadID ?? cachedThreadID else {
             return .retry(after: nil)
         }
@@ -253,6 +264,10 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
 
     func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
         await recoverChatMessage(operation, context: context, in: cache)
+    }
+
+    func recoverUnsent(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await recoverChatMessage(operation, neverArrived: true, context: context, in: cache)
     }
 
     func gaveUp(on operation: PendingSyncOperationSnapshot, context _: SyncContext) async {
@@ -353,6 +368,12 @@ private extension ChatSendHandling {
         )
         if isTakenBack { await imageCache?.evict(mediaAssetIDs: mediaAssetIDs) }
         LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
+    }
+}
+
+private extension ThreadChatCaching {
+    func threadID(of subject: ThreadChatSubject, coupleID: UUID, owner: UUID) -> UUID? {
+        summaries(ownerUserID: owner).first { $0.subject == subject && $0.coupleID == coupleID }?.threadID
     }
 }
 

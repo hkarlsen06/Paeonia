@@ -326,7 +326,7 @@ nonisolated extension PendingSyncOperationDrainStream {
 
     private func recoverUnconfirmed(
         _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling,
-        context: SyncContext, message: String
+        context: SyncContext, message: String, isUnsent: Bool = false
     ) async throws {
         let store = context.pendingOperationStore
         guard try await store.isSending(operation) else { return }
@@ -336,7 +336,11 @@ nonisolated extension PendingSyncOperationDrainStream {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
             return
         }
-        let recovered = await handler.recoverUnconfirmed(operation, context: context)
+        let recovered = if isUnsent {
+            await handler.recoverUnsent(operation, context: context)
+        } else {
+            await handler.recoverUnconfirmed(operation, context: context)
+        }
         guard try await store.isSending(operation) else { return }
         guard !Task.isCancelled, (try? access?.identify()) == identity else {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
@@ -532,7 +536,8 @@ nonisolated extension PendingSyncOperationDrainStream {
         ) {
             if access != nil {
                 return try await recoverUnconfirmed(
-                    operation, handler: handler, context: context, message: failure.description
+                    operation, handler: handler, context: context, message: failure.description,
+                    isUnsent: failure.kind == .cutShort
                 )
             }
             await handler.gaveUp(on: operation, context: context)

@@ -286,6 +286,28 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [text])
     }
 
+    /// Its file never got there, so the partner can't have opened it.
+    @Test func aViewOncePhotoThatNeverArrivedShowsAsNotSent() async throws {
+        let phone = try Phone()
+        let photo = try await phone.sendPhotos(1, viewOnce: true)
+        try await phone.cutOffThreeTimes(photo)
+
+        #expect(try await phone.queued(photo) == nil)
+        #expect(await phone.shownDeliveries() == [.failed])
+    }
+
+    /// The first message makes the chat, so the ones behind it have nowhere to go without it.
+    @Test func aFirstMessageThatGivesUpDoesNotLeaveTheNextOnesWaiting() async throws {
+        let phone = try Phone()
+        let film = try await phone.startChat()
+        let text = try await phone.sendText(inNewChat: true)
+        try await phone.cutOffThreeTimes(film)
+
+        #expect(try await phone.queued(text) == nil)
+        #expect(await phone.shownDeliveries() == [.failed, .failed])
+        #expect(await phone.gateway.arrived.isEmpty)
+    }
+
     /// A connection that keeps breaking off makes iOS send the file over and over. That stops at a limit, so one film
     /// can't use up the mobile data. What the person tries again starts a new count.
     @Test func aFilmThatKeepsBreakingOffStopsAtItsDataLimit() async throws {
@@ -461,6 +483,7 @@ private struct Phone {
     let transfers: UploadTransfers
     let store: EncryptedMediaUploadStore
     let session: SyncSession
+    private let chat = InMemoryThreadChatCache()
     private let local: PaeoniaLocalStore
     private let directory: URL
     private let drain: PendingSyncOperationDrainStream
@@ -499,9 +522,8 @@ private struct Phone {
         let alice = server.alice
         drain = PendingSyncOperationDrainStream(
             handlers: [
-                SendChatMessageOperationHandler(
-                    gateway: gateway, cache: InMemoryThreadChatCache(), mediaUploadService: uploads
-                )
+                CreateChatThreadOperationHandler(gateway: gateway, cache: chat, mediaUploadService: uploads),
+                SendChatMessageOperationHandler(gateway: gateway, cache: chat, mediaUploadService: uploads)
             ],
             access: PendingSyncAccess { try alice.requireOnlineIdentity() },
             transfers: transfers,
@@ -537,6 +559,20 @@ private struct Phone {
             .first { $0.operation.id == id }
     }
 
+    func shownDeliveries() async -> [ThreadChatDelivery] {
+        await chat.messages(ownerUserID: server.ownerUserID, subjectID: ThreadChatSubject.couple.id).map(\.delivery)
+    }
+
+    /// The server ends the upload before the whole file is there, until the message gives up.
+    func cutOffThreeTimes(_ id: UUID) async throws {
+        for _ in 1...3 {
+            try await push(.manualRefresh)
+            clock.advance(by: 300)
+            carrier.finish(id, .refused(status: 408, body: ""))
+            try await push()
+        }
+    }
+
     /// Leaves the write as a send that failed does.
     func fail(_ id: UUID, _ error: any Error, retryAt date: Date) async throws {
         try await outbox.markSending(clientOperationID: id, at: Date())
@@ -554,18 +590,22 @@ private struct Phone {
         )
     }
 
-    func sendText() async throws -> UUID {
-        try await send(body: "After the film")
+    func sendText(inNewChat: Bool = false) async throws -> UUID {
+        try await send(body: "After the film", inNewChat: inNewChat)
     }
 
     func sendVoice() async throws -> UUID {
-        try await send(voice: ThreadChatVoicePayload(
-            messageID: UUID(), data: MediaUploadStub.recording, durationMs: 900,
-            reserveOperation: operation(), finalizeOperation: operation()
+        try await send(voice: voice())
+    }
+
+    /// The first message of a chat, with a recording.
+    func startChat() async throws -> UUID {
+        try await enqueue(.createChatThreadWithMessage, CreateChatThreadPayload(
+            subject: .couple, coupleID: server.coupleID, body: "", voice: voice()
         ))
     }
 
-    func sendPhotos(_ count: Int) async throws -> UUID {
+    func sendPhotos(_ count: Int, viewOnce: Bool = false) async throws -> UUID {
         let photo = try EncryptedMediaTests.photo()
         return try await send(attachments: ThreadChatAttachmentsPayload(
             messageID: UUID(),
@@ -575,7 +615,7 @@ private struct Phone {
                     reserveOperation: operation(), finalizeOperation: operation()
                 )
             }
-        ))
+        ), viewOnce: viewOnce)
     }
 
     /// A sealed file that says it has this size, without its bytes.
@@ -612,18 +652,28 @@ private struct Phone {
         SyncClientOperation(clientID: clientID, clientSequence: clock.next(), localCreatedAt: Date())
     }
 
+    private func voice() -> ThreadChatVoicePayload {
+        ThreadChatVoicePayload(
+            messageID: UUID(), data: MediaUploadStub.recording, durationMs: 900,
+            reserveOperation: operation(), finalizeOperation: operation()
+        )
+    }
+
     private func send(
-        body: String = "", voice: ThreadChatVoicePayload? = nil, attachments: ThreadChatAttachmentsPayload? = nil
+        body: String = "", voice: ThreadChatVoicePayload? = nil, attachments: ThreadChatAttachmentsPayload? = nil,
+        viewOnce: Bool = false, inNewChat: Bool = false
     ) async throws -> UUID {
+        try await enqueue(.sendThreadMessage, SendChatMessagePayload(
+            subject: .couple, coupleID: server.coupleID, threadID: inNewChat ? nil : UUID(), body: body,
+            voice: voice, attachments: attachments, viewOnce: viewOnce
+        ))
+    }
+
+    private func enqueue(_ kind: SyncPendingOperationKind, _ payload: some Encodable) async throws -> UUID {
         let operation = operation()
         try await outbox.enqueue(PendingSyncOperationRequest(
-            ownerUserID: server.ownerUserID, operation: operation, operationKind: .sendThreadMessage,
-            idempotencyScope: "chat",
-            requestData: try JSONEncoder().encode(SendChatMessagePayload(
-                subject: .couple, coupleID: server.coupleID, threadID: UUID(), body: body,
-                voice: voice, attachments: attachments
-            )),
-            coupleID: server.coupleID
+            ownerUserID: server.ownerUserID, operation: operation, operationKind: kind, idempotencyScope: "chat",
+            requestData: try JSONEncoder().encode(payload), coupleID: server.coupleID
         ))
         return operation.id
     }
