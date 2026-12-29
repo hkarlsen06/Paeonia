@@ -8,9 +8,11 @@ extension CameraSender {
 
     /// Queues everything in the parcel in one save, or nothing. `token` is from before the parcel was opened.
     func send(
-        _ opened: OpenedParcel, from account: Account, token: LocalPrivacyWriteGuard.Token, now: Date = .now
+        _ opened: OpenedParcel, from account: Account, token: LocalPrivacyWriteGuard.Token
     ) async throws -> Saved {
         let shared = opened.parcel
+        // A memory without a date of its own gets the day the person shared it, also when it had to wait.
+        let now = shared.sharedAt
         let pictures = opened.media.map {
             Picture(media: $0, words: "", accessibilityText: "", account: account, token: token)
         }
@@ -62,8 +64,15 @@ extension CameraSender {
         let size = ThreadChatAttachmentStaging.maximumAttachments
         for start in stride(from: 0, to: pictures.count, by: size) {
             var attachments: [ThreadChatAttachment] = []
-            for picture in pictures[start..<min(start + size, pictures.count)] {
-                let attachment = try await ThreadChatAttachment.fromShareMenu(picture.media)
+            for index in start..<min(start + size, pictures.count) {
+                let attachment: ThreadChatAttachment
+                if let small = parcel.smallPhotos[index] {
+                    attachment = small
+                } else {
+                    attachment = try await ThreadChatAttachment.fromShareMenu(pictures[index].media)
+                }
+                // A GIF or a video has a file, and each message needs its own.
+                if attachment.localBytes != nil { parcel.smallPhotos[index] = attachment }
                 attachments.append(attachment)
                 parcel.attachments.append(attachment)
             }
@@ -105,8 +114,10 @@ private extension ThreadChatAttachment {
     }
 }
 
-/// Gives the writes of one parcel the ids the share menu fixed when the person tapped Send. Taking the same
-/// parcel in twice then makes the same writes, which the outbox and the server know from before.
+/// Gives the writes of one parcel ids that come from the parcel's own. When the app closes right after it has queued
+/// a parcel, it finds them in the outbox and doesn't queue it again. The server can't stand in for that: the ids of
+/// messages, stories, memories and files are new each time, so it refuses a second write but doesn't know it as the
+/// first one, and the person would see it as not sent.
 final class ShareMenuOperations: SyncClientOperationProviding {
     private let parcel: UUID
     private let madeAt: Date?

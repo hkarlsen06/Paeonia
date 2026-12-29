@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// What arrives of a film and of a link beside a picture.
+/// What arrives of a film, a memory and a link beside a picture.
 extension ShareMenuTests {
     /// The camera and the Photos editor stop a film a moment after the limit, and the last packet of sound ends later
     /// still. The server's own limit is exact, so a film that says a millisecond more is never sent.
@@ -23,6 +23,17 @@ extension ShareMenuTests {
         let file = try #require(video.1)
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(abs(try await AVURLAsset(url: file).load(.duration).seconds * 1_000 - Double(limit)) < 100)
+    }
+
+    /// It may wait past midnight, or for weeks when the subscription lapses.
+    @Test func aMemoryGetsTheDayItWasShared() async throws {
+        let phone = try ShareMenuPhone(account: account)
+        defer { phone.erase() }
+        let shared = Date.now.addingTimeInterval(-3 * 86_400)
+        try await phone.share(photos: 1, to: [.memories], at: shared)
+        #expect(await phone.takeIn())
+        let memories = try await phone.memories.load(ownerUserID: account.userID)
+        #expect(memories.map(\.snapshot.memoryDate) == [MemoryTimeline.localDateString(for: shared)])
     }
 
     @Test func aLinkBesideAPictureGoesToTheChatsBeforeIt() async throws {

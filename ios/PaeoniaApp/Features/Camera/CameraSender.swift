@@ -40,6 +40,8 @@ struct CameraSender {
         var attachments: [ThreadChatAttachment] = []
         var uploads: [MemoryQueuedUpload] = []
         var videos: [URL] = []
+        /// Photos from the share menu, small enough for a chat, by their place in the parcel. Every chat gets the same.
+        var smallPhotos: [Int: ThreadChatAttachment] = [:]
 
         func deleteFiles() {
             ThreadChatMediaFiles.delete(attachments)
