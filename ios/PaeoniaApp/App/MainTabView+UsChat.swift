@@ -31,18 +31,23 @@ extension MainTabView {
         Task {
             let question = await question()
             defer { usChat.isOpening = false }
-            guard selection.wrappedValue == .us else { return }
+            guard isUsInFront else { return }
             updateDailyChatBanner(for: question)
             guard let question else { return }
             withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { usChat.hidesTabBar = true }
             await dailyChallengeViewModel.prepareChat(for: question, focusesNewest: focusesNewest)
             await Task.yield()
             // The person can have gone to another tab from a notification meanwhile.
-            guard selection.wrappedValue == .us else { return usChat.hidesTabBar = false }
+            guard isUsInFront else { return usChat.hidesTabBar = false }
             // One chat never stands open in both tabs.
             if dailyChatQuestion?.questionID == question.questionID { dailyChatQuestion = nil }
             usChat.question = question
         }
+    }
+
+    /// The person is still on Us itself, and not on You or the drawing over it.
+    private var isUsInFront: Bool {
+        selection.wrappedValue == .us && !models.youPage.isOpen && !widgetDrawingPresented.wrappedValue
     }
 
     /// Us with the question's chat pushed over it.
