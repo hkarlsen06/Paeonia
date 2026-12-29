@@ -272,7 +272,7 @@ private struct SharePreview: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             if !media.isEmpty { strip }
-            if let text { card(text).opacity(textGoes ? 1 : 0.5).accessibilityHidden(!textGoes) }
+            if let text { card(text).opacity(textGoes ? 1 : 0.5).disabled(!textGoes) }
         }
     }
 
