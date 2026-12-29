@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// While there are unsaved edits the back button steps aside for Cancel, so a
 /// stray swipe can never throw away a new name or photo. Save sits under the name
-/// field, since it saves only the name and photo. The You tab shows the banner
+/// field, since it saves only the name and photo. The tabs show the banner
 /// for the result, so it still appears if the user has moved on.
 struct ProfileSettingsView: View {
     let editor: ProfileEditorViewModel
@@ -69,8 +69,8 @@ struct ProfileSettingsView: View {
     }
 
     /// Edits or a photo still loading keep the user here until they save or
-    /// cancel. A running save does not: it finishes on its own and the You tab
-    /// shows how it went.
+    /// cancel. A running save does not: it finishes on its own and the tabs
+    /// show how it went.
     private var holdsUnsavedEdits: Bool {
         (editor.draft.hasChanges || editor.isLoadingPhoto) && !editor.isSaving
     }

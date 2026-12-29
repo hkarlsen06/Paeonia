@@ -43,21 +43,16 @@ struct SettingsView: View {
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
     /// The row for this person's mark in the board games.
     let markRow: SettingsMarkRow?
+    private let editors: SettingsEditors
     private let problemReports: ProblemReportViewModel
     private let privacySafetyService: (any PrivacySafetyServicing)?
     private let privacyOperationProvider: (any SyncClientOperationProviding)?
     private let adminGateway: (any AdminGateway)?
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.scenePhase) private var scenePhase
     /// A screen opened from a photo in the couple header.
     @State private var headerDestination: HeaderDestination?
 
-    /// Lives here rather than on the profile screen, so a save keeps its state
-    /// and still reports back after the user leaves that screen.
-    @State private var profileEditor = ProfileEditorViewModel()
-    /// Owned here for the same reason: a nickname save still reports after the screen closes.
-    @State private var nicknameEditor: PartnerNicknameEditorModel
-    /// Lives here, like the profile editor, so a link that is running keeps its state
+    /// Lives here, so a link that is running keeps its state
     /// while the profile screen redraws. Nil when there is no Apple or Google
     /// account to manage, and the profile screen then hides the sign-in methods.
     @State private var signInMethods: SignInMethodsViewModel?
@@ -93,6 +88,7 @@ struct SettingsView: View {
             { _, _ in false },
         onPurchasesRestored: @escaping @MainActor @Sendable () async -> Void = {},
         markRow: SettingsMarkRow? = nil,
+        editors: SettingsEditors,
         problemReports: ProblemReportViewModel,
         privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
         privacyOperationProvider: (any SyncClientOperationProviding)? = nil
@@ -119,15 +115,13 @@ struct SettingsView: View {
         self.onUpdateProfile = onUpdateProfile
         self.onPurchasesRestored = onPurchasesRestored
         self.markRow = markRow
+        self.editors = editors
         self.problemReports = problemReports
         self.privacySafetyService = privacySafetyService
         _signInMethods = State(initialValue: SignInMethodsViewModelFactory.makeDefault())
         self.privacyOperationProvider = privacyOperationProvider
         self.adminGateway = adminGateway
         _adminAccess = State(initialValue: AdminAccessModel(gateway: adminGateway))
-        _nicknameEditor = State(
-            initialValue: PartnerNicknameEditorModel(gateway: PartnerNicknameGatewayFactory.makeDefault())
-        )
         _viewModel = State(
             initialValue: viewModel ?? SettingsViewModel(userID: currentUserID?.uuidString)
         )
@@ -193,7 +187,7 @@ struct SettingsView: View {
             case .profile:
                 profileScreen
             case .partnerNickname:
-                PartnerNicknameSettingsRow.destination(editor: nicknameEditor, partner: partner)
+                PartnerNicknameSettingsRow.destination(editor: editors.nickname, partner: partner)
             }
         }
         .task {
@@ -218,30 +212,6 @@ struct SettingsView: View {
         // change reaches the Subscription row and the Subscription screen.
         .task {
             await viewModel.observeSubscriptionDetails()
-        }
-        // The notices come from screens pushed on top of this one, but this view
-        // owns the view model and stays alive underneath them, so the banner keeps
-        // working from here.
-        .onChange(of: viewModel.notice) { _, notice in
-            guard let notice else {
-                return
-            }
-            showBanner(for: notice)
-            viewModel.dismissNotice()
-        }
-        .onChange(of: profileEditor.event) { _, event in
-            guard let event else {
-                return
-            }
-            showBanner(for: event)
-            profileEditor.consumeEvent()
-        }
-        .onChange(of: nicknameEditor.event) { _, event in
-            guard let event else {
-                return
-            }
-            bannerCenter.show(event.banner, for: .partnerContent)
-            nicknameEditor.consumeEvent()
         }
     }
 }
@@ -322,7 +292,7 @@ extension SettingsView {
 
     private var profileScreen: some View {
         ProfileSettingsView(
-            editor: profileEditor,
+            editor: editors.profile,
             savedDisplayName: currentDisplayName,
             customProfilePhotoAssetID: currentCustomProfilePhotoAssetID,
             providerProfilePhotoAssetID: currentProviderProfilePhotoAssetID,
@@ -356,7 +326,7 @@ extension SettingsView {
 
     private var relationshipSection: some View {
         SettingsRelationshipSection(
-            nicknameRow: partner.map { PartnerNicknameSettingsRow(editor: nicknameEditor, partner: $0) },
+            nicknameRow: partner.map { PartnerNicknameSettingsRow(editor: editors.nickname, partner: $0) },
             relationshipDateRow: RelationshipDateSettingsRow(
                 relationshipStartedOn: relationshipStartedOn,
                 isSaving: milestoneIsSaving,
@@ -403,94 +373,13 @@ extension SettingsView {
     }
 }
 
-// MARK: - Notices
-
-extension SettingsView {
-    private func showBanner(for event: ProfileEditorViewModel.Event) {
-        switch event {
-        case .saved:
-            bannerCenter.show(
-                .info(
-                    title: String(localized: .settingsProfileSavedTitle),
-                    message: String(localized: .settingsProfileSavedMessage(partnerName)),
-                    systemImage: "person.crop.circle.fill"
-                ), for: .partnerContent
-            )
-        case .saveFailed:
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .settingsProfileSaveFailedTitle),
-                    message: String(localized: .settingsProfileSaveFailedMessage)
-                )
-            )
-        case .photoLoadFailed:
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .settingsProfilePhotoLoadFailedTitle),
-                    message: String(localized: .settingsProfilePhotoLoadFailedMessage)
-                )
-            )
-        }
-    }
-
-    private func showBanner(for notice: SettingsViewModel.Notice) {
-        switch notice {
-        case let .saveFailed(setting):
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .settingsNotificationsSaveErrorTitle),
-                    message: String(localized: .settingsNotificationsSaveErrorMessage)
-                ),
-                for: .notificationSetting(setting)
-            )
-        case .leaveFailed:
-            bannerCenter.show(.error(message: String(localized: .pairingUnpairFailed)), for: .leaveRelationship)
-        case .purchasesRestored:
-            bannerCenter.show(
-                .info(
-                    title: String(localized: .settingsPurchasesRestoredTitle),
-                    message: String(localized: .settingsPurchasesRestoredMessage), systemImage: "arrow.clockwise"
-                )
-            )
-        case .noPurchasesToRestore:
-            bannerCenter.show(
-                .info(
-                    title: String(localized: .settingsPurchasesNoneTitle),
-                    message: String(localized: .settingsPurchasesNoneMessage), systemImage: "arrow.clockwise"
-                )
-            )
-        case let .restorePurchasesFailed(failure):
-            bannerCenter.show(.error(
-                title: String(localized: .settingsPurchasesFailedTitle),
-                message: String(localized: failure.restorePurchasesMessage),
-                timing: .forFailure(failure)
-            ))
-        case .purchaseLinkedToAnotherAccount:
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .settingsPurchasesLinkedElsewhereTitle),
-                    message: String(localized: .settingsPurchasesLinkedElsewhereMessage),
-                    timing: .untilDismissed
-                )
-            )
-        }
-    }
-}
-
 #Preview {
     NavigationStack {
         SettingsView(
             locationViewModel: LocationMapViewModel(), partnerName: "Oda", ownAccess: .appStoreSubscription,
-            problemReports: ProblemReportViewModel()
+            editors: SettingsEditors(), problemReports: ProblemReportViewModel()
         )
     }
     .environment(PaeoniaBannerCenter())
     .preferredColorScheme(.dark)
-}
-
-private extension PaeoniaFailure {
-    /// Only a phone without a connection is told to check it.
-    var restorePurchasesMessage: LocalizedStringResource {
-        self == .offline ? .commonOfflineMessage : .commonActionFailedMessage
-    }
 }

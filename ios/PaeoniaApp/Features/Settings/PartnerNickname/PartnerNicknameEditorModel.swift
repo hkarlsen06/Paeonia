@@ -2,8 +2,8 @@ import Observation
 
 /// The state and async work behind the nickname screen.
 ///
-/// The You tab owns one instance, so a save keeps running and still reports back if the person
-/// leaves the screen. The saved nickname stays upstream in the access snapshot, which the server
+/// The tabs own one instance (`SettingsEditors`), so a save keeps running and still reports back if
+/// the person leaves the screen. The saved nickname stays upstream in the access snapshot, which the server
 /// pushes live. This model only holds what the person has typed.
 @Observable
 final class PartnerNicknameEditorModel {

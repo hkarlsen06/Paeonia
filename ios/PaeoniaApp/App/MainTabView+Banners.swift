@@ -2,7 +2,7 @@ import SwiftUI
 
 extension MainTabView {
     func followingTabBanners(on content: some View) -> some View {
-        followingStories(on: content)
+        followingStories(on: content.background { settingsBanners })
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
@@ -42,6 +42,19 @@ extension MainTabView {
                     startedAt: messageNoticeStartedAt
                 )
             }
+    }
+
+    private var settingsBanners: some View {
+        SettingsBannerObserver(
+            viewModel: models.settings(userID: identity.currentUserID),
+            editors: settingsEditors,
+            partnerName: dailyChallengeParticipants.partnerName,
+            bannerCenter: bannerCenter
+        )
+    }
+
+    var settingsEditors: SettingsEditors {
+        models.settingsEditors.editors(userID: identity.currentUserID, coupleID: identity.coupleID)
     }
 
     private func followingStories(on content: some View) -> some View {

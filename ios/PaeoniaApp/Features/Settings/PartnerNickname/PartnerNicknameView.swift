@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// While there are unsaved edits the back button steps aside for Cancel, like the profile screen, so a
 /// stray swipe never throws away typed text. Save sits at the bottom within thumb reach, under the
-/// keyboard while it is open, so Return saves too. The You tab shows the banner for the result, so it
+/// keyboard while it is open, so Return saves too. The tabs show the banner for the result, so it
 /// still appears if the person has moved on.
 struct PartnerNicknameView: View {
     let editor: PartnerNicknameEditorModel

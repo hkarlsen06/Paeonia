@@ -41,7 +41,7 @@ extension MainTabView {
                 for: .notificationSetting(setting)
             )
         } else {
-            // The card is back. The You tab shows the same banner if it is loaded, so drop its notice.
+            // The card is back. `SettingsBannerObserver` would show the same banner, so drop its notice.
             bannerCenter.show(
                 .error(
                     title: String(localized: .settingsNotificationsSaveErrorTitle),

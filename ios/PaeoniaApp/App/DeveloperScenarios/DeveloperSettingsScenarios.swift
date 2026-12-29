@@ -7,6 +7,14 @@
     /// Privacy and safety shows the Flirt switch from the topics, here with a yes given.
     @State private var topics = DeveloperTopicsFixture.viewModel(consented: true)
     @State private var problemReports = ProblemReportViewModel()
+    @State private var editors = SettingsEditors()
+    @State private var settings: SettingsViewModel
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+
+    init(scenario: DeveloperScenario) {
+      self.scenario = scenario
+      _settings = State(initialValue: Self.settingsViewModel(for: scenario))
+    }
 
     var body: some View {
       switch scenario {
@@ -62,7 +70,7 @@
       default:
         NavigationStack {
           SettingsView(
-            viewModel: settingsViewModel,
+            viewModel: settings,
             currentUserID: DeveloperScenarioFixture.currentUserID,
             currentDisplayName: "Alex",
             partnerUserID: DeveloperScenarioFixture.partnerUserID,
@@ -71,17 +79,23 @@
             locationViewModel: locationViewModel,
             partnerName: "Robin",
             ownAccess: partnerPays ? .nothing : .appStoreSubscription,
+            editors: editors,
             problemReports: problemReports,
             privacySafetyService: nil,
             privacyOperationProvider: DeveloperScenarioOperationProvider()
           )
         }
+        .background {
+          SettingsBannerObserver(
+            viewModel: settings, editors: editors, partnerName: "Robin", bannerCenter: bannerCenter)
+        }
         .environment(\.encryptionAccountPreview, DeveloperEncryptionFixture(.ready).state)
       }
     }
 
-    private var settingsViewModel: SettingsViewModel {
-      SettingsViewModel(
+    private static func settingsViewModel(for scenario: DeveloperScenario) -> SettingsViewModel {
+      let partnerPays = scenario == .settingsPartnerPays
+      return SettingsViewModel(
         preferences: DeveloperNotificationPreferences(),
         authorization: DeveloperScenarioPushAuthorization(
           denied: scenario == .settingsNotificationsDenied
@@ -90,8 +104,8 @@
         operationProvider: DeveloperScenarioOperationProvider(),
         userID: DeveloperScenarioFixture.currentUserID.uuidString,
         storeKitService: DeveloperScenarioStoreKitService(isInFreeTrial: !partnerPays),
-        loadAccessSnapshot: { [partnerPays] in
-          partnerPays ? Self.partnerPaysSnapshot : DeveloperScenarioFixture.subscriptionSnapshot
+        loadAccessSnapshot: {
+          partnerPays ? partnerPaysSnapshot : DeveloperScenarioFixture.subscriptionSnapshot
         }
       )
     }
@@ -131,9 +145,9 @@
 
   extension SettingsViewModel {
     /// For the paired tabs. Us offers the partner's name in notifications while the setting is off.
-    static func pairedScenario(offersPartnerName: Bool) -> SettingsViewModel {
+    static func pairedScenario(for scenario: DeveloperScenario) -> SettingsViewModel {
       SettingsViewModel(
-        preferences: DeveloperNotificationPreferences(namesPartner: !offersPartnerName),
+        preferences: DeveloperNotificationPreferences(namesPartner: scenario != .homePartnerName),
         authorization: DeveloperScenarioPushAuthorization(denied: false),
         pairingService: DeveloperScenarioPairingService(mode: .failing),
         operationProvider: DeveloperScenarioOperationProvider(),

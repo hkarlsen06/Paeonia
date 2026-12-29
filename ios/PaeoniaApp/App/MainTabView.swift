@@ -107,6 +107,7 @@ final class MainTabModels {
     lazy var dailyReply = DailyReplyModel(dailyChallenge: dailyChallenge)
     let youPage = YouPage()
     let problemReports = ProblemReportKeeper()
+    let settingsEditors = SettingsEditorsKeeper()
     lazy var cameraTab = CameraTabModel(
         stories: stories,
         sending: CameraSending(stories: stories, memories: memories, chats: dailyChallenge.chatService)

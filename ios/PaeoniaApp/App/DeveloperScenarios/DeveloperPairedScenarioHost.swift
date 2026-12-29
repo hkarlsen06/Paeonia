@@ -29,7 +29,7 @@
     @State private var reactionStore: ReactionStore
     private let scenario: DeveloperScenario
 
-    init(scenario: DeveloperScenario) {
+    init(scenario: DeveloperScenario, settings: SettingsViewModel? = nil) {
       self.scenario = scenario
       let operationProvider = DeveloperScenarioOperationProvider()
       _selection = State(initialValue: Self.initialTab(for: scenario))
@@ -63,7 +63,7 @@
       gamesCache = gamesDependencies.cache
       _gamesViewModel = State(initialValue: GamesViewModel(dependencies: gamesDependencies))
       _visitsViewModel = State(initialValue: DeveloperVisitsFixture.model(for: scenario))
-      _settingsViewModel = State(initialValue: .pairedScenario(offersPartnerName: scenario == .homePartnerName))
+      _settingsViewModel = State(initialValue: settings ?? .pairedScenario(for: scenario))
       locationViewModel = Self.makeLocationViewModel(operationProvider: operationProvider)
       mapTiles = scenario == .homeMapShareLocationOutage ? DeveloperHomeMapTiles.outage.makeStatus() : nil
     }
