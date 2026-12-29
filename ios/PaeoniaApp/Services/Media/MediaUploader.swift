@@ -63,23 +63,23 @@ nonisolated struct MediaUploader: Sendable {
         case let .failed(error):
             throw error
         case let .stored(storageID, kept):
-            // After a relaunch the server gives the same reservation again.
-            let reservation = if let kept {
-                kept
-            } else {
-                try await reserve(upload, operation: reserveOperation, replacing: true)
-            }
-            if reservation.isFinalized {
+            func finish(_ reservation: MediaUploadReservation) async throws -> UUID {
+                if !reservation.isFinalized {
+                    _ = try await finalize(
+                        upload, reservation: reservation, storageID: storageID,
+                        reference: file.reference, operation: finalizeOperation
+                    )
+                }
                 errand.finalized(file)
                 return reservation.mediaAssetID
             }
             do {
-                let id = try await finalize(
-                    upload, reservation: reservation, storageID: storageID,
-                    reference: file.reference, operation: finalizeOperation
-                )
-                errand.finalized(file)
-                return id
+                do {
+                    if let kept { return try await finish(kept) }
+                } catch PaeoniaConvexError.server(code: "22023", _), PaeoniaConvexError.server(code: "23514", _) {
+                    // The server lets go of a reservation an hour after the first one, and renews it when asked.
+                }
+                return try await finish(reserve(upload, operation: reserveOperation, replacing: true))
             } catch let error as PaeoniaConvexError where error == .storedFileMissing {
                 // The server cleared it away while the phone was off.
                 errand.forget(file)

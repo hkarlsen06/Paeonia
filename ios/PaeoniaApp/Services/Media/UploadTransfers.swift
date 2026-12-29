@@ -104,7 +104,7 @@ nonisolated final class UploadTransfers: Sendable {
 
     private struct State {
         var live: [UUID: UploadTicket] = [:]
-        var reservations: [UUID: (value: MediaUploadReservation, madeAt: Date)] = [:]
+        var reservations: [UUID: MediaUploadReservation] = [:]
         var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
         var endings = 0
         var waiting: Set<UUID> = []
@@ -113,8 +113,8 @@ nonisolated final class UploadTransfers: Sendable {
         var era = 0
     }
 
-    /// An upload address and its reservation last an hour.
-    private static let reservationLifetime: TimeInterval = 50 * 60
+    /// An upload address lasts an hour.
+    private static let addressLifetime: TimeInterval = 50 * 60
     /// A refusal this soon says that the server is unwell, not that the file took too long.
     private static let shortestCut: TimeInterval = 60
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Sync")
@@ -145,9 +145,7 @@ nonisolated final class UploadTransfers: Sendable {
                 return state.live[asset] == note.ticket ? .underway : .none
             }
             if case let .stored(id) = outcome {
-                let kept = state.reservations[asset]
-                let isFresh = kept.map { now().timeIntervalSince($0.madeAt) < Self.reservationLifetime } ?? false
-                return .stored(id: id, reservation: isFresh ? kept?.value : nil)
+                return .stored(id: id, reservation: state.reservations[asset])
             }
             // The files of one message go together, so a slow connection that cuts off all of them is one failure.
             if forgetFailures(of: errand).contains(where: \.isSpent) { return .failed(UploadCutShort(isLast: true)) }
@@ -173,7 +171,7 @@ nonisolated final class UploadTransfers: Sendable {
                 ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: earlier ?? 0
             ))
             state.live[ticket.asset] = ticket
-            state.reservations[ticket.asset] = (reservation, now())
+            state.reservations[ticket.asset] = reservation
             carrier.begin(file.url, to: address, ticket: ticket)
         }
         Self.logger.notice("Upload started: \(file.reference.byteSize, privacy: .public) bytes")
@@ -400,7 +398,7 @@ nonisolated extension UploadTransfers {
             return nil
         case let .refused(status, body):
             // The address runs out while the file waits for a connection. That is nobody's failed try.
-            if (400..<404).contains(status), lasted > Self.reservationLifetime { return nil }
+            if (400..<404).contains(status), lasted > Self.addressLifetime { return nil }
             if lasted >= Self.shortestCut, status == 408 || status >= 500 { return UploadCutShort() }
             return PaeoniaConvexError.http(status: status, body: body)
         case let .lost(code):

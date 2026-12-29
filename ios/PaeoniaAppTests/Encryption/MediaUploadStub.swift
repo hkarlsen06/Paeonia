@@ -24,6 +24,7 @@ final class MediaUploadStub: @unchecked Sendable {
     private var finalizationAttempts: [Data] = []
     private var lostFinalReply: (@Sendable () -> Void)?
     private var finalizedReservation = false
+    private var nextRefusal: (code: String, message: String)?
     private var transferPage = #"{"items":[],"cursor":null}"#
     private var grant: [String: Any] = [:]
     private var uploadGate: (@Sendable () -> Void)?
@@ -37,6 +38,10 @@ final class MediaUploadStub: @unchecked Sendable {
 
     func loseNextFinalReply(_ atDisconnect: @escaping @Sendable () -> Void = {}) {
         lock.withLock { lostFinalReply = atDisconnect }
+    }
+
+    func refuseNextFinalization(code: String, message: String) {
+        lock.withLock { nextRefusal = (code, message) }
     }
 
     var finalizations: [Data] { lock.withLock { finalizationAttempts } }
@@ -179,6 +184,12 @@ final class MediaUploadStub: @unchecked Sendable {
             """
         case "media:finalize_media_upload":
             guard confirmFinalization(args) else { return nil }
+            if let refusal = lock.withLock({ defer { nextRefusal = nil }; return nextRefusal }) {
+                return Data("""
+                {"status":"error","errorMessage":"Server Error",\
+                "errorData":{"code":"\(refusal.code)","message":"\(refusal.message)"}}
+                """.utf8)
+            }
             value = #"[{"media_asset_id":"\#(asset)","upload_status":"finalized"}]"#
         case "media:list_pre_pair_media":
             value = lock.withLock { transferPage }

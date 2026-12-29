@@ -8,7 +8,7 @@ nonisolated struct UploadUnderway: Error {}
 nonisolated enum UploadStanding {
     case none
     case underway
-    /// The reservation is nil after a relaunch, or when it is about to run out.
+    /// The reservation is nil after a relaunch.
     case stored(id: String, reservation: MediaUploadReservation?)
     case failed(any Error)
 }

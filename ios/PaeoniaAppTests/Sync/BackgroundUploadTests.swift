@@ -192,6 +192,24 @@ struct BackgroundUploadTests {
         #expect(await next.gateway.arrived == [film])
     }
 
+    /// The server counts the hour from the first reservation, also when the file started again later.
+    @Test func aFileThatArrivedAfterItsReservationRanOutIsStillTakenIn() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        phone.server.refuseNextFinalization(code: "22023", message: "media upload reservation is expired")
+
+        try await phone.push()
+
+        #expect(await phone.gateway.arrived == [film])
+        #expect(phone.carrier.began.count == 1)
+        #expect(phone.server.requestLabels.map { $0.replacing("mutation media:", with: "") } == [
+            "create_pending_media_upload", "finalize_media_upload",
+            "create_pending_media_upload", "finalize_media_upload"
+        ])
+    }
+
     @Test func everyFileOfAMessageStartsBeforeTheAppCanClose() async throws {
         let phone = try Phone()
         let message = try await phone.sendPhotos(5)
