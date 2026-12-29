@@ -28,18 +28,35 @@ extension PaeoniaSyncService {
     }
 
     /// Sends what waits, and again each time files have arrived, until iOS has none left to send. A run that
-    /// is going when `limit` passes goes on to its end. An app without a screen waits only for files that need it awake.
+    /// is going when `limit` passes goes on to its end. An app without a screen waits only for files that need it
+    /// awake, and iOS may not wake it again for a long time. So what fails there gets a few more tries at once.
     func sendUntilNothingIsUnderway(within limit: Duration, isClosed: Bool = false) async {
+        let deadline = ContinuousClock.now + limit
+        var pauses: [Duration] = isClosed ? [.seconds(3), .seconds(6), .seconds(10)] : []
         // Before the first run, so an upload that ends during it is not missed.
         var ends = transfers?.ends(for: limit).makeAsyncIterator()
-        repeat {
+        while true {
             let endings = transfers?.endings
-            _ = await runOnce(reason: .localChange)
+            // A woken app may have a connection that the last try didn't have.
+            _ = await runOnce(reason: isClosed ? .reconnected : .localChange)
             guard let transfers, let owner = session?.userID else { return }
             let isUnderway = isClosed ? transfers.isHurrying : !transfers.operationsUnderway(owner: owner).isEmpty
             // One that ended too late for this run gets another.
-            guard isUnderway || transfers.endings != endings else { return }
-        } while await ends?.next() != nil
+            if isUnderway || transfers.endings != endings {
+                guard await ends?.next() != nil else { return }
+            } else {
+                guard let pause = pauses.first, ContinuousClock.now + pause < deadline, await hasFailedWrites(),
+                      (try? await Task.sleep(for: pause)) != nil else { return }
+                pauses.removeFirst()
+            }
+        }
+    }
+
+    private func hasFailedWrites() async -> Bool {
+        guard let owner = session?.userID else { return false }
+        return (try? await pendingOperationStore.nextPendingOperationDate(
+            ownerUserID: owner, now: Date(), besides: transfers?.waiting ?? []
+        )) != nil
     }
 
     func runOnce(reason: SyncRequestReason) async -> SyncRunResult {

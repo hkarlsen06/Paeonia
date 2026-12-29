@@ -210,6 +210,25 @@ struct BackgroundUploadTests {
         ])
     }
 
+    /// iOS woke the app because a film arrived, and may not do so again for a long time.
+    @Test func aCallThatFailsInAWokenAppGoesAgainBeforeIOSPausesIt() async throws {
+        let phone = try Phone(retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 30))
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        await phone.gateway.setSendError(URLError(.networkConnectionLost))
+        let service = phone.service()
+
+        async let connection: Void = {
+            try await Task.sleep(for: .seconds(1))
+            await phone.gateway.setSendError(nil)
+        }()
+        await service.sendWhileClosed(as: phone.session, within: .seconds(20))
+        try await connection
+
+        #expect(await phone.gateway.arrived == [film])
+    }
+
     @Test func everyFileOfAMessageStartsBeforeTheAppCanClose() async throws {
         let phone = try Phone()
         let message = try await phone.sendPhotos(5)
