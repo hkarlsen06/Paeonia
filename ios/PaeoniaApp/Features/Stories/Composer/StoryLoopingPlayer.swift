@@ -1,12 +1,16 @@
 import AVFoundation
+import Observation
 
 /// Plays one video on a loop with its sound, for the composer's preview, so the person
 /// hears what they recorded before they share it. The app's resting audio session
 /// (`PaeoniaAudioSession`) is ambient, so the silent switch mutes it and music keeps
 /// playing. During a call it stays silent. It lives in the model, outside the view body, so a
 /// redraw never makes a new player.
+@Observable
 final class StoryLoopingPlayer {
     let player = AVQueuePlayer()
+    /// Nil while the video is not meant to play.
+    private(set) var standstill: VideoStandstill?
     private var looper: AVPlayerLooper?
     private var interruptionEnd: InterruptionEnd?
     private var loopObserver: NSKeyValueObservation?
@@ -33,9 +37,13 @@ final class StoryLoopingPlayer {
         didSet { applyPlaying() }
     }
 
+    /// Goes on from the same place after iOS has paused it.
+    func playOn() { applyPlaying() }
+
     private func applyPlaying() {
         guard looper != nil else { return }
         applySound()
+        if !isOnScreen { standstill = nil } else if standstill == nil { standstill = VideoStandstill(of: player) }
         if isOnScreen { player.play() } else { player.pause() }
     }
 
@@ -52,6 +60,7 @@ final class StoryLoopingPlayer {
     }
 
     func stop() {
+        standstill = nil
         player.pause()
         looper?.disableLooping()
         looper = nil

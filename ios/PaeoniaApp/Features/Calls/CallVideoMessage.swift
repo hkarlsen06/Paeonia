@@ -214,6 +214,7 @@ struct CallVideoMessageRecorder: View {
         ZStack {
             Color.black.ignoresSafeArea()
             picture
+            VideoPlayOnButton(standstill: model.player.standstill) { model.player.playOn() }
             VStack(spacing: PaeoniaSpacing.space16) {
                 HStack {
                     closeButton

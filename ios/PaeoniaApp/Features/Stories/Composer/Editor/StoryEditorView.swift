@@ -80,6 +80,9 @@ struct StoryEditorView: View {
             stage
                 .partnerOverlayRegion(.playfield, isActive: editor.mode == .cropping || editor.mode == .drawing)
                 .ignoresSafeArea()
+            if editor.mode == .idle, !isCanvasBusy {
+                VideoPlayOnButton(standstill: model.previewPlayer.standstill) { model.previewPlayer.playOn() }
+            }
             // Behind words being typed. Always here, so it fades both ways.
             Color.black
                 .opacity(editor.editedText == nil ? 0 : 0.45)
