@@ -18,10 +18,15 @@ private struct CameraButtonsModifier: ViewModifier {
 
     @Environment(CallCenter.self) private var calls: CallCenter?
 
+    /// An ended call's screen can stay up, and the video message camera is on it.
+    private var isInCall: Bool {
+        calls?.session.map { !$0.isEnded } ?? false
+    }
+
     func body(content: Content) -> some View {
         content.background {
             StoryCameraButtons(
-                isOn: isOn && calls?.session == nil, onPressBegan: onPressBegan, onPressEnded: onPressEnded
+                isOn: isOn && !isInCall, onPressBegan: onPressBegan, onPressEnded: onPressEnded
             )
             .accessibilityHidden(true)
         }

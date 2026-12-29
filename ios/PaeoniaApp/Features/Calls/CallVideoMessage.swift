@@ -124,6 +124,15 @@ final class CallVideoMessage {
         camera.stopRecording()
     }
 
+    /// A press on a volume button or Camera Control does what the round button on screen does then.
+    func toggleRecording() {
+        switch phase {
+        case .ready: record()
+        case .recording: stopRecording()
+        case .opening, .unavailable, .review, .sending: break
+        }
+    }
+
     func flip() {
         guard phase == .ready else { return }
         Task { _ = await camera.flip() }
@@ -193,7 +202,13 @@ struct CallVideoMessageRecorder: View {
     let close: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isConfirmingClose = false
+
+    private var takesButtonPresses: Bool {
+        (model.phase == .ready || model.phase == .recording)
+            && scenePhase == .active && !AppLockModel.shared.isCovering
+    }
 
     var body: some View {
         ZStack {
@@ -218,6 +233,11 @@ struct CallVideoMessageRecorder: View {
         }
         // A tap or a swipe here never reaches the call screen under it.
         .contentShape(.rect)
+        // On letting go, like the button on screen.
+        .cameraButtons(
+            isOn: takesButtonPresses, onPressBegan: {},
+            onPressEnded: { cancelled in if !cancelled { model.toggleRecording() } }
+        )
         .accessibilityAddTraits(.isModal)
     }
 
