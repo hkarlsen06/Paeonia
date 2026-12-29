@@ -82,10 +82,8 @@ Decided on 28 December 2026: it stays as it is. A story written without a connec
 
 ## Small leftovers in the chat list
 
-Found on 28 December 2026 on a simulator without a connection. 1.0.2 and 1.1 do the same.
+Found on 28 December 2026. 1.0.2 and 1.1 do the same.
 
-- When the list of answered questions can't load, "Noe gikk galt" stays after the connection is back, until the person taps "Prøv igjen" or changes tab (`historyStatus` in `DailyChallengeView.swift`). It only shows on a phone that opened the app without a connection. It could load again by itself when the phone is online.
-- After the person deletes the newest message in a chat, its card says "Skriv til …" although there are older messages. The server sends no preview for a chat whose newest message is deleted. That also hides a message from the partner that the person has not read: it leaves the card and loses its mark until they open the chat. Seen once, when the person wrote without a connection after it came, deleted their own and went online.
 - Found by reading, never seen. If the person deletes a waiting message in the same moment as the server's answer to it arrives, its words can come back on the chat's card until the delete has gone. If the connection drops right then, that takes until it is back (`confirmSent` in `ThreadChatPendingOperationHandlers.swift`).
 
 ## Small leftovers in the corners
@@ -101,10 +99,14 @@ Found on 29 December 2026 by reading, never seen. A tapped notification, our own
 - The person's own word in Story chain's dare (`StoryChainDareSheet.swift`).
 - Starting a call, also from Siri, Recents or a contact card, or a tap on the partner's avatar closes a countdown title, a story note, the title of a planned call and the chat camera's picture (`CallOverlayModel.swift`, `MainTabView+Presence.swift`). Answering a call closes nothing.
 
-## A small letter on the subscription screen
-
-"Koble fra partneren din?" on the subscription screen says "… hvis begge vil. partneren din får beskjed." There the phone has no name for the partner, and the words that stand in for it start with a small letter (`pairing.unpair.confirm.message`, with `.covered` and `.payer`). English has the same sentence.
-
 ## A streak payment on a phone two accounts share
 
 Found on 29 December 2026 by reading, never seen. If the app starts without a connection, another account's unfinished streak payment can show the screen "Vi har fått betalingen din" to the person who is signed in now. It goes when the sheet is opened again. Nothing can be paid or lost by it (`StreakRestoreViewModel.swift`).
+
+## A long video stops sending when the app is closed
+
+Found on 29 December 2026 by reading. 1.0.2 and 1.1 do the same. Someone who sends a video of one to three minutes and then locks the phone or changes app has about half a minute before iOS pauses the app. The sending stops, the partner gets nothing, and the whole video starts again from zero the next time the app is open. A chat message says "Sendes", and stories and memories say nothing. The file goes in one ordinary request (`PaeoniaConvexClient.swift`, `MediaUploader.swift`). iOS can finish such a file by itself, either as a task it shows on the Lock Screen (iOS 26) or in a background session. Both change how every photo and video is sent, so it waited past 1.2.0.
+
+## Two questions that look different from the rest
+
+Found on 29 December 2026 by reading. Deleting a planned call, and throwing away a video message just recorded, ask in a menu from the bottom. Every other question of that kind is a box in the middle (`docs/ios/design.md`). The places are `CallPlanEditor.swift` and `CallVideoMessage.swift`.
