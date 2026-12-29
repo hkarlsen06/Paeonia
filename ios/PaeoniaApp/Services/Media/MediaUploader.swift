@@ -68,6 +68,8 @@ nonisolated struct MediaUploader: Sendable {
             throw UploadUnderway()
         case let .failed(error):
             throw error
+        case .finalized:
+            return file.reference.item.id
         case let .stored(storageID, kept):
             func finish(_ reservation: MediaUploadReservation) async throws -> UUID {
                 if !reservation.isFinalized {

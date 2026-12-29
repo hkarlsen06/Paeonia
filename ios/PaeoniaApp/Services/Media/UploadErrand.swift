@@ -10,6 +10,8 @@ nonisolated enum UploadStanding {
     case underway
     /// The reservation is nil after a relaunch.
     case stored(id: String, reservation: MediaUploadReservation?)
+    /// The server has taken the file in, so nothing is left to do for it.
+    case finalized
     case failed(any Error)
 }
 
@@ -20,10 +22,13 @@ nonisolated protocol UploadErrand: Sendable {
     func standing(of file: EncryptedMediaUploadStore.Prepared) -> UploadStanding
     /// False when the file arrived in the meantime, and nothing starts.
     func begin(_ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) throws -> Bool
-    /// The server has taken the file in, so nothing is left to do for it.
     func finalized(_ file: EncryptedMediaUploadStore.Prepared)
     /// The server doesn't have the file after all.
     func forget(_ file: EncryptedMediaUploadStore.Prepared)
+    /// Whether the last try to send this file got it there.
+    func hasArrived(_ asset: UUID) -> Bool
+    /// Whether another file of the write may start. A memory can have hundreds, and they go a few at a time.
+    var hasRoom: Bool { get }
 }
 
 nonisolated enum UploadErrands {

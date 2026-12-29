@@ -92,8 +92,11 @@ nonisolated struct LiveMemoryMediaUploadService: MemoryMediaUploading {
     private let uploader: MediaUploader
     private let isSignedIn: PaeoniaSignedInCheck
 
-    init(client: PaeoniaConvexClient, isSignedIn: @escaping PaeoniaSignedInCheck = PaeoniaSignedIn.live) {
-        uploader = MediaUploader(client: client)
+    init(
+        client: PaeoniaConvexClient, store: EncryptedMediaUploadStore = .shared,
+        isSignedIn: @escaping PaeoniaSignedInCheck = PaeoniaSignedIn.live
+    ) {
+        uploader = MediaUploader(client: client, store: store)
         self.isSignedIn = isSignedIn
     }
 

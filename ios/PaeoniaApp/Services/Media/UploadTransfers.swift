@@ -91,6 +91,15 @@ nonisolated final class UploadTransfers: Sendable {
         func forget(_ file: EncryptedMediaUploadStore.Prepared) {
             transfers.forget(file, for: self)
         }
+
+        func hasArrived(_ asset: UUID) -> Bool {
+            transfers.hasArrived(asset, owner: owner)
+        }
+
+        /// With nothing on its way, one more always goes. The end of something is what starts the next run.
+        var hasRoom: Bool {
+            transfers.operationsUnderway(owner: owner).isEmpty || transfers.hasRoom(owner: owner)
+        }
     }
 
     private struct Note: Codable {
@@ -131,6 +140,8 @@ nonisolated final class UploadTransfers: Sendable {
     private static let addressLifetime: TimeInterval = 50 * 60
     /// A refusal this soon says that the server is unwell, not that the file took too long.
     private static let shortestCut: TimeInterval = 60
+    /// The server keeps a file that nothing uses for a week. This long the phone doesn't ask again.
+    private static let finalizedLifetime: TimeInterval = 24 * 60 * 60
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Sync")
 
     private let directory: URL
@@ -163,6 +174,9 @@ nonisolated final class UploadTransfers: Sendable {
                 return state.live[asset] == note.ticket ? .underway : .none
             }
             if case let .stored(id) = outcome {
+                if let date = note.finalizedAt, now().timeIntervalSince(date) < Self.finalizedLifetime {
+                    return .finalized
+                }
                 return .stored(id: id, reservation: state.reservations[asset])
             }
             // The files of one message go together, so a slow connection that cuts off all of them is one failure.
@@ -216,6 +230,10 @@ nonisolated final class UploadTransfers: Sendable {
             state.reservations[file.reference.item.id] = nil
             remove(asset: file.reference.item.id, owner: errand.owner)
         }
+    }
+
+    private func hasArrived(_ asset: UUID, owner: UUID) -> Bool {
+        state.withLock { _ in read(asset: asset, owner: owner)?.outcome?.isStored == true }
     }
 
     // MARK: - For the queue

@@ -676,6 +676,8 @@ private nonisolated final class OvertakenErrand: UploadErrand {
 
     func finalized(_: EncryptedMediaUploadStore.Prepared) {}
     func forget(_: EncryptedMediaUploadStore.Prepared) {}
+    func hasArrived(_: UUID) -> Bool { true }
+    var hasRoom: Bool { true }
 }
 
 struct UploadPaceTests {
@@ -956,7 +958,7 @@ private struct Phone {
     }
 }
 
-private nonisolated final class UploadClock: Sendable {
+nonisolated final class UploadClock: Sendable {
     private let state = Mutex((now: Date(), sequence: Int64(0)))
     var now: Date { state.withLock(\.now) }
 
@@ -973,7 +975,7 @@ private nonisolated final class UploadClock: Sendable {
 }
 
 /// iOS, as far as the uploads can tell.
-private nonisolated final class Carrier: UploadCarrying {
+nonisolated final class Carrier: UploadCarrying {
     private struct State {
         var ended: (@Sendable (UploadTicket, UploadOutcome, Int64) -> Void)?
         var stoodStill: (@Sendable (UploadTicket, URL) -> Bool)?
