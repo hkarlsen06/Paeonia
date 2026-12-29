@@ -17,6 +17,7 @@ struct PushPermissionPrimerView: View {
     let onNotNow: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AccessibilityFocusState private var readsTitle: Bool
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -25,9 +26,12 @@ struct PushPermissionPrimerView: View {
                 .scrollIndicators(.hidden)
         }
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .contentMargins(for: .container, edges: .horizontal)
+        // Container margins are left out when the card is measured, which made it a line too short.
+        .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
         .background(.paeoniaBackgroundPrimary)
+        // It comes by itself, over what VoiceOver was reading.
+        .task { readsTitle = true }
     }
 
     private var offer: some View {
@@ -37,6 +41,7 @@ struct PushPermissionPrimerView: View {
                     .font(PaeoniaTypography.sectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($readsTitle)
                 Text(.notificationsPermissionPrimerSystem)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)

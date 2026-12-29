@@ -35,6 +35,14 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     var notice: ClosedRange<CGFloat>?
     @ObservationIgnored let barFade = PartnerBarFade()
     var slide = Slide()
+    /// Where the app's screens start in the window. A notice over them moves them down.
+    var pageTop: CGFloat = 0
+    /// How far the card at the top of the app's screens has moved them down.
+    private(set) var cardHeight: CGFloat = 0
+    /// Where the avatar stood in the toolbar when the card started to move, with the card's height then.
+    /// What a toolbar measures on the way is wrong for a moment.
+    private(set) var cardSlot: (frame: CGRect, height: CGFloat)?
+    @ObservationIgnored private var cardMoves = 0
     /// How far a finger has dragged the game chat's panel down, from open to gone.
     var panelDrag = Slide()
     /// The bar of a screen pushed in the front tab. The tab's own screen marks the avatar's place itself.
@@ -209,6 +217,22 @@ final class PartnerOverlayScene: PartnerRegionTracking {
         }
     }
 
+    /// The card comes, goes or changes size, a little at a time.
+    func moveCard(to height: CGFloat, avatarAt slot: CGRect?) {
+        guard height != cardHeight else { return }
+        if cardSlot == nil, let slot = heldSlot ?? slot { cardSlot = (slot, cardHeight) }
+        cardHeight = height
+        cardMoves += 1
+        let move = cardMoves
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard move == cardMoves else { return }
+            measureMarks()
+            refreshPushedBar()
+            cardSlot = nil
+        }
+    }
+
     /// A mark that slid to its place was measured on the way. This asks where each of them is now.
     func measureMarks() {
         markers.allObjects.forEach { $0.setNeedsLayout() }
@@ -337,6 +361,7 @@ extension View {
         .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
         .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in scene.refreshCovers() }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scene.pageTop = $0 }
     }
 }
 

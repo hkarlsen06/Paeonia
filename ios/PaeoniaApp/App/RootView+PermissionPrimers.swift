@@ -142,6 +142,12 @@ extension RootView {
         }
     }
 
+    /// The offer while it is on screen. It waits while the person is in the camera, where it would shrink
+    /// the picture they take or edit, and comes when they go to another tab.
+    var notificationCard: RootPairingPermissionPrimerCoordinator.Primer? {
+        viewModel.selectedMainTab == .camera ? nil : notificationOffer
+    }
+
     var pairingPermissionPrimerBinding: Binding<RootPairingPermissionPrimerCoordinator.Primer?> {
         Binding(
             get: {
@@ -216,6 +222,8 @@ extension RootView {
                 onNotNow: dismissPushPermissionPrimer
             )
             .analyticsScreen("push_primer_waiting")
+            // It counts once it is on screen, so it can never show twice.
+            .onAppear { permissionPrimerCoordinator.markPushFinished() }
         }
     }
 

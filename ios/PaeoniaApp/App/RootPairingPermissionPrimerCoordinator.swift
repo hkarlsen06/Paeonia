@@ -145,10 +145,6 @@ final class RootPairingPermissionPrimerCoordinator {
             pushPrimed.insert(PushPrimed(identity: identity, primer: primer))
             presentedIdentity = identity
             presentedPrimer = primer == .notifications && share != .drawing ? .questionTime : primer
-            // The second ask counts once it is on screen, so it can never show twice.
-            if primer == .notificationsWhileWaiting {
-                pushPrimerStore.markFinished()
-            }
         } else {
             // A prior system choice makes both asks irrelevant on every paired
             // transition on this installation.

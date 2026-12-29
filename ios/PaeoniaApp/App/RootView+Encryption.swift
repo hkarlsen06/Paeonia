@@ -242,6 +242,15 @@ extension RootView {
                     VStack(spacing: 0) {
                         if offline, access.needsConnection { offlineNotice }
                         routedRootContent
+                            .pageCard(VStack(spacing: 0) {
+                                if let notificationCard {
+                                    permissionPrimerSheet(notificationCard)
+                                        // Its button's own animation would move the button apart from the card.
+                                        .geometryGroup()
+                                        .transition(.move(edge: .top).combined(with: .opacity))
+                                }
+                            }
+                            .animation(reduceMotion ? nil : PaeoniaMotion.pageCard, value: notificationCard))
                     }
                 }
             })

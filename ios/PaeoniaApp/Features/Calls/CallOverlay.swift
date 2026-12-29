@@ -79,6 +79,7 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.launchIntroComplete) private var launchIntroComplete
+    @Environment(\.pageCardHeight) private var pageCardHeight
     @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
     #if DEBUG
     @Environment(\.callOverlayDeveloperMarker) private var developerMarker
@@ -103,6 +104,9 @@ private struct CallOverlayHost: ViewModifier {
             .environment(\.isUnderCallScreen, model.shownLayer == .screen)
             .environment(\.callBubbleSource, model)
             .followingPartnerCovers(model)
+            .onChange(of: pageCardHeight, initial: true) { _, height in
+                model.surroundings.moveCard(to: height, avatarAt: model.toolbarAvatarSlot)
+            }
             .environment(\.coupleChatWindowAbove, model.chatWindowAbove(window.uiWindow))
             .environment(starter)
             .callNightCheck(starter)

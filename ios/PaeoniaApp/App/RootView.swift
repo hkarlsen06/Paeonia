@@ -249,11 +249,6 @@ struct RootView: View {
             } message: {
                 Text(.authDeleteAccountAppleManualMessage)
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if let notificationOffer {
-                    permissionPrimerSheet(notificationOffer)
-                }
-            }
             .sheet(item: pairingPermissionPrimerBinding) { primer in
                 permissionPrimerSheet(primer)
             }

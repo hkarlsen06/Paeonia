@@ -107,6 +107,8 @@ package enum PaeoniaMotion {
     package static let callOverlay = Animation.spring(callOverlaySpring)
     package static let callOverlayDuration: TimeInterval = 0.4
     private static let callOverlaySpring = Spring(duration: callOverlayDuration, bounce: 0.12)
+    /// A card at the top of the app's screens, with the screens moving down for it.
+    package static let pageCard = standardCurve(duration: motionSlow)
 
     /// A phone's second camera sliding onto the call's stage or off it while the other pictures make
     /// room or take it back, all in one spring (`CallTileSlide`).

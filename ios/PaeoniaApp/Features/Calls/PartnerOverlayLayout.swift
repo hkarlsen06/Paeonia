@@ -46,6 +46,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var prefersTop = false
     var compact = false
     var controlsTop: CGFloat?
+    /// How far a card or a notice over the app's screens has moved them down.
+    var pageTop: CGFloat = 0
     var slide: CGFloat = 0
     var followsFinger = false
 
@@ -65,9 +67,11 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         if let cover {
             self.cover(with: local(cover.frame), bar: cover.bar, in: frame.size, local: local)
         } else {
+            pageTop = max(0, scene.pageTop - frame.minY) + scene.cardHeight
             self.controlsTop = controlsTop.map { $0 - frame.minY }
             for edge in HorizontalEdge.allCases { openBarSlots[edge] = scene.pushedBar?.slot(at: edge).map(local) }
-            heldSlot = scene.heldSlot.map(local)
+            heldSlot = (scene.cardSlot.map { $0.frame.offsetBy(dx: 0, dy: scene.cardHeight - $0.height) }
+                ?? scene.heldSlot).map(local)
             slide = scene.slide.progress
             followsFinger = scene.slide.interactive
             if let panelTop {
@@ -376,7 +380,9 @@ extension View {
         in layout: PartnerOverlayLayout, held: Bool, panel: PartnerOverlayScene.Slide = .init(), reduceMotion: Bool
     ) -> some View {
         let follows = layout.followsFinger || held || reduceMotion
-        return animation(follows ? nil : PaeoniaMotion.panelSlide, value: layout.slide)
+        // The page moves a little at a time, and the avatar with it.
+        return animation(nil, value: layout.pageTop)
+            .animation(follows ? nil : PaeoniaMotion.panelSlide, value: layout.slide)
             // Together with the game, which grows back as its chat goes down.
             .animation(follows ? nil : PaeoniaMotion.panelSlide, value: layout.visit == .gameChat)
             .animation(follows || panel.interactive ? nil : PaeoniaMotion.dragRelease, value: panel.progress)

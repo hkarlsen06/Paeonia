@@ -125,13 +125,11 @@ Seen on 29 December 2026 on a simulator. 1.0 and 1.1 do the same. Someone who ha
 
 Closing whatever is open from outside is the wide fix, and it touches every sheet in the app. A smaller one lets each of the four close itself when a link is about to open. Letters come first, because people read them for a while.
 
-## The card about notifications covers the top buttons
+## The card about notifications
 
-Seen on 29 December 2026 on the DevPhone, with the card brought up by a temporary line. The card that asks "Vil du få varsel når …" lies over the top of every screen (`safeAreaInset` in `RootView.swift`), and the bars don't move down for it. Until the person answers, the back arrow in a chat, the cross in the camera's editor and the search and plus in Minner can't be reached. "Ikke nå" brings them back. It has been so since 1.0. The partner's avatar also lies on top of the card and covers a word of the question. It is about asking for notifications, so the developer decides how it should look.
+The developer chose on 29 December 2026: the card that asks "Vil du få varsel når ..." moves the page down instead of covering its top buttons, and it waits while the person is in Kamera, also in the editor. It comes when they go to another tab, and waiting never counts as "Ikke nå". The words and how often it asks are as before.
 
-A card that came by itself was seen later the same day, on the DevPhone with a new made-up couple. It came as the drawing screen closed after a sent drawing, and stayed on every page until it was answered. After "Ikke nå" it can come once more, on a later day, when the person answers the daily question before their partner ("Vil du vite når … svarer?"). A new drawing doesn't bring it back, and after the second time it never comes again. The later day was only tried on a simulator.
-
-The proposal is on the branch `proposal/notification-card`. The page moves down under the card, as it does for the notice about no connection. If the developer picks it, these are left: the partner's avatar should follow the page down, the page dips for one frame before it slides, and at the largest text size the card gets half the screen, so its buttons need a scroll. Placing the card under the top buttons instead was also tried. It covers the photo picker in the camera and two of the editor's tools.
+It comes as the drawing screen closes after a sent drawing, and stays on every other page until it is answered. After "Ikke nå" it can come once more, on a later day, when the person answers the daily question before their partner ("Vil du vite når ... svarer?"). After the second time it never comes again.
 
 ## The camera doesn't say that the phone is full
 
