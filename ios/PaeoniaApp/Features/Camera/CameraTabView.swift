@@ -18,6 +18,9 @@ struct CameraTabView: View {
     /// The same as measured now, also while the bar comes and goes.
     @State private var measuredRoom = StillRoom.Room(top: 0, bottom: 0)
     @State private var isBarMoving = false
+    /// Changes only while this tab is in front. Another tab keeps its bar when a recording ends here, and a chat
+    /// that hides the bar keeps it hidden.
+    @State private var hidesTabBar = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isUnderCoupleChat) private var isUnderCoupleChat
     @Environment(\.isUnderCallScreen) private var isUnderCallScreen
@@ -71,8 +74,10 @@ struct CameraTabView: View {
         }
         // The words being typed make room for the keyboard themselves, and the picture stays put.
         .ignoresSafeArea(.keyboard)
-        // Another tab can be in front, as when the person left it recording, and that one keeps its bar.
-        .toolbarVisibility(model.isEditing && isSelected ? .hidden : .automatic, for: .tabBar)
+        .toolbarVisibility(hidesTabBar ? .hidden : .automatic, for: .tabBar)
+        .onChange(of: isSelected ? model.isEditing : nil, initial: true) { _, isEditing in
+            if let isEditing { hidesTabBar = isEditing }
+        }
     }
 
     var body: some View {
