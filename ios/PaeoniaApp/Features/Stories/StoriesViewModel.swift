@@ -480,6 +480,9 @@ private extension StoriesViewModel {
                     error = .deleteFailed
                     return false
                 }
+                // One that iOS is sending has no try to stop. The next run stops the file.
+                let sync = syncAfterLocalChange
+                Task { await sync() }
             }
         } catch {
             self.error = .deleteFailed

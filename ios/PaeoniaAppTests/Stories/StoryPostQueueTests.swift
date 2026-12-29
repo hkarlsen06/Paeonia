@@ -212,11 +212,15 @@ struct StoryPostQueueTests {
             nextRetryAt: nil,
             at: Date()
         )
+        var runs = 0
+        model.setSyncAfterLocalChange { runs += 1 }
 
         #expect(await model.delete(sending))
         await model.reload()
         #expect(model.stories.isEmpty)
         #expect(await gateway.deletedIDs.isEmpty)
+        // The run stops a file that iOS is sending.
+        #expect(runs == 1)
 
         let uploader = RecordingStoryUploader()
         let operation = try await queued()
