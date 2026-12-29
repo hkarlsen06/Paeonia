@@ -22,6 +22,7 @@ final class DailyVoicePlayer {
     private var player: AVAudioPlayer?
     private var pendingData: Data?
     private var tickTask: Task<Void, Never>?
+    private var headphonesTask: Task<Void, Never>?
 
     var isLoaded: Bool { player != nil || pendingData != nil }
 
@@ -90,6 +91,7 @@ final class DailyVoicePlayer {
                 player.play()
                 isPlaying = true
                 startTicking()
+                pauseWhenHeadphonesLeave()
             }
         }
     }
@@ -131,11 +133,28 @@ final class DailyVoicePlayer {
         isPlaying = false
         tickTask?.cancel()
         tickTask = nil
+        headphonesTask?.cancel()
+        headphonesTask = nil
         if Self.current === self {
             Self.current = nil
         }
         if releasingSession, wasPlaying {
             DailyVoiceAudioSession.deactivate()
+        }
+    }
+
+    /// A private clip must not go on out loud when the headphones come out or lose the connection.
+    /// iOS pauses `AVPlayer` then, but not `AVAudioPlayer`.
+    private func pauseWhenHeadphonesLeave() {
+        headphonesTask?.cancel()
+        let lost = AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+        let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification)
+            .map { $0.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt }
+        headphonesTask = Task { @MainActor [weak self] in
+            for await reason in changes where reason == lost {
+                guard !Task.isCancelled else { return }
+                self?.pause()
+            }
         }
     }
 
