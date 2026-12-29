@@ -60,4 +60,19 @@ struct CallPlanLineTests {
         sunday.firstWeekday = 1
         #expect(CallPlanEditor.weekdays(in: sunday) == [0, 1, 2, 3, 4, 5, 6])
     }
+
+    /// The server reads the date as Gregorian. Year 2569 made every change to the plan fail.
+    @MainActor
+    @Test(arguments: [Calendar.Identifier.gregorian, .buddhist, .islamicUmmAlQura, .persian])
+    func aOneTimePlanKeepsItsDateOnEveryCalendar(_ identifier: Calendar.Identifier) {
+        var phone = Calendar(identifier: identifier)
+        phone.timeZone = oslo
+        let plan = CallPlan(
+            id: UUID(), title: nil, repeats: .once, nextAt: nextAt, lastOccurrenceAt: nil,
+            talkedOccurrenceAt: nil, talkedSeconds: nil, fromAsk: true, savedByMe: true, localTime: "20:00",
+            weekday: nil, timeZoneID: oslo.identifier, revision: 1)
+        let editor = CallPlanEditor(
+            target: .edit(plan, occurrence: nextAt), partnerName: "Robin", calendar: phone)
+        #expect(editor.oneOffDate == "2026-11-25")
+    }
 }

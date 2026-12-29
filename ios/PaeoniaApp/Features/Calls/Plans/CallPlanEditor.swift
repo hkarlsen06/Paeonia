@@ -20,7 +20,7 @@ struct CallPlanEditor: View {
     @State private var weekday: Int
     @State private var time: Date
     /// The date of a one-off plan on this phone's clock. Nil for a weekly plan.
-    private let oneOffDate: String?
+    let oneOffDate: String?
     @State private var failure: Failure?
     @State private var isSaving = false
     @State private var isConfirmingDelete = false
@@ -62,7 +62,8 @@ struct CallPlanEditor: View {
             _title = State(initialValue: plan.title ?? "")
             _weekday = State(initialValue: calendar.component(.weekday, from: occurrence) - 1)
             _time = State(initialValue: occurrence)
-            oneOffDate = plan.repeats == .once ? Self.dateString(occurrence, calendar: calendar) : nil
+            oneOffDate = plan.repeats == .once
+                ? MemoryTimeline.localDateString(for: occurrence, timeZone: calendar.timeZone) : nil
         }
     }
 
@@ -70,12 +71,6 @@ struct CallPlanEditor: View {
     /// starts on Monday.
     nonisolated static func weekdays(in calendar: Calendar) -> [Int] {
         (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 }
-    }
-
-    /// "YYYY-MM-DD" of `date` on `calendar`.
-    static func dateString(_ date: Date, calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
     }
 
     private var planID: UUID? {
