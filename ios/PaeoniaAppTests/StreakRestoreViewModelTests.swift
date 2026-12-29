@@ -37,11 +37,13 @@ struct StreakRestoreViewModelTests {
         )
 
         _ = await viewModel.purchase()
+        #expect(viewModel.isAwaitingConfirmation && !viewModel.isConfirmationSlow)
         let stillWaiting = await viewModel.purchase()
 
         #expect(!stillWaiting)
         #expect(service.redeemCallCount == 1)
         #expect(viewModel.error == .paidNotConfirmed)
+        #expect(viewModel.isConfirmationSlow)
 
         // The server comes back and the unfinished purchase goes through.
         service.recovered = 30
@@ -53,6 +55,25 @@ struct StreakRestoreViewModelTests {
         #expect(restoredTo == 30)
         #expect(!viewModel.isAwaitingConfirmation)
         #expect(viewModel.error == nil)
+    }
+
+    /// The app sent the payment again by itself, so nothing waits in the App Store when the buyer checks.
+    @Test func aWaitingPaymentUsedElsewhereInTheAppBringsTheStreakBack() async {
+        let service = FakeStreakRestoreStoreKit(result: .failure(.serverConfirmationFailed(nil)))
+        var latest = CoupleStreak.restorable(count: 30)
+        let viewModel = StreakRestoreViewModel(
+            streak: latest,
+            userID: "user",
+            storeKitService: service,
+            latestStreak: { latest }
+        )
+        _ = await viewModel.purchase()
+        #expect(await !viewModel.purchase())
+
+        latest.currentCount = 30
+        #expect(await viewModel.purchase())
+        #expect(viewModel.restoredCount == 30)
+        #expect(service.redeemCallCount == 1)
     }
 
     /// The notice says why, so the offer shows no error of its own, and nothing more is bought before it is read.

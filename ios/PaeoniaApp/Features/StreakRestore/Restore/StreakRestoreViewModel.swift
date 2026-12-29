@@ -28,6 +28,8 @@ final class StreakRestoreViewModel {
     /// True after a payment that the server has not confirmed yet. Buying again
     /// would charge a second time, so the button only re-checks the first one.
     private(set) var isAwaitingConfirmation = false
+    /// True once a payment still waits after another try, here or when the offer opened again.
+    private(set) var isConfirmationSlow = false
     /// Why nothing more can be bought here (the streak is back, the time ran out,
     /// or a payment already went through). Buying again would only charge again.
     private(set) var blockingError: StreakRestoreError?
@@ -117,6 +119,8 @@ final class StreakRestoreViewModel {
             return recovered
         }
         if isAwaitingConfirmation {
+            // The payment may have been used from elsewhere in the app since.
+            if let latest = await latestStreak?(), isBack(latest) { return latest.currentCount }
             record(.paidNotConfirmed)
             return nil
         }
@@ -215,15 +219,19 @@ final class StreakRestoreViewModel {
 
         if latest.isRestorable { return nil }
 
-        // A restore leaves the streak at or above the length that was offered.
-        let isBackAlready = streak.restorableCount > 0 && latest.currentCount >= streak.restorableCount
-        return isBackAlready ? .streakAlreadyBack : .streakExpired
+        return isBack(latest) ? .streakAlreadyBack : .streakExpired
+    }
+
+    /// A restore leaves the streak at or above the length that was offered.
+    private func isBack(_ latest: CoupleStreak) -> Bool {
+        streak.restorableCount > 0 && latest.currentCount >= streak.restorableCount
     }
 
     private func record(_ restoreError: StreakRestoreError) {
         error = restoreError
         switch restoreError {
         case .paidNotConfirmed:
+            isConfirmationSlow = isAwaitingConfirmation || !isPurchasing
             isAwaitingConfirmation = true
         case .purchaseLinkedToAnotherAccount, .streakAlreadyBack, .streakExpired, .waitingForApproval:
             // A purchase waiting for approval would only send a second request.
@@ -265,6 +273,14 @@ enum StreakRestoreError: Equatable {
     /// Ask to Buy: the purchase waits for approval. Nothing is charged until then.
     case waitingForApproval
 
+    /// False when the streak is back or on its way, which must not look like something went wrong.
+    var isFailure: Bool {
+        switch self {
+        case .paidNotConfirmed, .streakAlreadyBack, .waitingForApproval: false
+        case .productsUnavailable, .purchaseNotConfirmed, .purchaseLinkedToAnotherAccount, .streakExpired: true
+        }
+    }
+
     var message: String {
         switch self {
         case let .productsUnavailable(failure):
@@ -275,7 +291,7 @@ enum StreakRestoreError: Equatable {
         case .purchaseLinkedToAnotherAccount:
             String(localized: .paywallErrorPurchaseLinkedToAnotherAccount)
         case .paidNotConfirmed:
-            String(localized: .streakRestoreErrorPaidNotConfirmed)
+            String(localized: .streakRestoreWaitingMessage)
         case .streakAlreadyBack:
             String(localized: .streakRestoreErrorAlreadyBack)
         case .streakExpired:

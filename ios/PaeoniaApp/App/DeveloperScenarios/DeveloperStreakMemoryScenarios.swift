@@ -64,12 +64,14 @@
       return streak
     }
 
-    private func restoreView(for streak: CoupleStreak) -> some View {
-      StreakRestoreView(
+    private func restoreView(for streak: CoupleStreak, buying restoredCount: Int? = nil) -> some View {
+      let storeKit = DeveloperScenarioStoreKitService()
+      storeKit.restoredStreakCount = restoredCount
+      return StreakRestoreView(
         viewModel: StreakRestoreViewModel(
           streak: streak,
           userID: DeveloperScenarioFixture.currentUserID.uuidString,
-          storeKitService: DeveloperScenarioStoreKitService()
+          storeKitService: storeKit
         )
       )
     }
@@ -83,6 +85,8 @@
       case .streakBroken:
         // The second day after the missed one: the save day ended 18 hours ago.
         restoreView(for: Self.brokenStreak(saveEndsIn: -18 * 3_600))
+      case .streakPaymentUnanswered:
+        restoreView(for: Self.brokenStreak(saveEndsIn: -18 * 3_600), buying: 0)
       case .streakRestoreExpired:
         restoreView(for: Self.brokenStreak(saveEndsIn: -48 * 3_600 - 60))
       case .streakRestored:

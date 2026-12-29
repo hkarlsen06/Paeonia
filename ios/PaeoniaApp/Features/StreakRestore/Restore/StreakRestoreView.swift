@@ -65,7 +65,9 @@ struct StreakRestoreView: View {
     private func restoreOfferContent(now: Date) -> some View {
         // Once the deadline passes there is nothing left to buy, so the offer gives way to a
         // calm note. The flame stays in the same place in the stack so it does not replay its drain.
-        let hasEnded = Self.hasEnded(deadline: restoreDeadline, now: now)
+        // A payment that waits is not sold again, so the deadline no longer matters to the buyer.
+        let isWaiting = viewModel.isAwaitingConfirmation
+        let hasEnded = !isWaiting && Self.hasEnded(deadline: restoreDeadline, now: now)
 
         return PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth, fillsHeight: true) {
             VStack(spacing: PaeoniaSpacing.space24) {
@@ -84,7 +86,9 @@ struct StreakRestoreView: View {
 
                     Group {
                         Text(message(hasEnded: hasEnded))
-                        if !hasEnded, let restoreDeadline {
+                        if isWaiting {
+                            if viewModel.isConfirmationSlow { Text(.streakRestoreWaitingHelp) }
+                        } else if !hasEnded, let restoreDeadline {
                             Text(deadlineLine(restoreDeadline))
                         }
                     }
@@ -127,11 +131,13 @@ struct StreakRestoreView: View {
     }
 
     private func title(hasEnded: Bool) -> LocalizedStringResource {
-        hasEnded ? .streakRestoreExpiredTitle : .streakRestoreTitle
+        if viewModel.isAwaitingConfirmation { return .streakUnusedPaymentWaitsTitle }
+        return hasEnded ? .streakRestoreExpiredTitle : .streakRestoreTitle
     }
 
     private func message(hasEnded: Bool) -> LocalizedStringResource {
-        hasEnded ? .streakRestoreExpiredMessage : .streakRestoreMessage
+        if viewModel.isAwaitingConfirmation { return .streakRestoreWaitingMessage }
+        return hasEnded ? .streakRestoreExpiredMessage : .streakRestoreMessage
     }
 
     /// "You have until Saturday at 11:59 PM.", in this person's own time zone. The offer lasts two days,
@@ -165,7 +171,7 @@ struct StreakRestoreView: View {
                 buyButton
 
                 Button(action: onClose) {
-                    Text(.streakRestoreNotNow)
+                    Text(viewModel.isAwaitingConfirmation ? .commonClose : .streakRestoreNotNow)
                 }
                 .buttonStyle(PaeoniaQuietButtonStyle())
                 .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
@@ -178,12 +184,13 @@ struct StreakRestoreView: View {
 
     /// The reason the last attempt failed, right above the buttons. It stays until
     /// the next attempt so it is still there when the person looks back at the screen.
+    /// A payment that waits is no failure, so the screen says it in place of the offer.
     @ViewBuilder
     private var errorCaption: some View {
-        if let error = viewModel.error {
+        if let error = viewModel.error, error != .paidNotConfirmed {
             Text(verbatim: error.message)
                 .font(PaeoniaTypography.caption)
-                .foregroundStyle(error == .waitingForApproval ? .paeoniaTextSecondary : .paeoniaErrorText)
+                .foregroundStyle(error.isFailure ? .paeoniaErrorText : .paeoniaTextSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

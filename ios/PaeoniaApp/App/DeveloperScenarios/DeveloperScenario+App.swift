@@ -35,6 +35,7 @@
       questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
       streakRestoreExpired, streakRestored, streakPaymentUnused, streakPaymentRefunded, streakPaymentWaits,
+      streakPaymentUnanswered,
       memoriesEmpty, memoriesPopulated, memoriesCards, memoryDetail, memoryNotSent, memoryCelebration, memoryLivePhoto,
       mediaViewerPhoto, mediaViewerVideo,
       countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
@@ -374,6 +375,10 @@
     )
     static let streakPaymentWaits = streak(
       "streak-payment-waits", "Streak · payment waits", "The notice about a payment made without a subscription"
+    )
+    static let streakPaymentUnanswered = streak(
+      "streak-payment-unanswered", "Streak · payment not confirmed",
+      "Tap the button for the screen after a payment the server has not answered, and again for the help line"
     )
 
     // MARK: Memories
