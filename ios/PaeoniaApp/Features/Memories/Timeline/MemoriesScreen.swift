@@ -126,6 +126,12 @@ struct MemoriesScreen: View {
             .onChange(of: viewModel.isNewMemoryRequested, initial: true) { _, isRequested in
                 guard isRequested else { return }
                 viewModel.isNewMemoryRequested = false
+                // The form lies over the timeline, which opens the memory it saves. An edit form over a memory on
+                // the map would go with the map, and the words in it.
+                if !AppCovers.holdUnsavedWork {
+                    isShowingMap = false
+                    isShowingStories = false
+                }
                 openCreate()
             }
             .sheet(isPresented: $isCreating, onDismiss: { viewModel.flushDraft() }) {
