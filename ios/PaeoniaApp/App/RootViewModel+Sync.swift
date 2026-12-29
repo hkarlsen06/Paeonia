@@ -152,7 +152,8 @@ extension RootViewModel {
 
         if !hasStartedSync {
             if let coupleID = syncSession.activeCoupleID {
-                await BackgroundSending.shared.takeIn(.init(userID: userID, coupleID: coupleID))
+                // The tabs take in the rest when they are on the screen (`ShareMenuFollowing`).
+                await ShareInbox.shared.clearQueued(for: .init(userID: userID, coupleID: coupleID))
             }
             await syncService.start()
             hasStartedSync = true

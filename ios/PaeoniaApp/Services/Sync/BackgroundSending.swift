@@ -39,8 +39,8 @@ final class BackgroundSending {
         await run.value
     }
 
-    /// Takes in what other processes left for the queue. Runs before the queue, here and when the app opens.
-    func takeIn(_ account: Account) async {
+    /// Takes in what other processes left for the queue, which is often why iOS woke the app.
+    private func takeIn(_ account: Account) async {
         await ShareInbox.shared.takeIn(for: CameraSender.Account(userID: account.userID, coupleID: account.coupleID))
     }
 

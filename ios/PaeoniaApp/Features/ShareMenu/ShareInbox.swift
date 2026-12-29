@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// Takes what the share menu handed over into the outbox, oldest first. From then on it is sent like everything
-/// else. Always before the queue runs, so a parcel that is taken in twice still finds the writes from the first time.
+/// else. Before the queue runs for the first time, `clearQueued` finds the parcels whose writes are in it already.
 final class ShareInbox {
     static let shared = ShareInbox(makeSender: { .live })
 
@@ -52,6 +52,19 @@ final class ShareInbox {
         }
         running = task
         return await task.value
+    }
+
+    /// The app closed right after it had queued a parcel, and the parcel is still there. This finds it while the queue
+    /// still has its writes, so it must be done before the queue runs. It opens nothing, so what the person writes
+    /// now doesn't wait for photos and films.
+    func clearQueued(for account: CameraSender.Account) async {
+        guard let folder = store.folder else { return }
+        let ready = folder.readyParcels()
+        guard !ready.isEmpty, let sender else { return }
+        for parcel in ready where await (try? isQueued(parcel.parcel, of: account, in: sender)) == true {
+            setTaken(parcel.parcel)
+            remove(parcel, from: folder)
+        }
     }
 
     private func takeAll(

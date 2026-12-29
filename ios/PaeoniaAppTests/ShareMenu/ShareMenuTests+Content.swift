@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// What arrives of a film, a memory and a link beside a picture.
+/// What arrives of a film, a memory and a link beside a picture, and what goes before the queue.
 extension ShareMenuTests {
     /// The camera and the Photos editor stop a film a moment after the limit, and the last packet of sound ends later
     /// still. The server's own limit is exact, so a film that says a millisecond more is never sent.
@@ -45,5 +45,26 @@ extension ShareMenuTests {
         #expect(messages.map(\.body) == ["https://example.org/a", ""])
         #expect(messages.map { $0.attachments?.count ?? 0 } == [0, 1])
         #expect(try await phone.uploads(of: .postStory).count == 1)
+    }
+
+    /// The app closed right after it had queued a parcel. That must be known before the queue sends its writes and
+    /// forgets them. New parcels wait, so opening their photos doesn't hold up what the person writes now.
+    @Test func onlyWhatIsQueuedAlreadyGoesBeforeTheQueue() async throws {
+        let phone = try ShareMenuPhone(account: account)
+        defer { phone.erase() }
+        try await phone.share(photos: 1, to: [.justUs, .memories])
+        let copy = try phone.copyWaiting()
+        #expect(await phone.takeIn())
+        let queued = try await phone.queued().map(\.operation.id)
+        try phone.putBack(copy)
+        phone.forgetTaken()
+        try await phone.share(photos: 1, to: [.story])
+        #expect(phone.waiting.count == 2)
+
+        await phone.inbox.clearQueued(for: account)
+        #expect(phone.waiting.count == 1)
+        #expect(try await phone.queued().map(\.operation.id) == queued)
+        #expect(await phone.takeIn())
+        #expect(try await phone.queued().count == queued.count + 1)
     }
 }
