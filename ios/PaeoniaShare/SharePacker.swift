@@ -36,7 +36,13 @@ nonisolated private struct Source: @unchecked Sendable {
 
     func fill(_ sealer: ShareSeal.Sealer) async throws {
         guard isVideo else {
-            return try await provider.withFile(.image) { try sealer.append(contentsOf: $0) }
+            return try await provider.withFile(.image) { file in
+                if let picture = try HandedPicture.unarchived(file) {
+                    try sealer.append(picture)
+                } else {
+                    try sealer.append(contentsOf: file)
+                }
+            }
         }
         try await provider.withFile(.movie) { file in
             try await VideoTranscoder.transcode(file, maxDurationMs: videoLimit.rawValue) {

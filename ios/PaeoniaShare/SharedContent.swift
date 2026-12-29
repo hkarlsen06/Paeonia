@@ -103,7 +103,11 @@ final class SharedMedia: Identifiable {
                 (picture, durationMs) = (look.picture, look.durationMs)
             } else {
                 let look = try await provider.withFile(.image) { file in
-                    let source = CGImageSourceCreateWithURL(file as CFURL, nil)
+                    let source = if let unarchived = try HandedPicture.unarchived(file) {
+                        CGImageSourceCreateWithData(unarchived as CFData, nil)
+                    } else {
+                        CGImageSourceCreateWithURL(file as CFURL, nil)
+                    }
                     guard let source, let picture = Self.small(source) else { throw CocoaError(.fileReadCorruptFile) }
                     let bytes = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     return (picture: picture, isTooBig: Self.isTooBigGIF(source, bytes: bytes))

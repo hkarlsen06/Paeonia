@@ -1,9 +1,12 @@
 import AVFoundation
 import Foundation
 import Testing
+import UIKit
+import UniformTypeIdentifiers
 @testable import PaeoniaApp
 
-/// What arrives of a film, a memory and a link beside a picture, and what goes before the queue.
+/// What arrives of a film, a memory, a link beside a picture and a picture without a file, and what goes before the
+/// queue.
 extension ShareMenuTests {
     /// The camera and the Photos editor stop a film a moment after the limit, and the last packet of sound ends later
     /// still. The server's own limit is exact, so a film that says a millisecond more is never sent.
@@ -45,6 +48,29 @@ extension ShareMenuTests {
         #expect(messages.map(\.body) == ["https://example.org/a", ""])
         #expect(messages.map { $0.attachments?.count ?? 0 } == [0, 1])
         #expect(try await phone.uploads(of: .postStory).count == 1)
+    }
+
+    /// Many apps share a picture they have in memory. What iOS makes of it is not a picture file.
+    @Test func aPictureWithoutAFileCanBeRead() async throws {
+        let picture = try #require(UIImage(data: ShareMenuPhone.photo(2)))
+        let provider = NSItemProvider(item: picture, typeIdentifier: UTType.image.identifier)
+        let handed: (isPicture: Bool, unarchived: Data?) = try await withCheckedThrowingContinuation { done in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, error in
+                done.resume(with: Result {
+                    guard let file else { throw error ?? CocoaError(.fileReadUnknown) }
+                    return (UIImage(contentsOfFile: file.path) != nil, try HandedPicture.unarchived(file))
+                })
+            }
+        }
+        #expect(!handed.isPicture)
+        #expect(ShareMenuPhone.number(of: handed.unarchived) == 2)
+
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try ShareMenuPhone.photo(2).write(to: file)
+        #expect(try HandedPicture.unarchived(file) == nil)
+        try Data("not a picture".utf8).write(to: file)
+        #expect(throws: (any Error).self) { try HandedPicture.unarchived(file) }
     }
 
     /// The app closed right after it had queued a parcel. That must be known before the queue sends its writes and
