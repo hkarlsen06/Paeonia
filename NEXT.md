@@ -103,9 +103,13 @@ Found on 29 December 2026 by reading, never seen. A tapped notification, our own
 
 Found on 29 December 2026 by reading, never seen. If the app starts without a connection, another account's unfinished streak payment can show the screen "Vi har fått betalingen din" to the person who is signed in now. It goes when the sheet is opened again. Nothing can be paid or lost by it (`StreakRestoreViewModel.swift`).
 
-## A long video stops sending when the app is closed
+## Small leftovers in sending
 
-Found on 29 December 2026 by reading. 1.0.2 and 1.1 do the same. Someone who sends a video of one to three minutes and then locks the phone or changes app has about half a minute before iOS pauses the app. The sending stops, the partner gets nothing, and the whole video starts again from zero the next time the app is open. A chat message says "Sendes", and stories and memories say nothing. The file goes in one ordinary request (`PaeoniaConvexClient.swift`, `MediaUploader.swift`). iOS can finish such a file by itself, either as a task it shows on the Lock Screen (iOS 26) or in a background session. Both change how every photo and video is sent, so it waited past 1.2.0.
+Found on 29 December 2026 while iOS took over the sending of files. All of them wait.
+
+- A view-once message can stay on "Sender" when its file is refused quickly for a whole day, or when three tries run out of time with the app open. Every failure before the message itself is sent should say "Ikke sendt" (`recoverUnsent`, `ThreadChatService+Deleting.swift`).
+- After three lost connections, one real error from the server is enough to let the next message in the chat pass. Tries without a connection count toward the three that let it pass. Counting only real answers needs a new field in the store (`goes(before:)` in `PendingSyncOperationTypes.swift`).
+- When iOS starts the app without a screen, the first screen still runs behind the scenes, with its live feeds. 1.1 does the same when a silent notification starts it.
 
 ## Two questions that look different from the rest
 
