@@ -224,7 +224,11 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
     /// `withSound` adds the microphone. Without it, or during a call, the video is silent.
     func record(into directory: URL, withSound: Bool) async -> URL? {
         // Claimed before the audio setup, so a stop that comes during it is kept.
-        guard await claimRecorder() else { return nil }
+        guard await claimRecorder() else {
+            // The press may have let the microphone in before iOS took the camera.
+            if withSound { releaseSound() }
+            return nil
+        }
         var hasSound = withSound && !PaeoniaAudioSession.isCallActive
         // After `prepareSound()` the sound is ready. Setting it up again with the
         // microphone in the session takes over half a second.
@@ -298,6 +302,7 @@ nonisolated final class StoryCamera: NSObject, @unchecked Sendable {
         }
         guard session.isRunning, let connection = movieOutput.connection(with: .video) else {
             recording = .idle
+            removeMicrophone()
             continuation.resume(returning: nil)
             return
         }
