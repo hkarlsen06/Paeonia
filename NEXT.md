@@ -110,3 +110,19 @@ Found on 29 December 2026 by reading. 1.0.2 and 1.1 do the same. Someone who sen
 ## Two questions that look different from the rest
 
 Found on 29 December 2026 by reading. Deleting a planned call, and throwing away a video message just recorded, ask in a menu from the bottom. Every other question of that kind is a box in the middle (`docs/ios/design.md`). The places are `CallPlanEditor.swift` and `CallVideoMessage.swift`.
+
+## A Focus while Paeonia is closed
+
+Found on 29 December 2026 in iOS's log. "Vis meg som opptatt" in a Focus works only while Paeonia is running, also in the background. If the app is closed when the Focus begins or ends, iOS has nothing it can start, and the app catches up the next time it opens. An App Intents extension, a small part of the app that iOS can start by itself, would fix it (`ShowBusyFocusFilter.swift`). It would need the account and the encryption keys from the App Group.
+
+## Small leftovers on the pages
+
+Found on 29 December 2026 while going through every page. All but the first are cosmetic, and 1.1 has most of them.
+
+- A partner without a name is "Partner" on Us ("Partner svarte på …") and "Partneren din" in Chats. 14 places share the word.
+- In a small iPad window, the window's own buttons cover the start of "Sjekk sammen" and part of the icon in the notices. Other bars step aside with `containerCornerOffset`.
+- At the largest text size with extra controls on, on a 375 point wide iPhone, the map button covers the end of "For 24 min siden" on Us.
+- A streak that can't come back says "Fristen har gått ut" twice.
+- VoiceOver reads the partner's weather and battery with "og" twice, and the "Ikke nå" buttons in Games don't say which game they belong to.
+- The app writes "Us → You" in some texts and "Us › You" in others.
+- "Report a problem" has no title when it opens from Games.
