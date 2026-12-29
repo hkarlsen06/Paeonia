@@ -4,8 +4,8 @@ import notify
 
 /// Hands what the person sends to the app, sealed. Paeonia writes nothing readable on the way. iOS makes a readable
 /// copy in the share menu's own temporary folder when it can't open a file where it lies, and deletes it when the
-/// reading ends. If iOS closes the menu before that, the copy goes the next time the menu opens
-/// (`SharedContent.removeLeftovers`).
+/// reading ends. If iOS closes the menu before that, the copy goes the next time the menu opens ten minutes later or
+/// more (`SharedContent.removeLeftovers`).
 enum SharePacker {
     static func handOver(
         _ content: SharedContent, as parcel: SharedParcel, through door: ShareDoor, in folder: ShareFolder

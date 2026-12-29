@@ -5,7 +5,8 @@ import Foundation
 /// iOS starts an app when a background download that its extension began is done. While the extension still runs,
 /// iOS tells that instead, so there are several downloads, each later than the one before, and the app stops the
 /// rest once it has the parcel. A download is our own server's version number, a few bytes. The server sees the
-/// phone's address and the time, as with every request, and neither who it is nor that something was shared.
+/// phone's address and the time, as with every request, and not who it is. Nothing else in the app asks for that
+/// number, so the server can tell that something was shared, but not what, where to or by whom.
 nonisolated enum ShareWake {
     /// Begins the name of every download.
     static let prefix = "no.paeonia.app.share-wake."
