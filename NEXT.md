@@ -126,3 +126,11 @@ Found on 29 December 2026 while going through every page. All but the first are 
 - VoiceOver reads the partner's weather and battery with "og" twice, and the "Ikke nå" buttons in Games don't say which game they belong to.
 - The app writes "Us → You" in some texts and "Us › You" in others.
 - "Report a problem" has no title when it opens from Games.
+
+## Spotlight forgets the couple when a locked phone starts the app
+
+Found on 29 December 2026 by reading, never seen. 1.0.2 and 1.1 do the same. iOS can start Paeonia while the phone is locked, as when the partner calls. The app then empties everything it has given Spotlight and Siri. After the unlock, a search for a memory, a date or a message finds nothing until Paeonia is opened again. `SiriAppContext.access()` answers "no access" on a locked phone, which is right for Siri. `SiriEntityIndexer.pass` takes the same answer for a couple that is gone.
+
+Leaving the index alone while the phone is locked is not the fix. When the partner takes a message back, a silent push clears it here, often on a locked phone, and its words would stay in Spotlight until the app runs again. So the index has to follow what the app holds on a locked phone too. App Lock, signing out and the end of a relationship must empty it as they do now.
+
+It isn't known what Core Spotlight does with a change while the phone is locked, because the index is protected until the unlock. That takes a phone with a passcode, which neither a simulator nor the DevPhone has.
