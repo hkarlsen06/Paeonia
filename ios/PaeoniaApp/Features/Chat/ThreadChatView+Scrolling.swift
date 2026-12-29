@@ -22,6 +22,7 @@ extension ThreadChatView {
     func resumeReadVisibility() {
         readViewport.isReady = false
         openingReadTask?.cancel()
+        guard didApplyOpeningScroll, !isUnderPicture else { return }
         openingReadTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }

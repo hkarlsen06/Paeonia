@@ -39,6 +39,7 @@ struct ThreadChatComposerHost: View {
     let onSendText: (String) async -> Bool
     let onSendAttachments: (String, [ThreadChatAttachment]) async -> Bool
     let onSendVoice: (URL, Int, String?) async -> Bool
+    let onPickingPicture: (Bool) -> Void
     let onOpenCamera: ((ThreadChatCameraMode) -> Void)?
 
     @State private var draftText = ""
@@ -59,6 +60,7 @@ struct ThreadChatComposerHost: View {
             beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
             beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
             onTextChanged: viewModel.draftChanged,
+            onPickingPicture: onPickingPicture,
             onOpenCamera: onOpenCamera
         )
         .chatDraftFromSiri(viewModel: viewModel, text: $draftText)

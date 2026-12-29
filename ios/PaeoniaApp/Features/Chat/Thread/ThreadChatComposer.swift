@@ -28,6 +28,8 @@ struct ThreadChatComposer: View {
     let beginVoiceDraft: () -> ThreadChatVoiceDraftEditing?
     let beginAttachmentDraft: () -> ThreadChatAttachmentDraftEditing?
     let onTextChanged: (String) -> Void
+    /// The camera or the photo library opened over the chat from here, or closed.
+    let onPickingPicture: (Bool) -> Void
     var onOpenCamera: ((ThreadChatCameraMode) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -153,6 +155,9 @@ struct ThreadChatComposer: View {
             .fullScreenCover(isPresented: $staging.isShowingCamera) {
                 DailyCameraPicker(onCapture: staging.addCameraPhoto)
                     .ignoresSafeArea()
+            }
+            .onChange(of: staging.isShowingCamera || staging.isShowingLibrary) { _, isPicking in
+                onPickingPicture(isPicking)
             }
             .onChange(of: recorder.setback) { _, setback in
                 switch setback {

@@ -53,6 +53,7 @@ struct ThreadChatView: View {
     @State private var viewOncePhotos = ThreadChatViewOncePhotos()
     @State private var locationAskAnswers = LocationAskAnswers()
     @State private var cameraMode: ThreadChatCameraMode?
+    @State private var isPickingPicture = false
     @State private var projectionStore = ThreadChatProjectionStore()
     @State var timestampReveal = ThreadChatTimestampReveal()
     @State var highlightedRowID: String?
@@ -140,7 +141,7 @@ struct ThreadChatView: View {
         .onAppear {
             isVisible = true
             updateVisibility()
-            if didApplyOpeningScroll { resumeReadVisibility() }
+            resumeReadVisibility()
         }
         .onDisappear {
             isVisible = false
@@ -151,6 +152,7 @@ struct ThreadChatView: View {
         }
         .onChange(of: appIsOpen) { updateVisibility() }
         .onChange(of: isUncovered) { updateVisibility() }
+        .onChange(of: isUnderPicture) { resumeReadVisibility() }
         // A question's chat can open up while it is on screen, when the partner answers.
         .onChange(of: viewModel.isChatAvailable) { updateVisibility() }
         .onChange(of: viewModel.presence.partnerIsTyping) { _, isTyping in
@@ -238,6 +240,11 @@ struct ThreadChatView: View {
         PresenceFront.shared.state.shows(.anyPlace)
     }
 
+    /// A picture, a camera or the photo library covers the chat, so a message that comes in now waits to be read.
+    var isUnderPicture: Bool {
+        mediaViewer != nil || viewOnceMessage != nil || cameraMode != nil || isPickingPicture
+    }
+
     var projection: ThreadChatProjection {
         projectionStore.projection(for: projectionInput)
     }
@@ -308,6 +315,7 @@ extension ThreadChatView {
             onSendVoice: {
                 await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
             },
+            onPickingPicture: { isPickingPicture = $0 },
             // The composer slides in from the right by itself (`StoryComposerView`).
             onOpenCamera: { mode in withoutCoverSlide { cameraMode = mode } }
         )
