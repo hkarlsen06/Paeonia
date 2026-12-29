@@ -66,8 +66,14 @@ struct StoryComposerModelTests {
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 3_000, height: 4_000)).jpegData(
             withCompressionQuality: 0.9
         ) { $0.fill(CGRect(x: 0, y: 0, width: 3_000, height: 4_000)) }
-        let choosing = Task { await composer.showPhoto { picture } }
-        while !composer.isPreparing { await Task.yield() }
+        var hasBegun = false
+        let choosing = Task {
+            await composer.showPhoto {
+                hasBegun = true
+                return picture
+            }
+        }
+        while !hasBegun { await Task.yield() }
         while composer.media == nil {
             composer.takePhoto()
             #expect(composer.shutter == .idle)
