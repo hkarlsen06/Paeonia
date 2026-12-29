@@ -39736,7 +39736,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klokken %3$@ for %1$@, %2$@"
+            "value" : "Klokka %3$@ for %1$@, %2$@"
           }
         }
       }
