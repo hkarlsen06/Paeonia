@@ -155,7 +155,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
 
     nonisolated private func clearTakenBackMessage(_ messageID: UUID) async {
         await DeliveredNotifications.clearMessages([messageID])
-        guard let ownerUserID = identityStore.load().currentUserID else { return }
+        // After a restart the phone's database can't be opened before the first unlock. The message then goes the next
+        // time its chat is opened, when everything the phone has of the chat is read again.
+        guard PaeoniaLocalStore.isReadable, let ownerUserID = identityStore.load().currentUserID else { return }
         await ThreadChatServiceFactory.makeDefault().applyRemoteDeletion(ownerUserID: ownerUserID, messageID: messageID)
     }
 
