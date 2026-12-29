@@ -72,6 +72,8 @@ final class PaeoniaNotificationRouter {
     }
 
     func route(_ deepLink: PaeoniaDeepLink) {
+        // Here too, because the root sees no change when the same link comes again.
+        UnsavedForms.shared.linkCame()
         pendingDeepLink = deepLink
     }
 

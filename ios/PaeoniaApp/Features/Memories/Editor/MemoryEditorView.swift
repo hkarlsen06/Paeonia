@@ -80,6 +80,7 @@ struct MemoryEditorView: View {
         // Changes require an explicit discard, and the form stays open while saving or while a
         // pick still loads.
         .interactiveDismissDisabled(isSaving || hasUnsavedEdits || loadingMediaCount > 0)
+        .linksWait(while: hasUnsavedEdits || loadingMediaCount > 0)
         .onAppear {
             if initialDraft == nil { initialDraft = draft }
         }

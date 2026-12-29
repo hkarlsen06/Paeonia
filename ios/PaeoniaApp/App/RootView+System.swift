@@ -93,11 +93,15 @@ extension RootView {
     }
 
     var deepLinkDelivery: DeepLinkDelivery {
-        DeepLinkDelivery(link: deepLink, isHeldByAppLock: isHeldByAppLock, isRouteKnown: viewModel.state != .launching)
+        DeepLinkDelivery(
+            link: UnsavedForms.shared.linkToOpen(deepLink), isHeldByAppLock: isHeldByAppLock,
+            isRouteKnown: viewModel.state != .launching)
     }
 
-    /// Changes when a link arrives or the lock opens, which restarts the handling task.
+    /// Changes when a link arrives, the form it waits for closes or the lock opens, which restarts
+    /// the handling task.
     struct DeepLinkDelivery: Equatable {
+        /// Nil while a link waits for a form with unsaved words.
         let link: PaeoniaDeepLink?
         let isHeldByAppLock: Bool
         /// The launch has finished, so links that need to know the sign-in state can be handled.

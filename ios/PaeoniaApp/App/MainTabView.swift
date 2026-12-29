@@ -445,8 +445,8 @@ struct MainTabView: View {
                 Task { await milestoneViewModel.retryPendingChangeIfNeeded() }
             }
         }
-        .task(id: deepLink.wrappedValue) {
-            await handleDeepLink(deepLink.wrappedValue)
+        .task(id: linkToOpen) {
+            await handleDeepLink(linkToOpen)
             if !Task.isCancelled { launchLinkOpened = true }
         }
     }

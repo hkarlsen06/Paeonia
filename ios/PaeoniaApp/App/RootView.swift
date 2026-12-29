@@ -145,11 +145,12 @@ struct RootView: View {
                 if isSettled { isLaunchIntroComplete = true }
             }
             .preferredColorScheme(.dark)
+            .onChange(of: deepLink) { UnsavedForms.shared.linkCame() }
             // Handle deep links from an async task (fires on appear and whenever
             // the link changes) so navigation state is never mutated
             // synchronously during a view update.
             .task(id: deepLinkDelivery) {
-                handleDeepLink(deepLink)
+                handleDeepLink(deepLinkDelivery.link)
             }
             .task(id: locationIdentity) {
                 await locationViewModel.configure(identity: locationIdentity)

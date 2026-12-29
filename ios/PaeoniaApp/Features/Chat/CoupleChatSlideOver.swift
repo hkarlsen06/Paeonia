@@ -29,6 +29,11 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// "Just us" lies over this screen, which is still there and never hears that it is covered.
+    @Entry var isUnderCoupleChat = false
+}
+
 /// Where the couple chat is between the right edge and covering the screen.
 private enum CoupleChatSlidePosition: Equatable {
     case hidden
@@ -61,6 +66,9 @@ private struct CoupleChatSlideOver: ViewModifier {
     @State private var position = CoupleChatSlidePosition.hidden
     /// On screen from the start of the swipe until the chat has slid away again.
     @State private var isMounted = false
+    /// From when the chat opens until it has slid away, so a link that closes it opens before a form
+    /// under it can hold links back again.
+    @State private var coversScreen = false
     /// Read once and kept, so the next swipe shows the chat from its first frame.
     @State private var chat: ThreadChatViewModel?
     @State private var width: CGFloat = 0
@@ -107,6 +115,7 @@ private struct CoupleChatSlideOver: ViewModifier {
         return reacting(
             to: content
                 .environment(\.keyboardBelongsElsewhere, keyboardIsChats)
+                .environment(\.isUnderCoupleChat, coversScreen)
                 .ignoresSafeArea(.keyboard, edges: keyboardIsChats ? .bottom : [])
                 .accessibilityHidden(true, isEnabled: position == .shown)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -275,6 +284,7 @@ private struct CoupleChatSlideOver: ViewModifier {
         Task {
             await Self.waitUntilMounted()
             guard isPresented, isMounted else { return }
+            coversScreen = true
             withAnimation(slide) { position = .shown }
             AccessibilityNotification.ScreenChanged().post()
         }
@@ -289,6 +299,7 @@ private struct CoupleChatSlideOver: ViewModifier {
         }
         PaeoniaHaptics.selection()
         SwipeLessons[.justUs].swiped()
+        coversScreen = true
         withAnimation(slide) { position = .shown }
         isPresented = true
         AccessibilityNotification.ScreenChanged().post()
@@ -323,6 +334,7 @@ private struct CoupleChatSlideOver: ViewModifier {
         } completion: {
             guard position == .hidden else { return }
             isMounted = false
+            coversScreen = false
             callOverlay?.endVisit(.justUs)
             if wasShown { AccessibilityNotification.ScreenChanged().post() }
             done()

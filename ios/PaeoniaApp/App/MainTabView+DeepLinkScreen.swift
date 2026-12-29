@@ -12,7 +12,8 @@ extension MainTabView {
             return true
         }
         var leaveBy = modalsLeaveBy
-        if closeModals(hiding: deepLink) {
+        // The sheet of a form the link waited for can still be on its way out too.
+        if closeModals(hiding: deepLink) || UnsavedForms.shared.justClosed {
             leaveBy = ContinuousClock.now + .seconds(1)
             modalsLeaveBy = leaveBy
         }

@@ -479,6 +479,10 @@ private extension PresencePillLayer {
     /// the avatar last drew stays open and opens nothing.
     func open(_ destination: PresenceDestination, clearingNotice: Bool = false) {
         model.collapse()
+        // Closing the covers would close the form with them, so the link waits like a notification's.
+        if case let .link(link) = destination, UnsavedForms.shared.holdNewLinks {
+            return PaeoniaNotificationRouter.shared.route(link)
+        }
         AppCovers.close { [model] in
             if clearingNotice { model.clearNotice() }
             model.open(destination)

@@ -271,6 +271,9 @@ extension MainTabView {
         partnerAnswerQuestion = nil
     }
 
+    /// The link to open now. Nil while it waits for a form with unsaved words.
+    var linkToOpen: PaeoniaDeepLink? { UnsavedForms.shared.linkToOpen(deepLink.wrappedValue) }
+
     /// Opens a notification's destination. Every case that waits for a refresh
     /// checks afterwards that it is still the current link: `.task(id:)` cancels
     /// this handler when a newer link arrives, and the older one must neither
@@ -517,6 +520,6 @@ extension MainTabView {
     }
 
     func isCurrent(_ deepLink: PaeoniaDeepLink) -> Bool {
-        !Task.isCancelled && self.deepLink.wrappedValue == deepLink
+        !Task.isCancelled && linkToOpen == deepLink
     }
 }
