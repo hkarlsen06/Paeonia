@@ -25,6 +25,10 @@ nonisolated enum UploadOutcome: Codable, Equatable, Sendable {
     case refused(status: Int, body: String)
     /// No answer came. The number is a `URLError.Code`.
     case lost(Int)
+
+    var isStored: Bool {
+        if case .stored = self { true } else { false }
+    }
 }
 
 /// Sends sealed files while the app is paused or closed.
@@ -35,9 +39,9 @@ nonisolated protocol UploadCarrying: Sendable {
     func begin(_ file: URL, to address: URL, ticket: UploadTicket)
     /// Some files go only as long as the app is awake.
     var isHurrying: Bool { get }
-    /// The tickets of `operations` that are still on their way, after telling about those that ended while the app
-    /// was closed.
-    func underway(for operations: Set<UUID>) async -> Set<UploadTicket>
+    /// The ones of `tickets` that are still on their way, after telling about those that ended while the app was
+    /// closed.
+    func underway(of tickets: Set<UploadTicket>) async -> Set<UploadTicket>
     func cancel(_ operations: Set<UUID>) async
     func receive(_ session: String) async
     /// Nothing more comes for this write.
@@ -97,8 +101,10 @@ nonisolated final class UploadTransfers: Sendable {
         var isSpent: Bool { sent >= max(3 * size, 50_000_000) }
 
         /// The server has the file, and no message uses it yet.
-        var waitsForItsMessage: Bool {
-            if case .stored = outcome { finalizedAt == nil } else { false }
+        var waitsForItsMessage: Bool { outcome?.isStored == true && finalizedAt == nil }
+
+        var isLost: Bool {
+            if case .lost = outcome { true } else { false }
         }
     }
 
@@ -350,9 +356,10 @@ nonisolated struct OutgoingFiles: OutgoingFilesClearing {
 nonisolated extension UploadTransfers {
     private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome, sent: Int64) {
         let seconds: TimeInterval? = state.withLock { state in
-            // A transfer from before a new try, or one whose file is gone, has nothing to tell.
+            // A transfer from before a new try, or one whose file is gone, has nothing to tell. iOS can still tell that
+            // a file arrived after `reconnect` gave it up for lost.
             guard var note = read(asset: ticket.asset, owner: ticket.owner), note.ticket == ticket,
-                  note.outcome == nil else {
+                  note.outcome == nil || (note.isLost && outcome.isStored) else {
                 if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
                 return nil
             }
@@ -378,7 +385,7 @@ nonisolated extension UploadTransfers {
         let open = notes().filter { $0.outcome == nil }
         guard !open.isEmpty else { return }
         let started = state.withLock { Set($0.live.values) }
-        let found = await carrier.underway(for: Set(open.map(\.ticket.operation)))
+        let found = await carrier.underway(of: Set(open.map(\.ticket)))
         let lost = state.withLock { state in
             for note in open where found.contains(note.ticket) && state.live[note.ticket.asset] == nil {
                 guard read(asset: note.ticket.asset, owner: note.ticket.owner)?.outcome == nil else { continue }

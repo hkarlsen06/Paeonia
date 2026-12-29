@@ -53,7 +53,8 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
         task.resume()
     }
 
-    func underway(for operations: Set<UUID>) async -> Set<UploadTicket> {
+    func underway(of tickets: Set<UploadTicket>) async -> Set<UploadTicket> {
+        let operations = Set(tickets.map(\.operation))
         var found = hurried.tickets(of: operations)
         for operation in operations {
             let tasks = await session(for: operation).allTasks
@@ -63,7 +64,7 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
             }
         }
         // iOS delivers what happened while the app was closed right after a session is there again.
-        if found.count < operations.count { try? await Task.sleep(for: .seconds(1)) }
+        if !tickets.isSubset(of: found) { try? await Task.sleep(for: .seconds(1)) }
         return found
     }
 

@@ -192,6 +192,22 @@ struct BackgroundUploadTests {
         #expect(await next.gateway.arrived == [film])
     }
 
+    /// iOS can be slow to tell a new launch about a file, after the phone has given it up for lost.
+    @Test func aFileThatIOSTellsAboutLateIsNotSentAgain() async throws {
+        let phone = try Phone()
+        let photos = try await phone.sendPhotos(2)
+        try await phone.push()
+        phone.clock.advance(by: 40)
+
+        let next = try phone.relaunched(arrived: nil)
+        await next.transfers.restore()
+        for ticket in phone.carrier.began { next.carrier.finish(ticket, .stored("kg2storage-id")) }
+        try await next.push()
+
+        #expect(await next.gateway.arrived == [photos])
+        #expect(next.carrier.began.isEmpty)
+    }
+
     /// A reply from a notification runs a queue of its own beside the app's.
     @Test func twoQueuesStartAFileOnlyOnce() throws {
         let phone = try Phone()
@@ -814,7 +830,7 @@ private nonisolated final class Carrier: UploadCarrying {
 
     var isHurrying: Bool { false }
 
-    func underway(for _: Set<UUID>) -> Set<UploadTicket> {
+    func underway(of _: Set<UploadTicket>) -> Set<UploadTicket> {
         let state = state.withLock(\.self)
         if let outcome = state.leftOutcome { state.left.forEach { state.ended?($0, outcome, 0) } }
         return []
