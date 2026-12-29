@@ -59,12 +59,15 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     private let isOffline: @Sendable () async -> Bool
     private let access: PendingSyncAccess?
     private let receiptLookup: OperationReceiptLookup?
+    /// Sends files while the app is paused or closed. Without it a send waits for its own files.
+    private let transfers: UploadTransfers?
     private let reloadWidgets: @Sendable (SyncPendingOperationKind?) -> Void
 
     nonisolated init(
         handlers: [any PendingSyncOperationHandling],
         access: PendingSyncAccess? = nil,
         receiptLookup: OperationReceiptLookup? = nil,
+        transfers: UploadTransfers? = nil,
         batchSize: Int = 25,
         retryPolicy: PendingSyncOperationRetryPolicy = PendingSyncOperationRetryPolicy(),
         // Photo and voice uploads run inside a send, so this is long, and a handler that
@@ -82,6 +85,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         self.handlers = Dictionary(uniqueKeysWithValues: handlers.map { ($0.operationKind, $0) })
         self.access = access
         self.receiptLookup = receiptLookup
+        self.transfers = transfers
         self.batchSize = batchSize
         self.retryPolicy = retryPolicy
         self.operationTimeout = operationTimeout
@@ -107,11 +111,15 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     ///
     /// People send a message and lock the phone at once. iOS would pause the app seconds later,
     /// and the message would wait until they open it again, so sending asks for more time.
+    ///
+    /// A write whose files are on their way (`UploadTransfers`) lets the ones behind it go first. The end
+    /// of the upload starts a new run, which sends it.
     func push(context: SyncContext) async throws {
         let ownerUserID = context.session.userID
         // Writes the server accepted still hold what was sent, and nothing reads
         // them again. A failed cleanup must not stop the sending below.
         try? await deleteFinishedWrites(context: context)
+        await transfers?.restore()
 
         var seen = Set<UUID>()
         var held = Set<UUID>()
@@ -142,6 +150,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
                     unsupportedKind = unsupportedKind ?? operation.operationKind?.rawValue ?? "unknown"
                     continue
                 }
+                if await isUploading(operation, handler: handler, context: context) { continue }
                 if try await handler.waitsForEarlierWrite(operation, context: context) {
                     held.insert(operation.operation.id)
                     continue
@@ -200,11 +209,27 @@ nonisolated extension PendingSyncOperationDrainStream {
         } catch PendingSyncOperationClaimError.notPending {
             return false
         }
+        let errand = handler.sendsFilesInBackground
+            ? transfers.map { UploadTransfers.Errand($0, owner: operation.ownerUserID, operation: operationID) } : nil
         return try await ContentRetryBatch.$current.withValue(ContentRetryBatch(operation: operationID)) {
             try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
-                try await sendClaimed(operation, handler: handler, identity: identity, context: context)
+                try await UploadTransfers.$errand.withValue(errand) {
+                    try await sendClaimed(operation, handler: handler, identity: identity, context: context)
+                }
             }
         }
+    }
+
+    /// Nothing to do for a write until its files have arrived. One that the person took back stops them, and goes on
+    /// at once.
+    private func isUploading(
+        _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling, context: SyncContext
+    ) async -> Bool {
+        let id = operation.operation.id
+        guard let transfers, transfers.isUnderway(id) else { return false }
+        guard await handler.isTakenBack(operation, context: context) else { return true }
+        await transfers.cancel([id])
+        return false
     }
 
     private func sendClaimed(
@@ -223,6 +248,11 @@ nonisolated extension PendingSyncOperationDrainStream {
             try await finish(result, for: operation, handler: handler, identity: identity, context: context)
         } catch is OperationSuperseded {
             return false
+        } catch is UploadUnderway {
+            try await store.markRetryableFailure(
+                clientOperationID: operation.operation.id, failure: .uploading(after: operation),
+                nextRetryAt: nil, at: Date()
+            )
         } catch where Task.isCancelled || error is CancellationError {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
             throw CancellationError()
@@ -264,7 +294,9 @@ nonisolated extension PendingSyncOperationDrainStream {
         switch result {
         // The next try repeats what this one sealed. The person can ask for one after a refusal.
         case .retry, .refused: return
-        case .succeeded, .terminalFailure: ContentRetryBatch.current?.finish()
+        case .succeeded, .terminalFailure:
+            ContentRetryBatch.current?.finish()
+            transfers?.release(operation.operation.id)
         }
     }
 
@@ -316,11 +348,13 @@ nonisolated extension PendingSyncOperationDrainStream {
             return
         }
         if try await recordedTooManyRequests(error, of: operation, handler: handler, context: context) { return }
-        let timedOut = error is OperationDeadlineExceeded
+        // iOS sent the file for as long as it could, whether the app was open or not.
+        let wasCutShort = error is UploadCutShort
+        let timedOut = error is OperationDeadlineExceeded || wasCutShort
         // The time limit's clock runs on while iOS pauses the app in the background, so a
         // try the person left the app during may have had little time to send.
         let stintNow = await foregroundStint()
-        let timedOutInFront = timedOut && stint != nil && stintNow == stint
+        let timedOutInFront = wasCutShort || (timedOut && stint != nil && stintNow == stint)
         // iOS drops the connection of an app it pauses, which says nothing about the network. So the
         // write goes again at once, not up to a minute after the person is back.
         let wasCutOff = stintNow != stint && Self.isNetworkDown(error)

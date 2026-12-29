@@ -16,6 +16,8 @@ actor PaeoniaSyncService: PaeoniaSyncing {
     let failedRunRetryDelay: TimeInterval
     private let liveSync: (any LiveSyncCoordinating)?
     private let networkPaths: @Sendable () -> AsyncStream<NetworkPathSnapshot>
+    /// The files that iOS sends for this queue.
+    let transfers: UploadTransfers?
 
     var session: SyncSession?
     var hasStarted = false
@@ -25,6 +27,7 @@ actor PaeoniaSyncService: PaeoniaSyncing {
     var scheduledTask: Task<Void, Never>?
     var retryTask: Task<Void, Never>?
     private var connectionTask: Task<Void, Never>?
+    private var transferTasks: [Task<Void, Never>] = []
     var activePipelineTasks: [UUID: Task<SyncRunResult, Never>] = [:]
     var scheduleGeneration: UInt64 = 0
     var sessionGeneration: UInt64 = 0
@@ -44,7 +47,8 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         minimumForegroundSyncInterval: TimeInterval = 60,
         failedRunRetryDelay: TimeInterval = 5,
         liveSync: (any LiveSyncCoordinating)? = nil,
-        networkPaths: @escaping @Sendable () -> AsyncStream<NetworkPathSnapshot> = NetworkPathSnapshot.updates
+        networkPaths: @escaping @Sendable () -> AsyncStream<NetworkPathSnapshot> = NetworkPathSnapshot.updates,
+        transfers: UploadTransfers? = nil
     ) {
         let needsDefaultStreamStores = streams.isEmpty
         && (
@@ -87,6 +91,8 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         self.failedRunRetryDelay = failedRunRetryDelay
         self.liveSync = liveSync
         self.networkPaths = networkPaths
+        // The default streams send files with iOS (`PaeoniaSyncServiceDefaults`).
+        self.transfers = transfers ?? (streams.isEmpty ? .shared : nil)
     }
 
     private static func resolveLocalPrivacyPurger(
@@ -170,7 +176,13 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         }
     }
 
+    /// The root has started this, and the queue follows the connection.
+    var isWatching: Bool { connectionTask != nil }
+
     func start() {
+        if transferTasks.isEmpty, let transfers {
+            transferTasks = watch(transfers)
+        }
         if connectionTask == nil {
             let paths = networkPaths()
             connectionTask = Task { [weak self] in
@@ -202,6 +214,8 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         retryTask = nil
         connectionTask?.cancel()
         connectionTask = nil
+        transferTasks.forEach { $0.cancel() }
+        transferTasks = []
         activePipelineTasks.values.forEach { $0.cancel() }
         hasStarted = false
         followUpReason = nil

@@ -191,7 +191,7 @@ private extension ThreadChatSendAttachments {
     ) async throws -> [UUID] {
         let items = attachments.items
         var assetIDs = [UUID?](repeating: nil, count: items.count)
-        try await withThrowingTaskGroup(of: (Int, UUID).self) { group in
+        try await withThrowingTaskGroup(of: (Int, UUID?).self) { group in
             var nextIndex = 0
             func enqueueNext() {
                 guard nextIndex < items.count else { return }
@@ -201,13 +201,19 @@ private extension ThreadChatSendAttachments {
                 group.addTask {
                     try Task.checkCancellation()
                     let media = try uploadMedia(for: item)
-                    let assetID = try await uploader.uploadMedia(
-                        media,
-                        answerID: attachments.messageID,
-                        coupleID: coupleID,
-                        reserveOperation: item.reserveOperation,
-                        finalizeOperation: item.finalizeOperation
-                    )
+                    let assetID: UUID
+                    do {
+                        assetID = try await uploader.uploadMedia(
+                            media,
+                            answerID: attachments.messageID,
+                            coupleID: coupleID,
+                            reserveOperation: item.reserveOperation,
+                            finalizeOperation: item.finalizeOperation
+                        )
+                    } catch is UploadUnderway {
+                        // The rest of the message starts too, so all of it is with iOS when the app closes.
+                        return (index, nil)
+                    }
                     try Task.checkCancellation()
                     if let cache {
                         await cacheSentCopy(of: item, media: media, as: assetID, imageCache: imageCache, cache: cache)
@@ -222,7 +228,9 @@ private extension ThreadChatSendAttachments {
                 enqueueNext()
             }
         }
-        return assetIDs.compactMap { $0 }
+        let arrived = assetIDs.compactMap { $0 }
+        guard arrived.count == items.count else { throw UploadUnderway() }
+        return arrived
     }
 
     nonisolated struct SentMediaCache: Sendable {

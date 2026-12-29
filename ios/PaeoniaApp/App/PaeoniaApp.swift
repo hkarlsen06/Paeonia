@@ -274,6 +274,7 @@ private struct LaunchedRoot {
         // Siri and Spotlight act for the account the root signs in. Intents can launch the
         // app in the background, so the index follows writes without a screen.
         SiriAppContext.shared.connect(to: viewModel)
+        BackgroundSending.shared.connect(to: viewModel)
         SiriEntityIndexer.shared.start()
         // A push that starts the partner's game activity launches the app in the background.
         LiveActivityTokenService.shared.resumeAfterLaunch()

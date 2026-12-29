@@ -147,22 +147,9 @@ extension RootView {
         }
         .task(id: encryptionUser) {
             guard let user = encryptionUser else { return }
-            await access.observe(user: user, prepareHistory: { [weak model = viewModel] device, state in
-                guard let model else { throw CancellationError() }
-                await model.liveSync?.stop()
-                try Task.checkCancellation()
-                model.hasStartedSync = false
-                // An unpaired person can also export and seal new work. Finish
-                // any interrupted deletions before installing this session.
-                guard await model.privacyLifecycle.retryPending() else {
-                    if let session = model.currentSession { model.schedulePrivacyPurgeRecovery(for: session) }
-                    throw ContentProtectionError.locked
-                }
-                model.noteKeysOpening(of: device.coupleID)
-                try await model.syncService.prepareHistory(for: user) {
-                    try await HistoryRefresh.apply(owner: user, couple: device.coupleID, history: state.historyAccess)
-                }
-            }) { [weak model = viewModel] in
+            await access.observe(
+                user: user, prepareHistory: viewModel.historyPreparation(for: user)
+            ) { [weak model = viewModel] in
                 await model?.confirmedOfflineMembership()
             }
         }
@@ -422,6 +409,34 @@ extension RootView {
 }
 
 extension RootViewModel {
+    /// Opens the keys without a screen (`BackgroundSending`), by the same steps as `protectedContent`.
+    func openKeys(for user: UUID) async {
+        await EncryptionAccess.shared.open(
+            user: user, prepareHistory: historyPreparation(for: user)
+        ) { [weak self] in
+            await self?.confirmedOfflineMembership()
+        }
+    }
+
+    func historyPreparation(for user: UUID) -> EncryptionAccess.PrepareHistory {
+        { [weak self] device, state in
+            guard let self else { throw CancellationError() }
+            await liveSync?.stop()
+            try Task.checkCancellation()
+            hasStartedSync = false
+            // An unpaired person can also export and seal new work. Finish
+            // any interrupted deletions before installing this session.
+            guard await privacyLifecycle.retryPending() else {
+                if let session = currentSession { schedulePrivacyPurgeRecovery(for: session) }
+                throw ContentProtectionError.locked
+            }
+            noteKeysOpening(of: device.coupleID)
+            try await syncService.prepareHistory(for: user) {
+                try await HistoryRefresh.apply(owner: user, couple: device.coupleID, history: state.historyAccess)
+            }
+        }
+    }
+
     var offlineMembership: OfflineMembership? {
         guard state == .paired, authService is ClerkAuthService, authProviderSessionIsActive?() != false,
               storedSessionIsReadable(), inFlightAccessPrivacyPurge == nil, !privacyLifecycle.hasPendingRetry,

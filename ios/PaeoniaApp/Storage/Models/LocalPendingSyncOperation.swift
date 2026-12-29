@@ -84,7 +84,7 @@ final class LocalPendingSyncOperation {
         status = .failedRetryable
         lastAttemptAt = date
         self.nextRetryAt = nextRetryAt
-        lastError = failure.description
+        lastError = failure.lastError
         lastFailureKindRawValue = failure.kind.rawValue
         if failure.timedOut { timedOutAttempts += 1 }
         if failure.subscriptionEnded { waitedForSubscription = true }

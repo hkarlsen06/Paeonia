@@ -168,6 +168,8 @@ struct DailySubmitAnswerPendingOperationHandler: PendingSyncOperationHandling {
 
     nonisolated var showsGivenUpWrites: Bool { true }
 
+    nonisolated var sendsFilesInBackground: Bool { true }
+
     func gaveUp(on operation: PendingSyncOperationSnapshot, context: SyncContext) async {
         // The answer goes back into the drafts, like a refused one, so nothing is lost.
         let attempt = Attempt(operation)

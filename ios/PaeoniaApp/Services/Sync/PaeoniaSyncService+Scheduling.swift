@@ -7,7 +7,8 @@ extension PaeoniaSyncService {
     /// Sign-out calls this before it leaves Clerk, while requests still carry
     /// the account's token, so writes that can still go out are not purged.
     /// Returns once the run finishes or `timeout` passes, whichever is first.
-    /// A run still going then keeps sending until `resetForUserChange` stops it.
+    /// A run still going then keeps sending until `resetForUserChange` stops it. So does a file
+    /// that is on its way.
     func flushPendingWrites(timeout: Duration) async {
         guard session != nil else {
             return
@@ -15,7 +16,7 @@ extension PaeoniaSyncService {
 
         let (done, signal) = AsyncStream<Void>.makeStream()
         Task {
-            _ = await runOnce(reason: .localChange)
+            await sendUntilNothingIsUnderway(within: timeout)
             signal.finish()
         }
         let deadline = Task {
@@ -24,6 +25,18 @@ extension PaeoniaSyncService {
         }
         for await _ in done {}
         deadline.cancel()
+    }
+
+    /// Sends what waits, and again each time files have arrived, until iOS has none left to send. A run that
+    /// is going when `limit` passes goes on to its end.
+    func sendUntilNothingIsUnderway(within limit: Duration) async {
+        // Before the first run, so an upload that ends during it is not missed.
+        var ends = transfers?.ends(for: limit).makeAsyncIterator()
+        repeat {
+            _ = await runOnce(reason: .localChange)
+            guard let transfers, let owner = session?.userID,
+                  !transfers.operationsUnderway(owner: owner).isEmpty else { return }
+        } while await ends?.next() != nil
     }
 
     func runOnce(reason: SyncRequestReason) async -> SyncRunResult {

@@ -31,9 +31,9 @@ nonisolated struct MediaUploadContext: Codable, Equatable, Sendable {
 /// Commit ciphertext and its signed descriptor together before handing a URL to the network.
 /// A restart after a lost POST can resend identical bytes, even with a fresh storage URL.
 actor EncryptedMediaUploadStore {
-    static let shared = EncryptedMediaUploadStore(
-        directory: URL.applicationSupportDirectory.appending(path: "EncryptedMediaUploads", directoryHint: .isDirectory)
-    )
+    static let shared = EncryptedMediaUploadStore(directory: applicationDirectory, transfers: .shared)
+    static let applicationDirectory = URL.applicationSupportDirectory
+        .appending(path: "EncryptedMediaUploads", directoryHint: .isDirectory)
 
     struct Prepared: Sendable {
         let reference: EncryptedMediaReference
@@ -41,12 +41,15 @@ actor EncryptedMediaUploadStore {
     }
 
     private let directory: URL
+    /// What iOS is sending from this folder.
+    private let transfers: UploadTransfers?
     private var jobs: [URL: Task<Prepared, any Error>] = [:]
     private var touched: Set<UUID> = []
     private var purging = false
 
-    init(directory: URL) {
+    init(directory: URL, transfers: UploadTransfers? = nil) {
         self.directory = directory
+        self.transfers = transfers
     }
 
     func prepare(
@@ -150,6 +153,8 @@ actor EncryptedMediaUploadStore {
         let active = Array(jobs.values)
         for task in active { task.cancel() }
         for task in active { _ = await task.result }
+        // Nothing may keep sending a file that is about to be deleted.
+        await transfers?.cancelAll()
         touched.removeAll()
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
@@ -220,6 +225,11 @@ actor EncryptedMediaUploadStore {
     }
 
     private func location(owner: UUID, id: UUID) -> URL {
+        Self.folder(in: directory, owner: owner, id: id)
+    }
+
+    /// Where one file lies, sealed, with its reference and the note about its transfer.
+    static func folder(in directory: URL, owner: UUID, id: UUID) -> URL {
         directory.appending(path: owner.encryptionID, directoryHint: .isDirectory)
             .appending(path: id.encryptionID, directoryHint: .isDirectory)
     }

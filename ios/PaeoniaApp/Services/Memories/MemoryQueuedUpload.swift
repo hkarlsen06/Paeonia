@@ -80,7 +80,8 @@ nonisolated enum MemoryQueuedUploads {
 
     /// Sends each upload in order, as a memory photo unless `purpose` says otherwise. A video whose
     /// file is gone from this phone is skipped, since nothing can send it any more. Upload errors
-    /// throw, so the queued write retries later.
+    /// throw, so the queued write retries later. When iOS sends the files, every one of them starts
+    /// before this throws `UploadUnderway`.
     static func send(
         _ uploads: [MemoryQueuedUpload],
         purpose: MemoryMediaPurpose = .photo,
@@ -88,6 +89,10 @@ nonisolated enum MemoryQueuedUploads {
     ) async throws {
         guard !uploads.isEmpty else { return }
         guard let uploader else { throw MemoryQueuedUploadError.unavailable }
+        var isUnderway = false
+        func start(_ upload: () async throws -> MemoryMediaUploadResult) async throws {
+            do { _ = try await upload() } catch is UploadUnderway { isUnderway = true }
+        }
         for upload in uploads {
             guard let media = try uploadMedia(for: upload, purpose: purpose) else {
                 #if DEBUG
@@ -95,34 +100,39 @@ nonisolated enum MemoryQueuedUploads {
                 #endif
                 continue
             }
-            _ = try await uploader.uploadMedia(
-                media,
-                memoryMediaID: upload.memoryMediaID,
-                coupleID: upload.coupleID,
-                reserveOperation: upload.reserveOperation,
-                finalizeOperation: upload.finalizeOperation
-            )
-            if let motion = upload.motion, upload.motionAssetID != nil {
-                let data = try Data(contentsOf: motion.fileURL, options: .mappedIfSafe)
-                _ = try await uploader.uploadMedia(
-                    MemoryUploadMedia(
-                        data: data,
-                        purpose: .photo,
-                        mimeType: MediaUpload.videoMimeType,
-                        fileExtension: MediaUpload.videoFileExtension,
-                        width: motion.width,
-                        height: motion.height,
-                        durationMs: motion.durationMs,
-                        accessibilityText: "",
-                        mediaAssetID: motion.mediaAssetID
-                    ),
+            try await start {
+                try await uploader.uploadMedia(
+                    media,
                     memoryMediaID: upload.memoryMediaID,
                     coupleID: upload.coupleID,
-                    reserveOperation: motion.reserveOperation,
-                    finalizeOperation: motion.finalizeOperation
+                    reserveOperation: upload.reserveOperation,
+                    finalizeOperation: upload.finalizeOperation
                 )
             }
+            if let motion = upload.motion, upload.motionAssetID != nil {
+                let data = try Data(contentsOf: motion.fileURL, options: .mappedIfSafe)
+                try await start {
+                    try await uploader.uploadMedia(
+                        MemoryUploadMedia(
+                            data: data,
+                            purpose: .photo,
+                            mimeType: MediaUpload.videoMimeType,
+                            fileExtension: MediaUpload.videoFileExtension,
+                            width: motion.width,
+                            height: motion.height,
+                            durationMs: motion.durationMs,
+                            accessibilityText: "",
+                            mediaAssetID: motion.mediaAssetID
+                        ),
+                        memoryMediaID: upload.memoryMediaID,
+                        coupleID: upload.coupleID,
+                        reserveOperation: motion.reserveOperation,
+                        finalizeOperation: motion.finalizeOperation
+                    )
+                }
+            }
         }
+        if isUnderway { throw UploadUnderway() }
     }
 
     /// A send that uploads grows its time limit with the bytes, so a long video can finish on a

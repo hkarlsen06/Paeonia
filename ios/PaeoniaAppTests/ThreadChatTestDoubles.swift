@@ -146,6 +146,8 @@ actor ChatTestGateway: ThreadChatGateway {
     private(set) var loadCallCount = 0
     private(set) var createCallCount = 0
     private(set) var sendCallCount = 0
+    /// The operations of the messages the server took, in the order they arrived.
+    private(set) var arrived: [UUID] = []
     private(set) var lastMediaAssetIDs: [UUID]?
     private(set) var lastReplyTo: ThreadChatItemID?
     private(set) var answerSeenCallCount = 0
@@ -336,13 +338,14 @@ actor ChatTestGateway: ThreadChatGateway {
         threadID _: UUID,
         payload: SendChatMessagePayload,
         mediaAssetIDs: [UUID],
-        operation _: SyncClientOperation
+        operation: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
         sendCallCount += 1
         lastMediaAssetIDs = mediaAssetIDs
         lastReplyTo = payload.replyTo
         if let sendError { throw sendError }
         if shouldFail { throw ChatTestError.requested }
+        arrived.append(operation.id)
         return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
     }
 }

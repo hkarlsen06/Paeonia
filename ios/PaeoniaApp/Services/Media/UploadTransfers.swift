@@ -1,0 +1,374 @@
+import Foundation
+import os
+import Synchronization
+
+/// The files of a queued write are on their way with iOS. The write waits without holding up the queue, and goes on
+/// when they have arrived.
+nonisolated struct UploadUnderway: Error {}
+
+/// The server, or a time limit in front of it, ended an upload that was still sending. The next try starts over, so
+/// a few of these end the write (`PendingSyncOperationRetryPolicy.maximumTimeouts`).
+nonisolated struct UploadCutShort: Error {
+    let status: Int
+}
+
+/// One try to upload one sealed file. iOS keeps it with the transfer, so it holds nothing private.
+nonisolated struct UploadTicket: Codable, Hashable, Sendable {
+    let owner: UUID
+    /// The queued write that waits for the file.
+    let operation: UUID
+    let asset: UUID
+    /// Of the sealed file. A file that is sealed again after a key change is a different one.
+    let sha256: String
+    var attempt = UUID()
+}
+
+nonisolated enum UploadOutcome: Codable, Equatable, Sendable {
+    case stored(String)
+    case refused(status: Int, body: String)
+    /// No answer came. The number is a `URLError.Code`.
+    case lost(Int)
+}
+
+/// Sends sealed files while the app is paused or closed.
+nonisolated protocol UploadCarrying: Sendable {
+    /// Tells `ended` about every transfer that ends, except the ones it was asked to cancel.
+    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome) -> Void)
+    func begin(_ file: URL, to address: URL, ticket: UploadTicket)
+    /// The tickets of `operations` that are still on their way, after telling about those that ended while the app
+    /// was closed.
+    func underway(for operations: Set<UUID>) async -> Set<UploadTicket>
+    func cancel(_ operations: Set<UUID>) async
+    func receive(_ session: String) async
+    /// Nothing more comes for this write.
+    func release(_ operation: UUID)
+}
+
+/// Which files of the outbox are on their way, and how each ended.
+///
+/// The outcome lies in a note beside the sealed file until its write has used it. So a write goes on where it was when
+/// iOS closed the app, and a file that was sealed again or deleted takes its note with it.
+nonisolated final class UploadTransfers: Sendable {
+    static let shared = UploadTransfers(
+        directory: EncryptedMediaUploadStore.applicationDirectory, carrier: BackgroundUploadSessions()
+    )
+
+    /// The write that `MediaUploader` uploads for. Without one it uploads while its caller waits.
+    @TaskLocal static var errand: Errand?
+
+    struct Errand: Sendable {
+        let transfers: UploadTransfers
+        let owner: UUID
+        let operation: UUID
+        fileprivate let era: Int
+
+        init(_ transfers: UploadTransfers, owner: UUID, operation: UUID) {
+            self.transfers = transfers
+            self.owner = owner
+            self.operation = operation
+            era = transfers.state.withLock(\.era)
+        }
+    }
+
+    enum Standing {
+        case none
+        case underway
+        /// The reservation is nil after a relaunch, or when it is about to run out.
+        case stored(id: String, reservation: MediaUploadReservation?)
+        case failed(any Error)
+    }
+
+    private struct Note: Codable {
+        let ticket: UploadTicket
+        let startedAt: Date
+        var endedAt: Date?
+        var outcome: UploadOutcome?
+    }
+
+    private struct State {
+        var live: [UUID: UploadTicket] = [:]
+        var reservations: [UUID: (value: MediaUploadReservation, madeAt: Date)] = [:]
+        var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+        var restoring: Task<Void, Never>?
+        /// Moves on when everything stops, so a send that started before can't begin a transfer after.
+        var era = 0
+    }
+
+    /// An upload address and its reservation last an hour.
+    private static let reservationLifetime: TimeInterval = 50 * 60
+    /// A refusal this soon says that the server is unwell, not that the file took too long.
+    private static let shortestCut: TimeInterval = 60
+    private static let logger = Logger(subsystem: "no.paeonia.app", category: "Sync")
+
+    private let directory: URL
+    private let carrier: any UploadCarrying
+    private let now: @Sendable () -> Date
+    private let state = Mutex(State())
+
+    init(directory: URL, carrier: any UploadCarrying, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.directory = directory
+        self.carrier = carrier
+        self.now = now
+        carrier.connect { [weak self] in self?.ended($0, $1) }
+    }
+
+    // MARK: - For a send
+
+    /// What became of the last try to upload this file. A failure is told once, and the next try starts over.
+    func standing(of file: EncryptedMediaUploadStore.Prepared, for errand: Errand) -> Standing {
+        let asset = file.reference.item.id
+        return state.withLock { state in
+            guard let note = read(asset: asset, owner: errand.owner) else { return .none }
+            guard note.ticket.sha256 == file.reference.sha256, note.ticket.operation == errand.operation else {
+                remove(asset: asset, owner: errand.owner)
+                return .none
+            }
+            guard let outcome = note.outcome else {
+                return state.live[asset] == note.ticket ? .underway : .none
+            }
+            if case let .stored(id) = outcome {
+                let kept = state.reservations[asset]
+                let isFresh = kept.map { now().timeIntervalSince($0.madeAt) < Self.reservationLifetime } ?? false
+                return .stored(id: id, reservation: isFresh ? kept?.value : nil)
+            }
+            // The files of one message go together, so a slow connection that cuts off all of them is one failure.
+            forgetFailures(of: errand)
+            return failure(outcome, of: note).map(Standing.failed) ?? .none
+        }
+    }
+
+    /// Hands the file to iOS. The note is there first, so a transfer never runs without one.
+    func begin(
+        _ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation, for errand: Errand
+    ) throws {
+        let ticket = UploadTicket(
+            owner: errand.owner, operation: errand.operation, asset: file.reference.item.id,
+            sha256: file.reference.sha256
+        )
+        let address = try reservation.requireUploadURL()
+        try state.withLock { state in
+            guard state.era == errand.era, !Task.isCancelled else { throw CancellationError() }
+            try write(Note(ticket: ticket, startedAt: now()))
+            state.live[ticket.asset] = ticket
+            state.reservations[ticket.asset] = (reservation, now())
+            carrier.begin(file.url, to: address, ticket: ticket)
+        }
+        Self.logger.notice("Upload started: \(file.reference.byteSize, privacy: .public) bytes")
+    }
+
+    /// The server doesn't have the file after all.
+    func forget(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
+        state.withLock { state in
+            state.reservations[file.reference.item.id] = nil
+            remove(asset: file.reference.item.id, owner: errand.owner)
+        }
+    }
+
+    // MARK: - For the queue
+
+    func isUnderway(_ operation: UUID) -> Bool {
+        state.withLock { state in state.live.values.contains { $0.operation == operation } }
+    }
+
+    func operationsUnderway(owner: UUID) -> Set<UUID> {
+        state.withLock { state in Set(state.live.values.lazy.filter { $0.owner == owner }.map(\.operation)) }
+    }
+
+    /// One element for each time a transfer ended, or fewer when the reader is busy. Finishes after `limit`.
+    func ends(for limit: Duration? = nil) -> AsyncStream<Void> {
+        let id = UUID()
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            state.withLock { $0.listeners[id] = continuation }
+            let timer = limit.map { limit in
+                Task {
+                    try? await Task.sleep(for: limit)
+                    continuation.finish()
+                }
+            }
+            continuation.onTermination = { [weak self] _ in
+                timer?.cancel()
+                _ = self?.state.withLock { $0.listeners.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    /// Finds the transfers that an earlier launch started. The queue waits for this, so it neither sends a file twice
+    /// nor waits for one that is gone.
+    func restore() async {
+        let task = state.withLock { state in
+            if let task = state.restoring { return task }
+            let task = Task { await reconnect() }
+            state.restoring = task
+            return task
+        }
+        await task.value
+    }
+
+    /// iOS started or woke the app for the session with this name. Returns when it has told everything.
+    func receive(_ session: String) async {
+        await carrier.receive(session)
+        await restore()
+    }
+
+    /// Stops the uploads of these writes. A write that still waits starts over when it goes again.
+    func cancel(_ operations: Set<UUID>) async {
+        let stopped = state.withLock { state in
+            let tickets = state.live.values.filter { operations.contains($0.operation) }
+            for ticket in tickets {
+                state.live[ticket.asset] = nil
+                state.reservations[ticket.asset] = nil
+                remove(asset: ticket.asset, owner: ticket.owner)
+            }
+            return tickets.count
+        }
+        if stopped > 0 { Self.logger.notice("Uploads stopped: \(stopped, privacy: .public)") }
+        await carrier.cancel(operations)
+        announce()
+    }
+
+    /// Stops everything, also what an earlier launch started, before a purge deletes the files.
+    func cancelAll() async {
+        let operations = state.withLock { state in
+            state.era += 1
+            var operations = Set(state.live.values.map(\.operation))
+            operations.formUnion(notes().map(\.ticket.operation))
+            state.live = [:]
+            state.reservations = [:]
+            return operations
+        }
+        await carrier.cancel(operations)
+        announce()
+    }
+
+    /// The write is over.
+    func release(_ operation: UUID) {
+        guard !isUnderway(operation) else { return }
+        carrier.release(operation)
+    }
+}
+
+// MARK: - Notes
+
+nonisolated extension UploadTransfers {
+    private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome) {
+        let seconds: TimeInterval? = state.withLock { state in
+            // A transfer from before a new try, or one whose file is gone, has nothing to tell.
+            guard var note = read(asset: ticket.asset, owner: ticket.owner), note.ticket == ticket,
+                  note.outcome == nil else {
+                if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
+                return nil
+            }
+            let end = now()
+            note.endedAt = end
+            note.outcome = outcome
+            // A note that can't be saved leaves the file as never sent, and it goes again.
+            if (try? write(note)) == nil { remove(asset: ticket.asset, owner: ticket.owner) }
+            state.live[ticket.asset] = nil
+            return end.timeIntervalSince(note.startedAt)
+        }
+        if let seconds {
+            Self.logger.notice("""
+                Upload ended after \(seconds, format: .fixed(precision: 1), privacy: .public) s: \
+                \(outcome.logDescription, privacy: .public)
+                """)
+        }
+        announce()
+    }
+
+    private func reconnect() async {
+        let open = notes().filter { $0.outcome == nil }
+        guard !open.isEmpty else { return }
+        let started = state.withLock { Set($0.live.values) }
+        let found = await carrier.underway(for: Set(open.map(\.ticket.operation)))
+        let lost = state.withLock { state in
+            for note in open where found.contains(note.ticket) && state.live[note.ticket.asset] == nil {
+                guard read(asset: note.ticket.asset, owner: note.ticket.owner)?.outcome == nil else { continue }
+                state.live[note.ticket.asset] = note.ticket
+            }
+            return open.map(\.ticket).filter { !found.contains($0) && !started.contains($0) }
+        }
+        // iOS forgets a transfer when the person swipes the app away. `ended` ignores one that already told.
+        for ticket in lost { ended(ticket, .lost(URLError.Code.cancelled.rawValue)) }
+        Self.logger.notice("""
+            Uploads from an earlier launch: \(found.count, privacy: .public) on their way, \
+            \(lost.count, privacy: .public) gone
+            """)
+    }
+
+    /// What to tell the queue, or nil when the file simply goes again.
+    private func failure(_ outcome: UploadOutcome, of note: Note) -> (any Error)? {
+        let lasted = (note.endedAt ?? now()).timeIntervalSince(note.startedAt)
+        switch outcome {
+        case .stored:
+            return nil
+        case let .refused(status, body):
+            // The address runs out while the file waits for a connection. That is nobody's failed try.
+            if (400..<404).contains(status), lasted > Self.reservationLifetime { return nil }
+            if lasted >= Self.shortestCut, status == 408 || status >= 500 { return UploadCutShort(status: status) }
+            return PaeoniaConvexError.http(status: status, body: body)
+        case let .lost(code):
+            // The person swiped the app away, or iOS did. One that ends at once would loop.
+            if code == URLError.Code.cancelled.rawValue, lasted > 2 { return nil }
+            return URLError(code == URLError.Code.cancelled.rawValue ? .networkConnectionLost : .init(rawValue: code))
+        }
+    }
+
+    private func forgetFailures(of errand: Errand) {
+        for note in notes(owner: errand.owner) where note.ticket.operation == errand.operation {
+            switch note.outcome {
+            case .refused, .lost: remove(asset: note.ticket.asset, owner: note.ticket.owner)
+            case .stored, nil: break
+            }
+        }
+    }
+
+    private func announce() {
+        let listeners = state.withLock { Array($0.listeners.values) }
+        for listener in listeners { listener.yield(()) }
+    }
+
+    private func notes(owner: UUID? = nil) -> [Note] {
+        let manager = FileManager.default
+        let owners = if let owner {
+            [directory.appending(path: owner.encryptionID, directoryHint: .isDirectory)]
+        } else {
+            (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        }
+        return owners.flatMap { (try? manager.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+            .compactMap { read($0.appending(path: "transfer")) }
+    }
+
+    private func read(asset: UUID, owner: UUID) -> Note? {
+        read(location(asset: asset, owner: owner))
+    }
+
+    private func read(_ url: URL) -> Note? {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Note.self, from: $0) }
+    }
+
+    /// Fails when the sealed file's folder is gone, as after a purge.
+    private func write(_ note: Note) throws {
+        try JSONEncoder().encode(note).write(
+            to: location(asset: note.ticket.asset, owner: note.ticket.owner),
+            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
+    }
+
+    private func remove(asset: UUID, owner: UUID) {
+        try? FileManager.default.removeItem(at: location(asset: asset, owner: owner))
+    }
+
+    private func location(asset: UUID, owner: UUID) -> URL {
+        EncryptedMediaUploadStore.folder(in: directory, owner: owner, id: asset).appending(path: "transfer")
+    }
+}
+
+private nonisolated extension UploadOutcome {
+    var logDescription: String {
+        switch self {
+        case .stored: "stored"
+        case let .refused(status, _): "refused \(status)"
+        case let .lost(code): "lost \(code)"
+        }
+    }
+}

@@ -164,6 +164,8 @@ final class MediaUploadStub: @unchecked Sendable {
 
     private func reply(for path: String, args: [String: Any]) -> Data? {
         let value: String
+        // Several files of one message reserve at the same time.
+        let asset = (args["p_media_asset_id"] as? String) ?? mediaAssetID.uuidString
         switch path {
         case "media:create_pending_media_upload":
             let status = lock.withLock {
@@ -171,13 +173,13 @@ final class MediaUploadStub: @unchecked Sendable {
                 return finalizedReservation ? "finalized" : "pending"
             }
             value = """
-            [{"media_asset_id":"\(mediaAssetID.uuidString)","bucket":"couple-media",
+            [{"media_asset_id":"\(asset)","bucket":"couple-media",
             "storage_path":"couple/asset.bin","upload_url":"https://\(host)/upload/abc",
             "upload_status":"\(status)"}]
             """
         case "media:finalize_media_upload":
             guard confirmFinalization(args) else { return nil }
-            value = #"[{"media_asset_id":"\#(mediaAssetID.uuidString)","upload_status":"finalized"}]"#
+            value = #"[{"media_asset_id":"\#(asset)","upload_status":"finalized"}]"#
         case "media:list_pre_pair_media":
             value = lock.withLock { transferPage }
         case "media:share_pre_pair_media":

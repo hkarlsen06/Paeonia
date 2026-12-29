@@ -64,7 +64,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 case .retrying:
                     return now
                 case .failedRetryable:
-                    return operation.nextRetryAt ?? now
+                    return operation.lastFailureKind == .uploading ? nil : operation.nextRetryAt ?? now
                 case .queued, .unconfirmed, .refused, .sending, .failedTerminal, .succeeded:
                     return nil
                 }
@@ -159,7 +159,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     attemptCount: failure.attemptCount(after: operation.status, current: operation.attemptCount),
                     lastAttemptAt: date,
                     nextRetryAt: nextRetryAt,
-                    lastError: failure.description,
+                    lastError: failure.lastError,
                     lastFailureKind: failure.kind,
                     completedAt: operation.completedAt,
                     timedOut: failure.timedOut,

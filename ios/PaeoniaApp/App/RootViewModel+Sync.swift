@@ -151,6 +151,9 @@ extension RootViewModel {
         }
 
         if !hasStartedSync {
+            if let coupleID = syncSession.activeCoupleID {
+                await BackgroundSending.shared.takeIn(.init(userID: userID, coupleID: coupleID))
+            }
             await syncService.start()
             hasStartedSync = true
         }

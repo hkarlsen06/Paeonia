@@ -145,6 +145,11 @@ package nonisolated final class PaeoniaConvexClient: Sendable {
         return try Self.decoder.decode(UploadResponse.self, from: body).storageId
     }
 
+    /// The storage id in the server's answer to an upload that iOS sent for the app.
+    package static func storageID(in reply: Data) -> String? {
+        (try? decoder.decode(UploadResponse.self, from: reply))?.storageId
+    }
+
     /// Give a large video enough time at 32 KB/s even if the connection never goes idle.
     static func uploadDeadline(forByteCount byteCount: Int) -> Duration {
         max(.seconds(45), .seconds(Int64(max(0, byteCount)) / 32_000 + 30))
@@ -447,6 +452,11 @@ package nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConve
     /// first drawing for the couple (`mediaNotSharedYet` in the backend). Asking again
     /// shortly works, so this is never a lasting miss or a loss of access.
     package static let mediaNotSharedYet = PaeoniaConvexError.server(code: "55000", message: "media is not shared yet")
+
+    /// The server cleared away an uploaded file that nothing claimed in time (`finalize_media_upload`).
+    package static let storedFileMissing = PaeoniaConvexError.server(
+        code: "22023", message: "reserved storage object was not found"
+    )
 
     package var description: String {
         switch self {

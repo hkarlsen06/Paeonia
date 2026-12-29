@@ -80,6 +80,10 @@ nonisolated enum PendingSyncFailureKind: String, Sendable {
     /// Access changed after a send started. The server may have accepted it,
     /// so taking it back still requires confirmation.
     case interrupted
+    /// iOS is sending the write's files. Nothing has failed, and it goes on when they have arrived.
+    case uploading
+    /// The server or a time limit ended an upload that was still sending (`UploadCutShort`).
+    case cutShort
     /// Anything that may happen on a working connection, such as a server error,
     /// a refusal or a timeout.
     case other
@@ -87,7 +91,7 @@ nonisolated enum PendingSyncFailureKind: String, Sendable {
     var waitsForAccess: Bool { self == .awaitingAccess || self == .interrupted }
 
     /// Whether "Try again" may send the write before its delay ends.
-    var allowsEarlyRetry: Bool { self != .tooManyRequests && !waitsForAccess }
+    var allowsEarlyRetry: Bool { self != .tooManyRequests && self != .uploading && !waitsForAccess }
 }
 
 /// A failed try of a queued write that will be retried.
@@ -98,6 +102,8 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     var timedOut = false
     /// The server refused the try because the couple has no subscription.
     var subscriptionEnded = false
+    /// An earlier try may have reached the server, so this one counts.
+    var keepsAttempt = false
 
     init(kind: PendingSyncFailureKind, description: String, timedOut: Bool = false) {
         self.kind = kind
@@ -106,7 +112,11 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     }
 
     init(_ error: any Error) {
-        kind = PaeoniaFailure(error) == .offline ? .offline : .other
+        kind = if error is UploadCutShort {
+            .cutShort
+        } else {
+            PaeoniaFailure(error) == .offline ? .offline : .other
+        }
         description = error.logDescription
     }
 
@@ -119,8 +129,19 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
         return failure
     }
 
+    /// The server has nothing of a write whose files are on their way, so it still counts as never tried.
+    static func uploading(after operation: PendingSyncOperationSnapshot) -> Self {
+        var failure = Self(kind: .uploading, description: "Uploading")
+        failure.keepsAttempt = operation.lastFailureKind == .interrupted
+        return failure
+    }
+
+    /// Nothing has gone wrong while files are on their way.
+    var lastError: String? { kind == .uploading ? nil : description }
+
     func attemptCount(after status: SyncPendingOperationStatus, current: Int) -> Int {
-        kind.waitsForAccess && status == .sending ? max(0, current - 1) : current
+        guard status == .sending, kind.waitsForAccess || (kind == .uploading && !keepsAttempt) else { return current }
+        return max(0, current - 1)
     }
 }
 
@@ -170,6 +191,17 @@ extension PendingSyncOperationSnapshot {
     /// The last try failed on what may be a working connection. A write that
     /// waits behind an earlier one and a phone with no connection do not count.
     nonisolated var failedWhileOnline: Bool {
-        lastFailureKind == .other
+        lastFailureKind == .other || lastFailureKind == .cutShort
+    }
+
+    /// The write's files are on their way, or start over in a moment. What the person sent after it waits, so
+    /// everything arrives in the order it was sent, until the write gives up.
+    nonisolated var isSendingFiles: Bool {
+        status == .failedRetryable && (lastFailureKind == .uploading || lastFailureKind == .cutShort)
+    }
+
+    nonisolated func wasMade(before other: PendingSyncOperationSnapshot) -> Bool {
+        (operation.localCreatedAt, operation.clientSequence)
+            < (other.operation.localCreatedAt, other.operation.clientSequence)
     }
 }

@@ -65,7 +65,8 @@ nonisolated enum PaeoniaSyncServiceDefaults {
                     customHandlers: pendingOperationHandlers,
                     defaultHandlers: defaultHandlers
                 ),
-                access: .live, receiptLookup: client.acknowledgment, isOffline: NetworkPathSnapshot.isOffline
+                access: .live, receiptLookup: client.acknowledgment, transfers: .shared,
+                isOffline: NetworkPathSnapshot.isOffline
             ),
         ]
     }

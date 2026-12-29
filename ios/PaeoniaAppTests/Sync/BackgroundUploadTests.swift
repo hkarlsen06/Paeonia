@@ -1,0 +1,397 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import PaeoniaApp
+
+/// Messages whose files iOS sends while the app is paused or closed. The outbox, the chat handler, the encryption and
+/// the notes on disk are real. `Carrier` stands in for iOS, and the servers are stubs.
+@MainActor
+struct BackgroundUploadTests {
+    @Test func aTextSentAfterAFilmWaitsAndArrivesAfterIt() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let text = try await phone.sendText()
+
+        try await phone.push()
+
+        #expect(phone.carrier.began.map(\.operation) == [film])
+        #expect(await phone.gateway.arrived.isEmpty)
+        let waiting = try #require(try await phone.queued(film))
+        #expect(waiting.lastFailureKind == .uploading)
+        #expect(!waiting.hasFailedAttempt)
+
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        try await phone.push()
+
+        #expect(await phone.gateway.arrived == [film, text])
+        #expect(phone.carrier.began.count == 1)
+        #expect(phone.server.requestLabels == [
+            "mutation media:create_pending_media_upload", "mutation media:finalize_media_upload"
+        ])
+    }
+
+    /// iOS closed the app during the upload and starts it again when the file is there.
+    @Test func aNewLaunchSendsTheMessageWithoutTheFile() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+
+        let next = try phone.relaunched(arrived: .stored("kg2storage-id"))
+        try await next.push()
+        try await next.push()
+
+        #expect(await next.gateway.arrived == [film])
+        #expect(next.carrier.began.isEmpty)
+    }
+
+    /// The person swiped the app away in the moment between the file's arrival and the note about it. The phone can't
+    /// know that the server has the file, so the same sealed file goes again, for the same one message.
+    @Test func aFileWhoseArrivalWasNeverSavedGoesAgainForTheSameMessage() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        let first = try #require(phone.carrier.began.first)
+        let reservation = phone.server.reserveArgs["p_client_operation_id"] as? String
+
+        let next = try phone.relaunched(arrived: nil)
+        try await next.push()
+
+        let second = try #require(next.carrier.began.first)
+        #expect(second.sha256 == first.sha256)
+        #expect(second.asset == first.asset)
+        #expect(next.server.reserveArgs["p_client_operation_id"] as? String == reservation)
+        #expect(await next.gateway.arrived.isEmpty)
+
+        next.carrier.finish(film, .stored("kg2storage-id"))
+        try await next.push()
+        try await next.push()
+        #expect(await next.gateway.arrived == [film])
+    }
+
+    @Test func everyFileOfAMessageStartsBeforeTheAppCanClose() async throws {
+        let phone = try Phone()
+        let message = try await phone.sendPhotos(5)
+
+        try await phone.push()
+
+        #expect(phone.carrier.began.map(\.operation) == Array(repeating: message, count: 5))
+        phone.carrier.finish(message, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [message])
+        #expect(phone.carrier.began.count == 5)
+    }
+
+    @Test func takingAMessageBackStopsItsFile() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let service = phone.service()
+        await service.configure(session: phone.session)
+        _ = await service.runOnce(reason: .localChange)
+
+        #expect(try await phone.outbox.discardUnsent(clientOperationID: film))
+        await service.stopTransfersWithoutWrite()
+
+        #expect(phone.carrier.cancelled == [film])
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        _ = await service.runOnce(reason: .localChange)
+        #expect(await phone.gateway.arrived.isEmpty)
+        await service.stop()
+    }
+
+    /// Signing out, leaving and deleting the account all remove the sealed files.
+    @Test func aPurgeStopsEveryFileBeforeItDeletesThem() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: film)
+        let file = try #require(phone.carrier.files.first)
+
+        try await phone.store.removeAll()
+
+        #expect(phone.carrier.cancelled == [film])
+        #expect(!phone.transfers.isUnderway(film))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        // A send that was between the reservation and its file when the purge came starts nothing.
+        await #expect(throws: CancellationError.self) {
+            try await UploadTransfers.$errand.withValue(errand) { try await phone.upload() }
+        }
+        #expect(phone.carrier.began.count == 1)
+    }
+
+    /// The server ends an upload that takes longer than it allows. Sending the same film over and over would only use
+    /// up mobile data, so the third time it shows as not sent, and what waited behind it goes.
+    @Test func aFilmTheServerCutsOffThreeTimesStopsAndLetsTheNextMessageGo() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let text = try await phone.sendText()
+        for round in 1...3 {
+            #expect(await phone.gateway.arrived.isEmpty, "round \(round)")
+            try await phone.push(.manualRefresh)
+            phone.clock.advance(by: 300)
+            phone.carrier.finish(film, .refused(status: 408, body: ""))
+            try await phone.push()
+        }
+
+        #expect(phone.carrier.began.count == 3)
+        #expect(try await phone.queued(film) == nil)
+        #expect(await phone.gateway.arrived == [text])
+    }
+
+    /// No connection is never a failed try, however long it lasts and however often iOS gives up on it.
+    @Test func timeWithoutAConnectionNeverEndsAMessage() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        for _ in 1...5 {
+            try await phone.push(.manualRefresh)
+            phone.clock.advance(by: 24 * 60 * 60)
+            phone.carrier.finish(film, .lost(URLError.Code.notConnectedToInternet.rawValue))
+            try await phone.push(.manualRefresh)
+        }
+        // The address ran out while the file waited.
+        try await phone.push(.manualRefresh)
+        phone.clock.advance(by: 2 * 60 * 60)
+        phone.carrier.finish(film, .refused(status: 401, body: ""))
+        try await phone.push()
+
+        let waiting = try #require(try await phone.queued(film))
+        #expect(waiting.timedOutAttempts == 0)
+        #expect(phone.transfers.isUnderway(film))
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [film])
+    }
+
+    /// Sign-out waits a few seconds for what can still go.
+    @Test func signingOutWaitsForAFileThatIsAlmostThere() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let service = phone.service()
+        await service.configure(session: phone.session)
+        phone.carrier.answersAtOnce = true
+
+        await service.flushPendingWrites(timeout: .seconds(20))
+
+        #expect(await phone.gateway.arrived == [film])
+        await service.stop()
+    }
+}
+
+/// One phone with its outbox and what lies on its disk.
+@MainActor
+private struct Phone {
+    let server: MediaUploadStub
+    let gateway: ChatTestGateway
+    let outbox: SwiftDataPendingSyncOperationRepository
+    let clock: TestClock
+    let carrier: Carrier
+    let transfers: UploadTransfers
+    let store: EncryptedMediaUploadStore
+    let session: SyncSession
+    private let local: PaeoniaLocalStore
+    private let directory: URL
+    private let drain: PendingSyncOperationDrainStream
+    private let uploads: LiveDailyAnswerMediaUploadService
+    private let clientID = UUID()
+
+    init() throws {
+        try self.init(
+            server: MediaUploadStub(), gateway: ChatTestGateway(threadID: UUID(), messageID: UUID()),
+            local: PaeoniaLocalStore(inMemory: true), clock: TestClock(), carrier: Carrier(),
+            directory: URL.temporaryDirectory.appending(path: UUID().uuidString)
+        )
+    }
+
+    private init(
+        server: MediaUploadStub, gateway: ChatTestGateway, local: PaeoniaLocalStore, clock: TestClock,
+        carrier: Carrier, directory: URL
+    ) throws {
+        self.server = server
+        self.gateway = gateway
+        self.local = local
+        self.clock = clock
+        self.carrier = carrier
+        self.directory = directory
+        outbox = SwiftDataPendingSyncOperationRepository(container: local.container)
+        session = SyncSession(userID: server.ownerUserID, activeCoupleID: server.coupleID)
+        transfers = UploadTransfers(directory: directory, carrier: carrier) { clock.now }
+        store = EncryptedMediaUploadStore(directory: directory, transfers: transfers)
+        uploads = LiveDailyAnswerMediaUploadService(
+            client: try server.makeClient(), reservedParentKind: "thread_message_media", store: store
+        )
+        let alice = server.alice
+        drain = PendingSyncOperationDrainStream(
+            handlers: [
+                SendChatMessageOperationHandler(
+                    gateway: gateway, cache: InMemoryThreadChatCache(), mediaUploadService: uploads
+                )
+            ],
+            access: PendingSyncAccess { try alice.requireOnlineIdentity() },
+            transfers: transfers,
+            retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 0),
+            reloadWidgets: { _ in }
+        )
+    }
+
+    /// The app starts again. `outcome` is what iOS tells about the files that were on their way.
+    func relaunched(arrived outcome: UploadOutcome?) throws -> Phone {
+        try Phone(
+            server: server, gateway: gateway, local: local, clock: clock,
+            carrier: Carrier(closedWith: carrier.began, outcome), directory: directory
+        )
+    }
+
+    func push(_ reason: SyncRequestReason = .localChange) async throws {
+        try await drain.push(context: SyncContext(
+            session: session, reason: reason, pendingOperationStore: outbox, encryption: server.alice
+        ))
+    }
+
+    func service() -> PaeoniaSyncService {
+        PaeoniaSyncService(
+            streams: [drain], stateStore: InMemorySyncStateRepository(), pendingOperationStore: outbox,
+            localPrivacyPurger: NoOpLocalPrivacyPurger(), networkPaths: { AsyncStream { _ in } }, transfers: transfers
+        )
+    }
+
+    func queued(_ id: UUID) async throws -> PendingSyncOperationSnapshot? {
+        try await outbox.unfinished(ownerUserID: server.ownerUserID, kind: .sendThreadMessage)
+            .first { $0.operation.id == id }
+    }
+
+    func sendText() async throws -> UUID {
+        try await send(body: "After the film")
+    }
+
+    func sendVoice() async throws -> UUID {
+        try await send(voice: ThreadChatVoicePayload(
+            messageID: UUID(), data: MediaUploadStub.recording, durationMs: 900,
+            reserveOperation: operation(), finalizeOperation: operation()
+        ))
+    }
+
+    func sendPhotos(_ count: Int) async throws -> UUID {
+        let photo = try EncryptedMediaTests.photo()
+        return try await send(attachments: ThreadChatAttachmentsPayload(
+            messageID: UUID(),
+            items: (0..<count).map { _ in
+                .init(
+                    kind: .photo, local: .bytes(photo), width: 20, height: 10,
+                    reserveOperation: operation(), finalizeOperation: operation()
+                )
+            }
+        ))
+    }
+
+    func upload() async throws -> UUID {
+        try await PaeoniaEncryption.$pendingIdentity.withValue(server.alice.requireOnlineIdentity()) {
+            try await uploads.uploadMedia(
+                DailyAnswerUploadMedia(
+                    data: MediaUploadStub.recording, purpose: .voice, mimeType: "audio/mp4", fileExtension: "m4a",
+                    durationMs: 900
+                ),
+                answerID: UUID(), coupleID: server.coupleID,
+                reserveOperation: operation(), finalizeOperation: operation()
+            )
+        }
+    }
+
+    private func operation() -> SyncClientOperation {
+        SyncClientOperation(clientID: clientID, clientSequence: clock.next(), localCreatedAt: Date())
+    }
+
+    private func send(
+        body: String = "", voice: ThreadChatVoicePayload? = nil, attachments: ThreadChatAttachmentsPayload? = nil
+    ) async throws -> UUID {
+        let operation = operation()
+        try await outbox.enqueue(PendingSyncOperationRequest(
+            ownerUserID: server.ownerUserID, operation: operation, operationKind: .sendThreadMessage,
+            idempotencyScope: "chat",
+            requestData: try JSONEncoder().encode(SendChatMessagePayload(
+                subject: .couple, coupleID: server.coupleID, threadID: UUID(), body: body,
+                voice: voice, attachments: attachments
+            )),
+            coupleID: server.coupleID
+        ))
+        return operation.id
+    }
+}
+
+private nonisolated final class TestClock: Sendable {
+    private let state = Mutex((now: Date(), sequence: Int64(0)))
+    var now: Date { state.withLock(\.now) }
+
+    func advance(by seconds: TimeInterval) {
+        state.withLock { $0.now += seconds }
+    }
+
+    func next() -> Int64 {
+        state.withLock { state in
+            state.sequence += 1
+            return state.sequence
+        }
+    }
+}
+
+/// iOS, as far as the uploads can tell.
+private nonisolated final class Carrier: UploadCarrying {
+    private struct State {
+        var ended: (@Sendable (UploadTicket, UploadOutcome) -> Void)?
+        var began: [UploadTicket] = []
+        var files: [URL] = []
+        var cancelled: Set<UUID> = []
+        var answersAtOnce = false
+        var left: [UploadTicket] = []
+        var leftOutcome: UploadOutcome?
+    }
+
+    private let state = Mutex(State())
+
+    init(closedWith left: [UploadTicket] = [], _ outcome: UploadOutcome? = nil) {
+        state.withLock { ($0.left, $0.leftOutcome) = (left, outcome) }
+    }
+
+    var began: [UploadTicket] { state.withLock(\.began) }
+    var files: [URL] { state.withLock(\.files) }
+    var cancelled: Set<UUID> { state.withLock(\.cancelled) }
+    var answersAtOnce: Bool {
+        get { state.withLock(\.answersAtOnce) }
+        set { state.withLock { $0.answersAtOnce = newValue } }
+    }
+
+    /// Ends the newest transfer of every file of `operation`.
+    func finish(_ operation: UUID, _ outcome: UploadOutcome) {
+        let (tickets, ended) = state.withLock { ($0.began, $0.ended) }
+        let newest = Dictionary(tickets.filter { $0.operation == operation }.map { ($0.asset, $0) }) { $1 }
+        for ticket in newest.values { ended?(ticket, outcome) }
+    }
+
+    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome) -> Void) {
+        state.withLock { $0.ended = ended }
+    }
+
+    func begin(_ file: URL, to _: URL, ticket: UploadTicket) {
+        let ended = state.withLock { state in
+            state.began.append(ticket)
+            state.files.append(file)
+            return state.answersAtOnce ? state.ended : nil
+        }
+        guard let ended else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            ended(ticket, .stored("kg2storage-id"))
+        }
+    }
+
+    func underway(for _: Set<UUID>) -> Set<UploadTicket> {
+        let state = state.withLock(\.self)
+        if let outcome = state.leftOutcome { state.left.forEach { state.ended?($0, outcome) } }
+        return []
+    }
+
+    func cancel(_ operations: Set<UUID>) {
+        state.withLock { $0.cancelled.formUnion(operations) }
+    }
+
+    func receive(_: String) {}
+    func release(_: UUID) {}
+}

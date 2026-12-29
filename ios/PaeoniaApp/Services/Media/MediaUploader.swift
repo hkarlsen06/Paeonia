@@ -29,6 +29,11 @@ nonisolated struct MediaUploader: Sendable {
         } else {
             staged = nil
         }
+        if let staged, let errand = UploadTransfers.errand {
+            return try await carry(
+                staged, as: upload, reserveOperation: reserveOperation, finalizeOperation: finalizeOperation, for: errand
+            )
+        }
         let reservation = try await reserve(upload, operation: reserveOperation, replacing: staged != nil)
         if reservation.isFinalized { return reservation.mediaAssetID }
         let prepared = if let staged {
@@ -41,6 +46,48 @@ nonisolated struct MediaUploader: Sendable {
             upload, reservation: reservation, storageID: storageID,
             reference: prepared.reference, operation: finalizeOperation
         )
+    }
+
+    /// Lets iOS send the file, also while the app is closed. Throws `UploadUnderway` as soon as iOS has it. The write
+    /// comes back here when the file has arrived, and finalizes it.
+    private func carry(
+        _ file: EncryptedMediaUploadStore.Prepared, as upload: MediaUpload, reserveOperation: SyncClientOperation,
+        finalizeOperation: SyncClientOperation, for errand: UploadTransfers.Errand
+    ) async throws -> UUID {
+        let transfers = errand.transfers
+        switch transfers.standing(of: file, for: errand) {
+        case .underway:
+            throw UploadUnderway()
+        case let .failed(error):
+            throw error
+        case let .stored(storageID, kept):
+            // After a relaunch the server gives the same reservation again.
+            let reservation = if let kept {
+                kept
+            } else {
+                try await reserve(upload, operation: reserveOperation, replacing: true)
+            }
+            if reservation.isFinalized { return reservation.mediaAssetID }
+            do {
+                return try await finalize(
+                    upload, reservation: reservation, storageID: storageID,
+                    reference: file.reference, operation: finalizeOperation
+                )
+            } catch let error as PaeoniaConvexError where error == .storedFileMissing {
+                // The server cleared it away while the phone was off. It goes again.
+                transfers.forget(file, for: errand)
+            }
+        case .none:
+            break
+        }
+        let reservation = try await reserve(upload, operation: reserveOperation, replacing: true)
+        if reservation.isFinalized { return reservation.mediaAssetID }
+        guard let context = reservation.context, context.item == file.reference.item else {
+            throw ContentProtectionError.wrongContext
+        }
+        try context.validate(using: client.encryption)
+        try transfers.begin(file, reservation: reservation, for: errand)
+        throw UploadUnderway()
     }
 
     func reserve(

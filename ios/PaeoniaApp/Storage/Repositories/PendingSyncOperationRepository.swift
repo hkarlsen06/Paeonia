@@ -244,7 +244,9 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             }
         )
 
+        // The end of its upload starts the run for an uploading write, not the clock.
         return try context.fetch(descriptor)
+            .filter { $0.status == .retrying || $0.lastFailureKind != .uploading }
             .map { operation in
                 operation.status == .retrying ? now : operation.nextRetryAt ?? now
             }

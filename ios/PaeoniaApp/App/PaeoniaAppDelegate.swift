@@ -46,6 +46,16 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         return true
     }
 
+    /// iOS starts or wakes the app when something it did for it is done. Each kind has its own prefix.
+    func application(
+        _ application: UIApplication, handleEventsForBackgroundURLSession identifier: String
+    ) async {
+        if identifier.hasPrefix(BackgroundUploadSessions.identifierPrefix) {
+            await UploadTransfers.shared.receive(identifier)
+            await BackgroundSending.shared.wake(for: "upload")
+        }
+    }
+
     func applicationWillTerminate(_ application: UIApplication) {
         CallCenter.shared.endCallBeforeTermination()
     }

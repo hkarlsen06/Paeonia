@@ -286,6 +286,15 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         }
     }
 
+    nonisolated var sendsFilesInBackground: Bool { true }
+
+    /// The server puts stories in the order they arrive.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        try await context.pendingOperationStore
+            .inFlightOperations(ownerUserID: operation.ownerUserID, kind: .postStory)
+            .contains { $0.isSendingFiles && $0.wasMade(before: operation) }
+    }
+
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool {
         guard let payload = PostStoryOperationPayload.decoded(from: operation) else { return false }
         return (try? await isTakenBack(payload, ownerUserID: operation.ownerUserID)) == true

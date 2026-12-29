@@ -96,8 +96,11 @@ nonisolated struct LiveDailyAnswerMediaUploadService: DailyAnswerMediaUploading 
     private let uploader: MediaUploader
     private let reservedParentKind: String
 
-    init(client: PaeoniaConvexClient, reservedParentKind: String = "daily_answer_media") {
-        uploader = MediaUploader(client: client)
+    init(
+        client: PaeoniaConvexClient, reservedParentKind: String = "daily_answer_media",
+        store: EncryptedMediaUploadStore = .shared
+    ) {
+        uploader = MediaUploader(client: client, store: store)
         self.reservedParentKind = reservedParentKind
     }
 
