@@ -27,7 +27,7 @@ SIMULATORS = (
     ("Shared iPhone 2", "79EBB58E-1108-4EEE-987D-E193CEA9EA2A", "simulator-2"),
     ("Shared iPhone 3", "4C6FDCA3-E72C-4FA1-B516-4E2CF7A3475C", "simulator-3"),
     ("Shared iPad", "CE66DEF0-530B-48EB-AB22-5733F4CF4BFD", "simulator-ipad"),
-    ("Shared iPhone Duo", "C3FD1E40-0050-42B5-A197-37CCE415898A", "simulator-duo"),
+    ("Shared iPhone Duo", "795C672E-21C0-4F1E-8172-02BC6075D2B9", "simulator-duo"),
 )
 IPHONES = 3
 APPROVED_DEVICES = {"00008150-000230D82E40401C"}
