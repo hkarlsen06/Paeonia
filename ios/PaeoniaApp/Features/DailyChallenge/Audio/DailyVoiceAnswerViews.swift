@@ -94,6 +94,8 @@ final class DailyVoicePlayer {
                     DailyVoiceAudioSession.deactivate()
                     return
                 }
+                // A second tap can ask again before the first has started the clip.
+                sessionRequest = max(sessionRequest, request)
                 guard !player.isPlaying else { return }
                 // Handing over from another clip keeps the session, so the music app
                 // is not told to resume in between.
@@ -101,7 +103,6 @@ final class DailyVoicePlayer {
                     other.halt(releasingSession: false)
                 }
                 Self.current = self
-                sessionRequest = request
                 progress = duration > 0 ? player.currentTime / duration : 0
                 player.play()
                 isPlaying = true
