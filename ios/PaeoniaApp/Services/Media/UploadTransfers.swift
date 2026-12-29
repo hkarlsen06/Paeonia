@@ -178,9 +178,11 @@ nonisolated final class UploadTransfers: Sendable {
         state.withLock { state in state.live.values.contains { $0.operation == operation } }
     }
 
-    /// The server holds at most 100 files that no message has yet, so later messages start theirs only up to here.
+    /// Whether a later message may start its files too. The server holds at most 100 files that no message has yet,
+    /// and it ends an upload after 15 minutes, which long films that share a slow connection don't make.
     func hasRoom(owner: UUID) -> Bool {
-        state.withLock { _ in notes(owner: owner).count < 50 }
+        let notes = state.withLock { _ in notes(owner: owner) }
+        return notes.count < 50 && notes.filter { $0.outcome == nil }.map(\.size).reduce(0, +) < 60_000_000
     }
 
     func operationsUnderway(owner: UUID) -> Set<UUID> {

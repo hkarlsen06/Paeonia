@@ -13,7 +13,8 @@ nonisolated extension PendingSyncOperationSnapshot {
         var hasFiles: Bool { voice != nil || attachments != nil }
     }
 
-    /// Files that iOS has not had yet.
+    /// Files that iOS has not had yet, for `startsFilesEarly`. A film that ran out of time still counts as sending. It
+    /// may have shared a slow connection with the others, so it waits for its turn and goes alone.
     var hasNewFiles: Bool { !isSendingFiles && place?.hasFiles == true }
 
     private var place: Place? { requestData.flatMap { try? JSONDecoder().decode(Place.self, from: $0) } }

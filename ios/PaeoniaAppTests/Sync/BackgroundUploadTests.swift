@@ -53,6 +53,25 @@ struct BackgroundUploadTests {
         #expect(phone.carrier.began.count == 4)
     }
 
+    /// Films that share a slow connection can all run out of time, where each alone would arrive.
+    @Test func filmsThatRanOutOfTimeTogetherGoOneByOne() async throws {
+        let phone = try Phone()
+        let films = try await (phone.sendVoice(), phone.sendVoice())
+        try await phone.push()
+        phone.clock.advance(by: 900)
+        phone.carrier.finish(films.0, .refused(status: 408, body: ""))
+        phone.carrier.finish(films.1, .refused(status: 408, body: ""))
+        try await phone.push(.manualRefresh)
+
+        try await phone.push(.manualRefresh)
+        #expect(phone.carrier.began.map(\.operation) == [films.0, films.1, films.0])
+        phone.carrier.finish(films.0, .stored("kg2storage-id"))
+        try await phone.push()
+        phone.carrier.finish(films.1, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [films.0, films.1])
+    }
+
     /// iOS closed the app during the upload and starts it again when the file is there.
     @Test func aNewLaunchSendsTheMessageWithoutTheFile() async throws {
         let phone = try Phone()
