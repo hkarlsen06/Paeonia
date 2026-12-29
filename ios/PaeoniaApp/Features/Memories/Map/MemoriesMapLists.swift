@@ -98,19 +98,19 @@ struct MemoriesMapEmptyPanel: View {
     let records: [MemoryRecord]
     let maxHeight: CGFloat
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var limit = PaeoniaPageLimit()
 
     var body: some View {
+        // At the largest text sizes the title takes half the panel, so it scrolls with the list.
+        let titleScrolls = dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            Text(.memoriesMapEmptyTitle)
-                .font(PaeoniaTypography.title)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
-                // The list under it scrolls, so it gives way to the title at large text sizes.
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, PaeoniaSpacing.space8)
+            if !titleScrolls { title }
             ScrollView {
-                MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                    if titleScrolls { title }
+                    MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
+                }
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
@@ -130,6 +130,14 @@ struct MemoriesMapEmptyPanel: View {
             .ignoresSafeArea(edges: .bottom)
         }
         .paeoniaReadableWidth()
+    }
+
+    private var title: some View {
+        Text(.memoriesMapEmptyTitle)
+            .font(PaeoniaTypography.title)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.bottom, PaeoniaSpacing.space8)
     }
 }
 
