@@ -39,9 +39,13 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     var pageTop: CGFloat = 0
     /// How far the card at the top of the app's screens has moved them down.
     private(set) var cardHeight: CGFloat = 0
-    /// Where the avatar stood in the toolbar when the card started to move, with the card's height then.
-    /// What a toolbar measures on the way is wrong for a moment.
-    private(set) var cardSlot: (frame: CGRect, height: CGFloat)?
+    /// Where the avatar stood in the tabs' toolbar and in "Just us" when the card started to move. What a
+    /// toolbar measures on the way is wrong for a moment.
+    private(set) var cardSlot: CGRect?
+    private(set) var cardSlidingSlot: CGRect?
+    /// How far the card has moved the screens since then.
+    var cardMove: CGFloat { cardHeight - (cardStart ?? cardHeight) }
+    @ObservationIgnored private var cardStart: CGFloat?
     @ObservationIgnored private var cardMoves = 0
     /// How far a finger has dragged the game chat's panel down, from open to gone.
     var panelDrag = Slide()
@@ -220,7 +224,11 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     /// The card comes, goes or changes size, a little at a time.
     func moveCard(to height: CGFloat, avatarAt slot: CGRect?) {
         guard height != cardHeight else { return }
-        if cardSlot == nil, let slot = heldSlot ?? slot { cardSlot = (slot, cardHeight) }
+        if cardStart == nil {
+            cardStart = cardHeight
+            cardSlot = heldSlot ?? slot
+            cardSlidingSlot = marks.first { $0.value.region == .slidingToolbarAvatar }?.value.frame
+        }
         cardHeight = height
         cardMoves += 1
         let move = cardMoves
@@ -229,7 +237,9 @@ final class PartnerOverlayScene: PartnerRegionTracking {
             guard move == cardMoves else { return }
             measureMarks()
             refreshPushedBar()
+            cardStart = nil
             cardSlot = nil
+            cardSlidingSlot = nil
         }
     }
 

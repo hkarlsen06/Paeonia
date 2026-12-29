@@ -57,6 +57,9 @@ struct GameChatPanel: ViewModifier {
     /// Where the game's content starts under a navigation bar that holds nothing about the
     /// game, in global coordinates. Nil when the bar stays in view.
     @State private var contentTop: CGFloat?
+    /// Where the safe area started when the panel came, which `contentTop` counts from until it is gone.
+    /// A card over the screens can come or go in between.
+    @State private var measuredSafeTop: CGFloat?
     /// The chat in the panel. It stays from before the panel rises until the panel is down
     /// again, so the chat is there for both slides.
     @State private var mounted: GameChatDestination?
@@ -77,6 +80,11 @@ struct GameChatPanel: ViewModifier {
 
     private var isPanel: Bool {
         horizontalSizeClass == .compact && verticalSizeClass == .regular
+    }
+
+    /// How far the screens have moved down since the panel came.
+    private var moved: CGFloat {
+        measuredSafeTop.map { safeFrame.minY - $0 } ?? 0
     }
 
     private var slide: Animation? {
@@ -146,14 +154,15 @@ struct GameChatPanel: ViewModifier {
         let room = screen.height - panelHeight - roomTop
         guard room > 0, safeFrame.height > 0, screen.width > 0 else { return nil }
         // At least the middle half of the screen stays in view.
-        let top = contentTop.map { min(max($0, safeFrame.minY), safeFrame.minY + safeFrame.height / 4) }
+        let top = contentTop.map { min(max($0 + moved, safeFrame.minY), safeFrame.minY + safeFrame.height / 4) }
         let bottom = controlsTop.map { min(max($0, safeFrame.midY), safeFrame.maxY) } ?? safeFrame.maxY
         let first = top ?? safeFrame.minY
         let scale = min(room / (bottom - first), (screen.width - 2 * Self.gamePadding) / screen.width, 1)
         return GameChatShrink(
             scale: scale,
             origin: CGPoint(x: (screen.width - scale * screen.width) / 2, y: roomTop - scale * first),
-            top: top ?? 0
+            top: top ?? 0,
+            moved: moved
         )
     }
 
@@ -183,6 +192,7 @@ struct GameChatPanel: ViewModifier {
     /// a peek, then slides it up one turn later. A panel on its way down turns round.
     private func raise(_ panel: GameChatDestination) {
         isClosing = false
+        if mounted == nil { measuredSafeTop = safeFrame.minY }
         raiseStartLift = isPeekRaised ? Self.peekLift : 0
         mounted = panel
         DispatchQueue.main.async {
@@ -211,6 +221,8 @@ struct GameChatPanel: ViewModifier {
             raiseStartLift = 0
         } completion: {
             guard !isRaised else { return }
+            contentTop = contentTop.map { $0 + moved }
+            measuredSafeTop = nil
             mounted = nil
             AccessibilityNotification.ScreenChanged().post()
             reportClosing()

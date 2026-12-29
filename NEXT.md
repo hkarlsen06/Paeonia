@@ -131,6 +131,8 @@ The developer chose on 29 December 2026: the card that asks "Vil du få varsel n
 
 It comes as the drawing screen closes after a sent drawing, and stays on every other page until it is answered. After "Ikke nå" it can come once more, on a later day, when the person answers the daily question before their partner ("Vil du vite når ... svarer?"). After the second time it never comes again.
 
+Left: a memory saved while the card is up lands its print about half a card too high before it grows into the photo (`MemoryPrintStage.swift`). The moment is drawn in its own window, which doesn't know about the card.
+
 ## The camera doesn't say that the phone is full
 
 Decided on 29 December 2026: it waits until after 1.2.0. When the phone has no room left, the camera says only "Kunne ikke sende. Prøv igjen." (`camera.send.failed`). Nothing is lost or sent halfway, and the picture and the ticks stay, but trying again fails every time. It should say what to do, in the words the data export already uses: "Frigjør litt plass på enheten og prøv igjen." (`privacySafety.dataExport.diskFull`). Not tried: a recording that fills the phone while it runs.

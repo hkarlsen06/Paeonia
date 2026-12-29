@@ -10,6 +10,9 @@ nonisolated struct GameChatShrink: Equatable, Sendable {
     /// The first row of the screen that shows, in global coordinates at full size. What is
     /// above it is cut off. 0 shows the screen from its top.
     let top: CGFloat
+    /// How far the screens have moved down since the panel came, such as up again when a card over them
+    /// goes. The small screen can't measure that itself.
+    var moved: CGFloat = 0
 }
 
 extension EnvironmentValues {
@@ -128,6 +131,9 @@ struct GameChatScreen: ViewModifier {
                 // Only at full size. The shrink also scales what a screen reports.
                 if shrink == nil, lift == 0 { contentTop = screen.frame.minY }
             }
+            .onChange(of: shrink) { old, new in
+                if new == nil, let old { contentTop = contentTop.map { $0 + old.moved } }
+            }
             .preference(key: GameChatContentTopKey.self, value: toolbarShowsInfo ? nil : contentTop)
             .preference(key: GameChatControlsTopKey.self, value: fullSizeControlsTop)
             .environment(\.keyboardBelongsElsewhere, keyboardIsChats)
@@ -165,7 +171,8 @@ extension GameChatScreen {
     /// otherwise make the screen larger each time it does.
     private var fullSizeControlsTop: CGFloat? {
         guard let drawnControlsTop, let contentTop, drawn.frame.height > 0 else { return nil }
-        return contentTop + (drawnControlsTop - drawn.frame.minY) * drawn.height / drawn.frame.height
+        let top = contentTop + (shrink?.moved ?? 0)
+        return top + (drawnControlsTop - drawn.frame.minY) * drawn.height / drawn.frame.height
     }
 
     /// A moment after the screen opens, the chat peeks up under it and goes back down. A

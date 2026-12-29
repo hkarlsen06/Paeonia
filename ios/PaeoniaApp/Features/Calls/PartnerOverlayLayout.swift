@@ -60,6 +60,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         func local(_ rect: CGRect) -> CGRect {
             rect.offsetBy(dx: -frame.minX, dy: -frame.minY)
         }
+        // Under a sheet too, so the avatar still glides when one opens or closes.
+        pageTop = max(0, scene.pageTop - frame.minY) + scene.cardHeight
         if ground == .front, let popup = scene.popup {
             self.popup = local(popup)
             occupied.append(local(popup))
@@ -67,11 +69,9 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         if let cover {
             self.cover(with: local(cover.frame), bar: cover.bar, in: frame.size, local: local)
         } else {
-            pageTop = max(0, scene.pageTop - frame.minY) + scene.cardHeight
             self.controlsTop = controlsTop.map { $0 - frame.minY }
             for edge in HorizontalEdge.allCases { openBarSlots[edge] = scene.pushedBar?.slot(at: edge).map(local) }
-            heldSlot = (scene.cardSlot.map { $0.frame.offsetBy(dx: 0, dy: scene.cardHeight - $0.height) }
-                ?? scene.heldSlot).map(local)
+            heldSlot = (scene.cardSlot.map { $0.offsetBy(dx: 0, dy: scene.cardMove) } ?? scene.heldSlot).map(local)
             slide = scene.slide.progress
             followsFinger = scene.slide.interactive
             if let panelTop {
@@ -91,6 +91,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             if mark.region == .cornerButtons { cornerButtons.append(local(mark.frame)) }
             if mark.region == .finishButton { finishButton = local(mark.frame) }
         }
+        if !isCover { followCard(scene.cardSlidingSlot.map(local), by: scene.cardMove) }
         visit = cover.map { .screen($0.id) } ?? columnVisit ?? visit
     }
 
@@ -111,6 +112,12 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             coverBar = top
             for edge in HorizontalEdge.allCases { openBarSlots[edge] = bar?.slot(at: edge).map(local) }
         }
+    }
+
+    /// "Just us" moves with the card too, and its toolbar measures wrong on the way.
+    private mutating func followCard(_ slot: CGRect?, by move: CGFloat) {
+        guard let slot else { return }
+        slots[.slidingToolbarAvatar] = slot.offsetBy(dx: 0, dy: move)
     }
 
     private mutating func include(_ region: PartnerOverlayRegion, id: ObjectIdentifier, rect: CGRect) {

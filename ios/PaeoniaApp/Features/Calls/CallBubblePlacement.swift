@@ -73,7 +73,8 @@ nonisolated struct CallBubblePlacement {
         self.size = size
         self.layout = layout
         let margin = Self.margin
-        let top = layout.pageTop + Self.navigationBarClearance
+        // A sheet or cover lies over the card and the notice, not under them.
+        let top = (layout.isCover ? 0 : layout.pageTop) + Self.navigationBarClearance
         let bottom = min(size.height, layout.controlsTop ?? size.height)
         area = CGRect(
             x: margin, y: top, width: max(0, size.width - 2 * margin), height: max(0, bottom - margin - top))
