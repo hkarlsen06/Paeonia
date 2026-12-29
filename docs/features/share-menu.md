@@ -8,7 +8,12 @@ A person shares photos, videos, a link or a text from another app, picks Paeonia
 - Nothing is ticked at first. The button then says "Send til Bare oss" and sends there with one tap.
 - A message holds four photos and videos, so more become several messages, in the order the other app hands them over (Photos uses the library's order, not the order they were picked). Each one becomes a story of its own, and all of them become one memory.
 - A link or a text goes only to chats. The title comes from the other app. The share menu never fetches the page, its title or its picture.
+- A link that comes with photos goes to the chats too, in a message before them, and the menu shows it. When only a story or Memories is ticked it stays out, and it dims in the menu. A text that comes with photos is left out, because it is often the other app's own words about the picture.
+- A video may run for a minute in a story and three minutes elsewhere. One that runs up to half a second over is cut. One file goes to every place, so with a story among them it is cut at a minute.
+- A memory gets the photo's own day, or else the day it was shared, also when it was taken in later.
 - A Live Photo goes as its photo, and a GIF still moves in a chat.
+- An app can share a picture it has in memory, without a file. iOS then gives an archive of it, which the menu unpacks (`HandedPicture`).
+- Safari shares a picture that is open on a page of its own as two items, the picture and its address. Our `NSExtensionActivationRule` doesn't match that, so Paeonia isn't in the list there. A picture held down on an ordinary page is shared by Safari as a link.
 - At most 20 go at a time (`SharedContent.mostMedia`). iOS lists Paeonia for more than that, so the person is told why instead of not finding it.
 
 ## The way to the partner
@@ -17,7 +22,11 @@ A person shares photos, videos, a link or a text from another app, picks Paeonia
 2. iOS starts Paeonia in the background (`ShareWake`), and `ShareInbox` moves the parcel to the ordinary outbox. The app also looks for parcels when it opens, at a push, at a background refresh and after an upload.
 3. The outbox sends it, like everything else.
 
-iOS starts Paeonia only when a background download from the extension is done and the extension's process is gone. So the extension ends its process a second after the menu closes, and there are several downloads, each later than the one before. With Background App Refresh off iOS starts nothing, and in Low Power Mode it may not. Then the screen says "Det sendes når du åpner Paeonia" instead of "Sendes av seg selv", as it does when an earlier parcel has waited for more than a minute. It never says that something is sent.
+iOS starts Paeonia only when a background download from the extension is done and the extension's process is gone. So the extension ends its process a second after the menu closes, and there are several downloads, each later than the one before. With Background App Refresh off iOS starts nothing, and in Low Power Mode it may not. Then the screen says "Det sendes når du åpner Paeonia" instead of "Sendes av seg selv", as it does when an earlier parcel has waited for more than a minute. It never says that something is sent. The menu knows what Paeonia saw the last time it ran, so right after Background App Refresh is turned off it can still say "Sendes av seg selv", until a parcel has waited for a minute.
+
+Apple says that iOS doesn't start an app the person has swiped away in the app switcher (`URLSessionConfiguration.background(withIdentifier:)`). For a download from the extension it did: on 29 December 2026, on an iPhone 18 Pro with iOS 27.3, a link, a photo and a 90-second video were on the server 5 to 14 seconds after Send with Paeonia swiped away. A link was there after 5 seconds when Paeonia had been swiped away for four minutes. The text stays for that reason, but nobody has promised it. If it stops working, the menu notices when an earlier parcel has waited for more than a minute, and the parcel goes the next time Paeonia opens.
+
+When Paeonia opens, only the parcels that are queued already are cleared before the queue runs (`ShareInbox.clearQueued`). The tabs take in the rest, so a message written now doesn't wait for photos and films.
 
 ## When something goes wrong
 
@@ -31,7 +40,7 @@ iOS starts Paeonia only when a background download from the extension is done an
 - The couple's keys never leave the app, and the extension can't reach them. The app makes a key pair for the share menu alone (`ShareKey`). The extension gets the public half, so it can close a parcel and never open one.
 - Every person and couple on a phone has a key pair of their own, called a door. A parcel from another door is deleted unread.
 - The sealed manifest says where the parcel goes. Every file is bound to the manifest, the parcel and its place in it, so a file that is changed, cut, swapped or moved to another parcel can't be opened.
-- Everything in a parcel goes into the outbox in one save, or nothing does, and it is noted as taken right after. Every write gets its id from the parcel's id. The app looks for those ids in the outbox before it takes a parcel in, and the server takes a write with the same id once. The ids of stories, memories and files are new each time, so a second write is refused and never becomes a second story.
+- Everything in a parcel goes into the outbox in one save, or nothing does, and it is noted as taken right after. Every write gets its id from the parcel's id. The app looks for those ids in the outbox before it takes a parcel in. The server can't stand in for that. The ids of messages, stories, memories and files are new each time, so it would refuse a second write and the person would see it as not sent.
 
 ## What lies on the phone
 
@@ -42,7 +51,7 @@ iOS starts Paeonia only when a background download from the extension is done an
 | A copy that iOS makes of a photo or video it can't open where it lies, readable | the share menu's own temporary folder, which only the share menu reaches | iOS has read it. If iOS closes the menu in the middle, the next time the menu opens ten minutes later or more |
 | The key that opens parcels | the app's own keychain group, from the first unlock after a restart | sign-out or a breakup |
 
-A lapsed subscription closes the share menu, and what already waits stays. If the subscription is back within a day it is sent. After that a message says "Ikke sendt", as in the chat.
+A lapsed subscription closes the share menu, and what already waits stays. When the subscription is back, a story and a memory go by themselves however long it took, as everything else in the app does. Only a message has a limit: after a day it says "Ikke sendt" with "Prøv igjen", as in the chat (`hasMissedItsDay`).
 
 With App Lock on, the share menu asks for Face ID or the passcode every time, before it shows or reads anything, also whether there is a couple. While the other app isn't in front it covers itself, for the picture in the app switcher. When the other app has been in the background it is locked again and asks on return, whatever time is chosen in the app. What is being sealed goes on.
 
