@@ -46,7 +46,10 @@ struct StoryComposerView: View {
             Color.black
                 .ignoresSafeArea()
             if model.media == nil {
-                StoryViewfinder(model: model, closeSwipe: swipe(startsAnywhere: true), onClose: requestClose)
+                StoryViewfinder(
+                    model: model, closeSwipe: swipe(startsAnywhere: true), onClose: requestClose,
+                    isInFront: isInFront && isEntered && !isClosing
+                )
             } else {
                 StoryEditorView(
                     model: model, destination: destination, partnerName: partnerName, explainer: explainer

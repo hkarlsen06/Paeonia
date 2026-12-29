@@ -31,6 +31,10 @@ struct CameraTabView: View {
         isSelected && scenePhase == .active && !AppLockModel.shared.isCovering && model.path.isEmpty
     }
 
+    private var isCovered: Bool {
+        isUnderCoupleChat || isUnderCallScreen || isUnderScreen
+    }
+
     private var camera: some View {
         ZStack {
             Color.black
@@ -47,7 +51,7 @@ struct CameraTabView: View {
                 }
             if let composer = model.composer, let destination = model.destination {
                 if composer.media == nil {
-                    StoryViewfinder(model: composer)
+                    StoryViewfinder(model: composer, isInFront: isShowing && !isCovered)
                         .modifier(StillRoom(room: barRoom?.starting(at: measuredRoom.start)))
                 } else {
                     StoryEditorView(
@@ -98,8 +102,8 @@ struct CameraTabView: View {
         }
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
-        .task(id: isUnderCoupleChat || isUnderCallScreen || isUnderScreen) {
-            let isCovered = isUnderCoupleChat || isUnderCallScreen || isUnderScreen
+        .task(id: isCovered) {
+            let isCovered = isCovered
             // The picture stays until the chat or the screen has slid over it.
             if isCovered, !isUnderCallScreen { try? await Task.sleep(for: .milliseconds(500)) }
             if !Task.isCancelled { model.isCovered = isCovered }

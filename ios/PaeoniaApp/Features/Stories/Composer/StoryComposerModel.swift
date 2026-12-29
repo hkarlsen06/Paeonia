@@ -26,6 +26,12 @@ final class StoryComposerModel {
         case recording(since: Date, isLocked: Bool)
     }
 
+    /// What presses the shutter: a finger on the round button, or a button on the phone or AirPods.
+    enum Presser {
+        case finger
+        case button
+    }
+
     enum Media {
         /// The camera is still finishing the photo. The still is never sent or saved.
         case photoOnItsWay(still: UIImage)
@@ -100,6 +106,8 @@ final class StoryComposerModel {
     /// Says that a photo failed, or takes that away when the person makes something new.
     @ObservationIgnored var onPhotoFailed: (Bool) -> Void = { _ in }
 
+    /// Whose press is running. Letting go of the other one ends nothing.
+    @ObservationIgnored private var presser: Presser?
     @ObservationIgnored private var holdTask: Task<Void, Never>?
     /// The sound a held press gets ready before it knows photo or video. True once it is ready.
     @ObservationIgnored private var soundTask: Task<Bool, Never>?
@@ -401,13 +409,14 @@ final class StoryComposerModel {
 // MARK: - Shutter
 
 extension StoryComposerModel {
-    func pressBegan() {
+    func pressBegan(by presser: Presser) {
         if isRecordingLocked {
             stopRecording()
             return
         }
         guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
         shutter = .pressed
+        self.presser = presser
         PaeoniaHaptics.preparePhoto()
         if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
             soundTask = Task { [camera, soundRelease] in
@@ -426,7 +435,9 @@ extension StoryComposerModel {
     }
 
     /// An interruption releases the shutter and microphone without taking a photo.
-    func pressEnded(cancelled: Bool) {
+    func pressEnded(by presser: Presser, cancelled: Bool) {
+        guard presser == self.presser else { return }
+        self.presser = nil
         switch shutter {
         case .pressed:
             holdTask?.cancel()

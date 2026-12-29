@@ -5,9 +5,10 @@ import SwiftUI
 /// tap switches camera, a pinch zooms and a swipe to the right closes it. The close button sits in
 /// the top left corner, and the switch-camera, flashlight and photo library buttons in a column in
 /// the top right, under the partner's avatar (`StoryTopRow`). The round shutter sits at the bottom
-/// center. The zoom slider shows above it while a pinch zooms, and fades a moment after. With extra
-/// controls it stays in reach without a pinch. The shutter's left side is kept clear for sliding to
-/// lock a video. Without camera access it says why and offers Settings.
+/// center, and the phone's buttons press it too (`cameraButtons`). The zoom slider shows above it
+/// while a pinch zooms, and fades a moment after. With extra controls it stays in reach without a
+/// pinch. The shutter's left side is kept clear for sliding to lock a video.
+/// Without camera access it says why and offers Settings.
 /// A recording that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
     let model: StoryComposerModel
@@ -16,6 +17,8 @@ struct StoryViewfinder: View {
     /// Nil in the camera tab, which the person leaves with the tab bar. The bar then lies on the
     /// picture, and the shutter above it.
     var onClose: (() -> Void)?
+    /// The screen is in front, so the volume buttons and Camera Control may be the shutter.
+    let isInFront: Bool
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var focusMark: FocusMark?
@@ -59,6 +62,12 @@ struct StoryViewfinder: View {
             }
             .darkStatusBarText(model.wantsDarkStatusBar && isLive && model.showsLivePreview && !model.isDimmed)
             .background { stage.closing(with: closeSwipe).ignoresSafeArea() }
+            // Not before the picture shows, or while none does.
+            .cameraButtons(
+                isOn: isInFront && isLive && model.showsLivePreview && !model.isPreparing,
+                onPressBegan: { model.pressBegan(by: .button) },
+                onPressEnded: { model.pressEnded(by: .button, cancelled: $0) }
+            )
             .onChange(of: model.failedRecording != nil) { _, failed in
                 if failed {
                     AccessibilityNotification.Announcement(String(localized: .storiesComposerRecordingNotReady)).post()
@@ -290,8 +299,8 @@ struct StoryViewfinder: View {
             StoryShutterButton(
                 shutter: model.shutter,
                 isDisabled: model.isPreparing,
-                onPressBegan: model.pressBegan,
-                onPressEnded: model.pressEnded,
+                onPressBegan: { model.pressBegan(by: .finger) },
+                onPressEnded: { model.pressEnded(by: .finger, cancelled: $0) },
                 onLock: model.lockRecording,
                 onTakePhoto: model.takePhoto,
                 onRecord: { Task { await model.recordVideo() } },
