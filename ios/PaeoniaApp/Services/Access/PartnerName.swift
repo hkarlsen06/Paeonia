@@ -54,3 +54,11 @@ nonisolated struct PartnerName: Equatable, Hashable, Sendable {
             && !nickname.unicodeScalars.contains { $0.properties.generalCategory == .control }
     }
 }
+
+nonisolated extension String {
+    /// A partner's name where it starts a sentence. "your partner", which stands in for a name that
+    /// isn't known, gets its capital letter there.
+    var startingSentence: String {
+        prefix(1).localizedUppercase + dropFirst()
+    }
+}

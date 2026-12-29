@@ -145,11 +145,11 @@ struct ReportAndLeaveView: View {
                 Text(.reportEvidenceConduct)
             }
             Text(isFormerPartner
-                ? .reportFormerIntroduction(partnerName)
-                : .reportAndLeaveIntroduction(partnerName))
+                ? .reportFormerIntroduction(partnerName.startingSentence)
+                : .reportAndLeaveIntroduction(partnerName.startingSentence))
             // Said before the form, so nobody fills it in and then has to go back for a screenshot.
             if !isFormerPartner, !chatsAreLocked {
-                Text(.reportAndLeaveChats(partnerName))
+                Text(.reportAndLeaveChats(partnerName.startingSentence))
             }
         }
         .font(PaeoniaTypography.body)
@@ -212,13 +212,13 @@ struct ReportAndLeaveView: View {
     private var confirmMessage: LocalizedStringResource {
         if isFormerPartner {
             return viewModel.blockPartner
-                ? .reportFormerConfirmBlockMessage(partnerName)
-                : .reportFormerIntroduction(partnerName)
+                ? .reportFormerConfirmBlockMessage(partnerName.startingSentence)
+                : .reportFormerIntroduction(partnerName.startingSentence)
         }
         if viewModel.blockPartner {
-            return .reportAndLeaveConfirmBlockMessage(partnerName)
+            return .reportAndLeaveConfirmBlockMessage(partnerName.startingSentence)
         }
-        return .reportAndLeaveConfirmMessage(partnerName)
+        return .reportAndLeaveConfirmMessage(partnerName.startingSentence)
     }
 
     /// Reports success from the same task that sent the report, so the app still
