@@ -44,10 +44,17 @@ import UIKit
     }
 
     /// What happens to the app the menu is open in. Done in the same turn, so it shows in the app switcher's picture.
+    /// On an iPad this process can have a menu in each of two apps, and hears about both. Only what is surely about
+    /// the other one is left out, so the lock never depends on what iOS sends along.
     private func follow(_ name: Notification.Name, _ change: @escaping @MainActor (ShareModel) -> Void) {
         observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
-            [weak self] _ in
-            MainActor.assumeIsolated { if let model = self?.model { change(model) } }
+            [weak self] notification in
+            let sender = (notification.object as? NSExtensionContext).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let self, let model = self.model else { return }
+                if let sender, let own = self.extensionContext, sender != ObjectIdentifier(own) { return }
+                change(model)
+            }
         })
     }
 
