@@ -55,9 +55,6 @@ nonisolated protocol MemoryUploadHandling: PendingSyncOperationHandling {
 nonisolated extension MemoryUploadHandling {
     nonisolated var sendsFilesInBackground: Bool { true }
 
-    // swiftlint:disable:next async_without_await
-    func isDeleted(_: UUID, owner _: UUID, context _: SyncContext) async throws -> Bool { false }
-
     /// Whether the write goes again with new uploads, in place of ones the server no longer has.
     func renewsUploads(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
         try await dataService(in: context).renewUploads(of: operation)

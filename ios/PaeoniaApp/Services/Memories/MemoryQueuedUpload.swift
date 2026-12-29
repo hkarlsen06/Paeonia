@@ -125,23 +125,54 @@ nonisolated enum MemoryQueuedUploads {
         of upload: MemoryQueuedUpload, with uploader: any MemoryMediaUploading
     ) async throws {
         guard let motion = upload.motion, upload.motionAssetID != nil else { return }
-        let data = try Data(contentsOf: motion.fileURL, options: .mappedIfSafe)
         _ = try await uploader.uploadMedia(
-            MemoryUploadMedia(
-                data: data,
-                purpose: .photo,
-                mimeType: MediaUpload.videoMimeType,
-                fileExtension: MediaUpload.videoFileExtension,
-                width: motion.width,
-                height: motion.height,
-                durationMs: motion.durationMs,
-                accessibilityText: "",
-                mediaAssetID: motion.mediaAssetID
-            ),
+            motionMedia(for: motion, data: Data(contentsOf: motion.fileURL, options: .mappedIfSafe)),
             memoryMediaID: upload.memoryMediaID,
             coupleID: upload.coupleID,
             reserveOperation: motion.reserveOperation,
             finalizeOperation: motion.finalizeOperation
+        )
+    }
+
+    /// Whether the server has taken in all of a memory's files. The first one missing says enough. They go in order,
+    /// so that is most likely one of the last.
+    static func haveArrived(
+        _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?
+    ) async throws -> Bool {
+        guard !uploads.isEmpty else { return true }
+        guard let uploader else { throw MemoryQueuedUploadError.unavailable }
+        for upload in uploads.reversed() {
+            var files = [(media: try uploadMedia(for: upload, purpose: .photo, readsFile: false),
+                          operation: upload.reserveOperation)]
+            if let motion = upload.motion, upload.motionAssetID != nil {
+                files.append((motionMedia(for: motion, data: Data()), motion.reserveOperation))
+            }
+            for case let (media?, operation) in files {
+                do {
+                    guard try await uploader.hasArrived(
+                        media, memoryMediaID: upload.memoryMediaID, coupleID: upload.coupleID,
+                        reserveOperation: operation
+                    ) else { return false }
+                } catch where MemoryRefusal(error) == .upload {
+                    // The server had it, and has cleared it away.
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    private static func motionMedia(for motion: MemoryQueuedUpload.Motion, data: Data) -> MemoryUploadMedia {
+        MemoryUploadMedia(
+            data: data,
+            purpose: .photo,
+            mimeType: MediaUpload.videoMimeType,
+            fileExtension: MediaUpload.videoFileExtension,
+            width: motion.width,
+            height: motion.height,
+            durationMs: motion.durationMs,
+            accessibilityText: "",
+            mediaAssetID: motion.mediaAssetID
         )
     }
 
@@ -198,7 +229,8 @@ nonisolated enum MemoryQueuedUploads {
 
     private static func uploadMedia(
         for upload: MemoryQueuedUpload,
-        purpose: MemoryMediaPurpose
+        purpose: MemoryMediaPurpose,
+        readsFile: Bool = true
     ) throws -> MemoryUploadMedia? {
         let data: Data
         let mimeType: String
@@ -206,6 +238,8 @@ nonisolated enum MemoryQueuedUploads {
         switch upload.local {
         case let .photo(bytes, photoMimeType, photoFileExtension):
             (data, mimeType, fileExtension) = (bytes, photoMimeType, photoFileExtension)
+        case .video where !readsFile:
+            (data, mimeType, fileExtension) = (Data(), MediaUpload.videoMimeType, MediaUpload.videoFileExtension)
         case .video:
             guard let url = upload.videoFileURL, FileManager.default.fileExists(atPath: url.path) else { return nil }
             data = try Data(contentsOf: url, options: .mappedIfSafe)

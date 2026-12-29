@@ -127,7 +127,7 @@ struct MemoryDeletedBeforeSendingTests {
             let sender = SwiftDataPendingSyncOperationRepository(container: phone.phone.container)
             async let claim: Void = sender.markSending(clientOperationID: create.operation.id, at: Date())
             async let removal = phone.records.removeUnsent(
-                ownerUserID: phone.owner, memoryID: memoryID, from: phone.phone.queue
+                ownerUserID: phone.owner, memoryID: memoryID, from: phone.phone.queue, isKnownUnsent: false
             )
             let isRemoved = try await !removal.isEmpty
             let isSending = (try? await claim) != nil

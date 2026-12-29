@@ -222,6 +222,85 @@ struct MemoryBackgroundUploadTests {
         #expect(try await phone.app.isIdle())
     }
 
+    enum Trouble: CaseIterable { case filmCutOff, callFailed, appClosedInTheMiddle }
+
+    /// The first try went wrong, so the memory counts as tried. It goes only with all of its files, and one of them
+    /// never got there, so the server can't have it.
+    @Test(arguments: Trouble.allCases)
+    func aDeletedMemoryStaysOnThePhoneAlsoAfterAFailure(trouble: Trouble) async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 1, video: phone.app.makeVideo())
+        try await phone.push()
+        let film = try #require(phone.carrier.began.last)
+        phone.carrier.finish(phone.carrier.began[0], phone.stored)
+        switch trouble {
+        case .filmCutOff:
+            phone.clock.advance(by: 300)
+            phone.carrier.finish(film, .refused(status: 408, body: ""))
+        case .callFailed:
+            phone.media.refuseNextFinalization(code: "P0001", message: "too busy")
+            phone.carrier.finish(film, .lost(URLError.Code.networkConnectionLost.rawValue))
+        case .appClosedInTheMiddle:
+            let create = try #require(try await phone.queued(.createMemory).first)
+            try await phone.app.queue.markSending(clientOperationID: create.operation.id, at: Date())
+            try await phone.app.queue.resetInFlight(ownerUserID: phone.app.owner)
+        }
+        if trouble != .appClosedInTheMiddle { try await phone.push() }
+        #expect(try await phone.queued(.createMemory).map(\.hasBeenAttempted) == [true])
+
+        try await phone.delete(try #require(phone.app.model.record(for: memoryID)))
+        for _ in 0 ..< 3 { try await phone.push() }
+        phone.finishAll()
+        try await phone.push()
+
+        #expect(await phone.server.creates.isEmpty)
+        #expect(await phone.server.hides == 0)
+        #expect(phone.app.model.record(for: memoryID) == nil)
+        #expect(phone.app.sealedCopies.isEmpty)
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// Without a network nobody can say whether the server has the memory. Its files stop all the same.
+    @Test func theFilesOfADeletedMemoryStopWithoutANetwork() async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 1, video: phone.app.makeVideo())
+        phone.media.failsReservations = true
+        try await phone.push()
+        #expect(phone.carrier.began.isEmpty)
+        phone.media.failsReservations = false
+        try await phone.push(.manualRefresh)
+        #expect(phone.carrier.began.count == 2)
+
+        phone.media.failsReservations = true
+        try await phone.delete(try #require(phone.app.model.record(for: memoryID)))
+        for _ in 0 ..< 2 { try await phone.push() }
+        #expect(phone.carrier.stopped == Set(phone.carrier.began.map(\.asset)))
+        #expect(phone.carrier.began.count == 2)
+
+        phone.media.failsReservations = false
+        try await phone.push(.manualRefresh)
+        #expect(phone.carrier.began.count == 2)
+        #expect(await phone.server.creates.isEmpty)
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// Every file is there, so the partner can have the memory although this phone never got the answer.
+    @Test func aDeletedMemoryThatMayHaveArrivedIsDeletedThereToo() async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 2)
+        try await phone.push()
+        phone.finishAll()
+        await phone.server.loseNextAnswer()
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == 2)
+
+        try await phone.delete(try #require(phone.app.model.record(for: memoryID)))
+        for _ in 0 ..< 2 { try await phone.push() }
+        #expect(await phone.server.hides == 1)
+        #expect(await phone.server.memories[memoryID]?.deletedAt != nil)
+        #expect(try await phone.app.isIdle())
+    }
+
     /// The film of an added photo can be large, and nobody waits for it any more.
     @Test(arguments: [false, true])
     func anAddedPhotoStopsWhenThePersonTakesItAway(byDeletingTheMemory: Bool) async throws {
@@ -264,8 +343,10 @@ private struct SendingPhone {
 
     init() async throws {
         let app = try await RefusalPhone()
+        let media = try MediaUploadStub(alice: app.encryption, bob: app.encryption)
+        media.rememberFinalizedAssets()
         try self.init(
-            app: app, media: MediaUploadStub(alice: app.encryption, bob: app.encryption), carrier: Carrier(),
+            app: app, media: media, carrier: Carrier(),
             clock: UploadClock(), directory: app.folder.appending(path: "uploads")
         )
     }

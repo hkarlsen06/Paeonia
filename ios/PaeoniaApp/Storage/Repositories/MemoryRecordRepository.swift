@@ -27,9 +27,10 @@ protocol MemoryRecordPersisting: Actor {
     /// Deletes this phone's copy of a memory the server never kept under that id.
     func remove(ownerUserID: UUID, memoryID: UUID) async throws
     /// Takes a memory that the person deleted before its first try off the phone and out of `queue`, with every
-    /// write to it, in one save. Returns those writes, or none when a try can have reached the server.
+    /// write to it, in one save. Returns those writes, or none when a try can have reached the server, unless it
+    /// `isKnownUnsent`.
     func removeUnsent(
-        ownerUserID: UUID, memoryID: UUID, from queue: any PendingSyncOperationPersisting
+        ownerUserID: UUID, memoryID: UUID, from queue: any PendingSyncOperationPersisting, isKnownUnsent: Bool
     ) async throws -> [PendingSyncOperationSnapshot]
 }
 

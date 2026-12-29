@@ -25,6 +25,7 @@ final class MediaUploadStub: @unchecked Sendable {
     private var finalizationAttempts: [Data] = []
     private var lostFinalReply: (@Sendable () -> Void)?
     private var finalizedReservation = false
+    private var finalizedAssets: Set<String>?
     private var nextRefusal: (code: String, message: String)?
     private var transferPage = #"{"items":[],"cursor":null}"#
     private var grant: [String: Any] = [:]
@@ -61,6 +62,9 @@ final class MediaUploadStub: @unchecked Sendable {
         get { lock.withLock { finalizedReservation } }
         set { lock.withLock { finalizedReservation = newValue } }
     }
+
+    /// From now on it knows which files it has finalized, and says so when one is reserved again.
+    func rememberFinalizedAssets() { lock.withLock { finalizedAssets = [] } }
 
     /// While set, every upload fails as if the connection dropped.
     var failsUploads: Bool {
@@ -183,7 +187,7 @@ final class MediaUploadStub: @unchecked Sendable {
         case "media:create_pending_media_upload":
             let status = lock.withLock {
                 reserve = args
-                return finalizedReservation ? "finalized" : "pending"
+                return finalizedReservation || finalizedAssets?.contains(asset) == true ? "finalized" : "pending"
             }
             value = """
             [{"media_asset_id":"\(asset)","bucket":"couple-media",
@@ -198,6 +202,7 @@ final class MediaUploadStub: @unchecked Sendable {
                 "errorData":{"code":"\(refusal.code)","message":"\(refusal.message)"}}
                 """.utf8)
             }
+            lock.withLock { _ = finalizedAssets?.insert(asset) }
             value = #"[{"media_asset_id":"\#(asset)","upload_status":"finalized"}]"#
         case "media:list_pre_pair_media":
             value = lock.withLock { transferPage }

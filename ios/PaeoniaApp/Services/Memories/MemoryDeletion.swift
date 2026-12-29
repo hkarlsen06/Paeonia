@@ -34,14 +34,16 @@ nonisolated extension HideMemoryPendingOperationHandler {
 }
 
 extension MemoryPendingOperationRefresh {
-    /// The person deleted a new memory that this phone has not tried to send yet. Nobody else has seen it, so
-    /// nothing of it goes to the server. Returns false for any other memory, which goes there with its deletion
-    /// behind it.
+    /// The person deleted a new memory that the server can't have: this phone has not tried to send it yet, or it
+    /// `isKnownUnsent`. Nobody else has seen it, so nothing of it goes to the server. Returns false for any other
+    /// memory, which goes there with its deletion behind it.
     nonisolated static func discardUnsentMemory(
         _ memoryID: UUID, owner: UUID, memoryStore: any MemoryRecordPersisting,
-        pendingStore: any PendingSyncOperationPersisting, encryption: PaeoniaEncryption
+        pendingStore: any PendingSyncOperationPersisting, encryption: PaeoniaEncryption, isKnownUnsent: Bool = false
     ) async throws -> Bool {
-        let writes = try await memoryStore.removeUnsent(ownerUserID: owner, memoryID: memoryID, from: pendingStore)
+        let writes = try await memoryStore.removeUnsent(
+            ownerUserID: owner, memoryID: memoryID, from: pendingStore, isKnownUnsent: isKnownUnsent
+        )
         // If the app closes before this, `OutgoingMediaSweep` deletes the files.
         MemoryQueuedUploads.deleteFiles(of: writes.flatMap(MemoryQueuedUploads.uploads(in:)))
         encryption.forgetSealedCopies(of: writes)
@@ -50,44 +52,57 @@ extension MemoryPendingOperationRefresh {
 }
 
 nonisolated extension CreateMemoryPendingOperationHandler {
+    func isDeleted(_ memoryID: UUID, owner: UUID, context: SyncContext) async throws -> Bool {
+        let refresh = MemoryPendingOperationRefresh.self
+        return try await refresh.unfinished(.hideMemory, owner: owner, in: context.pendingOperationStore)
+            .contains { $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID }
+    }
+
     /// The last chance to keep a deleted memory on the phone. The deletion was saved and the app closed right
     /// after it, or an earlier version saved it. Those sent the memory first.
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
-        let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
-        let store = context.pendingOperationStore
-        guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
-              try await refresh.unfinished(.hideMemory, owner: owner, in: store).contains(where: {
-                  $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID
-              }) else { return false }
+        guard let memoryID = operation.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:)),
+              try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else { return false }
+        return try await discard(memoryID, operation, context: context)
+    }
+
+    /// Whether the deleted memory is gone after a try that went wrong. A memory goes to the server when all of its
+    /// files are there, in every version of the app. So while one is missing, the server can't have the memory.
+    func discardsDeleted(
+        _ memoryID: UUID, needing uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?,
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> Bool {
+        guard try await isDeleted(memoryID, owner: operation.ownerUserID, context: context),
+              try await !MemoryQueuedUploads.haveArrived(uploads, with: uploader) else { return false }
+        return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
+    }
+
+    private func discard(
+        _ memoryID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext, isKnownUnsent: Bool = false
+    ) async throws -> Bool {
         await MemoryWriteLock.shared.take([memoryID])
         defer { MemoryWriteLock.shared.release([memoryID]) }
-        return try await refresh.discardUnsentMemory(
-            memoryID, owner: owner, memoryStore: memoryStore, pendingStore: store, encryption: encryption
+        return try await MemoryPendingOperationRefresh.discardUnsentMemory(
+            memoryID, owner: operation.ownerUserID, memoryStore: memoryStore,
+            pendingStore: context.pendingOperationStore, encryption: encryption, isKnownUnsent: isKnownUnsent
         )
     }
 }
 
 nonisolated extension HideMemoryPendingOperationHandler {
-    /// The person deleted the new memory at the moment its send started. While only its files are on their way,
-    /// nobody has seen it, so neither of them goes. If an earlier try may have arrived, the deletion comes after it.
+    /// The server has nothing to delete before the memory has gone, or this phone knows that it never will. So the
+    /// memory gets its turn now, whatever delay an earlier failure gave it, and its files stop at once.
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
-        let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
-        let store = context.pendingOperationStore
-        func isSendingFiles(_ memoryID: UUID) async throws -> Bool {
-            try await store.inFlightOperations(ownerUserID: owner, kind: .createMemory).contains {
-                $0.lastFailureKind == .uploading && $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID
-            }
-        }
+        let (refresh, store) = (MemoryPendingOperationRefresh.self, context.pendingOperationStore)
         guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
-              try await isSendingFiles(memoryID) else { return false }
-        await MemoryWriteLock.shared.take([memoryID])
-        defer { MemoryWriteLock.shared.release([memoryID]) }
-        guard try await refresh.discardUnsentMemory(
-            memoryID, owner: owner, memoryStore: memoryStore, pendingStore: store, encryption: context.encryption
-        ) else { return try await isSendingFiles(memoryID) }
-        // The deletion of a call's memory still goes.
-        return try await !store.inFlightOperations(ownerUserID: owner, kind: .hideMemory)
-            .contains { $0.operation.id == operation.operation.id }
+              let create = try await store.inFlightOperations(ownerUserID: operation.ownerUserID, kind: .createMemory)
+                  .first(where: {
+                      $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID && $0.goes(before: operation)
+                  }) else { return false }
+        if let last = create.lastAttemptAt, last < operation.operation.localCreatedAt {
+            try await store.endRetryDelay(clientOperationID: create.operation.id)
+        }
+        return true
     }
 }
 

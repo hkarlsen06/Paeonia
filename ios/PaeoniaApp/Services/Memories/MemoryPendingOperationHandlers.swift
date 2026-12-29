@@ -54,6 +54,10 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
         var kept = payload.without()
         let storedID: UUID
         do {
+            let needed = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, in: pendingStore))
+            if try await discardsDeleted(
+                payload.memoryID, needing: needed.uploads, with: uploader, operation, context: context
+            ) { return .succeeded }
             try await refresh.send(kept.uploads, with: uploader, for: operation, context: context)
             // An upload can take minutes, and the person may have removed a photo meanwhile.
             kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, in: pendingStore))
