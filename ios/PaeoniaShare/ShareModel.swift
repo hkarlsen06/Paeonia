@@ -70,12 +70,12 @@ final class ShareModel {
         isAsking = false
         guard isUnlocked, !wasAway else { return }
         isLocked = false
-        if !hasOpened {
-            await open()
-        } else if screen == .choosing, folder?.openDoor != door?.id {
-            // The person signed out, or the couple ended, while they were away.
-            screen = .closed
-        }
+        if hasOpened { closeIfOver() } else { await open() }
+    }
+
+    /// The person may have signed out, or the couple ended, while they were away.
+    private func closeIfOver() {
+        if screen == .choosing, folder?.openDoor != door?.id { screen = .closed }
     }
 
     /// The app switcher, Control Center or the Face ID prompt. This alone never locks.
@@ -97,7 +97,7 @@ final class ShareModel {
         isCovered = false
         guard wasAway else { return }
         wasAway = false
-        Task { await unlock() }
+        if isLocked { Task { await unlock() } } else { closeIfOver() }
     }
 
     private func lockAfterAway() {
