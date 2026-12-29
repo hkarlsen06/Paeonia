@@ -284,7 +284,8 @@ extension HomeStoriesStrip {
             youButton
                 .modifier(underFace(decoration))
                 .padding(.top, pillClearance(decoration, below: ownStatusHeight))
-            if arrange == nil, showsControls {
+            // Without a story the picture opens You, which the button above already names.
+            if arrange == nil, showsControls, !stories.isEmpty {
                 name(Text(.storiesHomeYourStory))
                     .padding(.top, PaeoniaSpacing.space8)
             }
