@@ -64,14 +64,18 @@ extension HomeStoriesStrip {
             ZStack(alignment: .top) {
                 if let partnerLastInAppAt {
                     statusSlot(decoration: decoration) {
-                        PartnerLastInApp(lastInAppAt: partnerLastInAppAt) { partnerLastInAppHeight = $0 }
-                            .modifier(StoryMarkerLabel())
+                        PartnerLastInApp(partnerName: name, lastInAppAt: partnerLastInAppAt) {
+                            partnerLastInAppHeight = $0
+                        }
+                        .modifier(StoryMarkerLabel())
                     }
                     .transition(.opacity)
                 } else {
                     // The line's room is there without it, so nothing under it moves as it comes and goes.
                     statusSlot(decoration: decoration) {
-                        PartnerLastInApp(lastInAppAt: .now.addingTimeInterval(-3_600)) { partnerLastInAppHeight = $0 }
+                        PartnerLastInApp(partnerName: name, lastInAppAt: .now.addingTimeInterval(-3_600)) {
+                            partnerLastInAppHeight = $0
+                        }
                     }
                     .hidden()
                     .transition(.identity)

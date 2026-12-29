@@ -5,6 +5,7 @@ import SwiftUI
 /// the two hides it ("Show when I'm here"). How old their place on the map is shows in the sheet
 /// about them (`PartnerStatusSheet`).
 struct PartnerLastInApp: View {
+    let partnerName: String
     let lastInAppAt: Date
     /// The line's height, also in the minute before it shows, so the story pill under it stays put.
     var onHeight: (CGFloat) -> Void = { _ in }
@@ -49,7 +50,7 @@ struct PartnerLastInApp: View {
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.chip, style: .continuous)
             )
             .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
-                lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
+                partnerName, lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
             )))
             // A tap goes through to the portrait under it.
             .allowsHitTesting(false)

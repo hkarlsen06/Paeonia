@@ -36554,19 +36554,19 @@
       }
     },
     "home.partnerLastInApp.accessibility" : {
-      "comment" : "VoiceOver text for the time under the partner's avatar on the Us tab: when they last had Paeonia open. %@ is a relative time, such as 24 minutes ago.",
+      "comment" : "VoiceOver text for the time under the partner's avatar on the Us tab: when they last had Paeonia open. %1$@ is the partner's name and %2$@ a relative time, such as 24 minutes ago.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Last in the app %@"
+            "value" : "%1$@ was last in the app %2$@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sist i appen %@"
+            "value" : "%1$@ var sist i appen %2$@"
           }
         }
       }
