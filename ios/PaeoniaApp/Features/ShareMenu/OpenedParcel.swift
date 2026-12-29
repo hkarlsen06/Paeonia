@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import ImageIO
 
-/// A parcel from the share menu, opened, with its photos and videos ready to send in the order they were picked.
+/// A parcel from the share menu, opened, with its photos and videos ready to send in their order.
 nonisolated struct OpenedParcel: Sendable {
     /// Nothing in it can ever be read, so there is nothing to wait for.
     struct Unreadable: Error {}
@@ -40,8 +40,11 @@ nonisolated struct OpenedParcel: Sendable {
                 try Task.checkCancellation()
                 context.name = "\(index)"
                 let file = ready.folder.appending(path: context.name)
+                let opened = folder.appending(path: item == .video ? "\(index).mp4" : "\(index)")
                 do {
-                    media.append(try await open(item, in: file, with: key, context: context, folder: folder))
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try ShareSeal.open(file, to: opened, with: key, in: context)
+                    media.append(try await read(item, from: opened, limit: parcel.videoLimit))
                 } catch where canNeverBeRead(error) {
                     // The others still go. Each file is sealed for its own place, so they are what was shared.
                     continue
@@ -56,13 +59,9 @@ nonisolated struct OpenedParcel: Sendable {
             parcel: parcel, media: media, waitedForSubscription: ready.waitedForSubscription, folder: folder)
     }
 
-    private static func open(
-        _ item: SharedParcel.Item, in file: URL, with key: P256.KeyAgreement.PrivateKey, context: ShareSeal.Context,
-        folder: URL
+    private static func read(
+        _ item: SharedParcel.Item, from opened: URL, limit: SharedParcel.VideoLimit
     ) async throws -> StoryPostMedia {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let opened = folder.appending(path: item == .video ? "\(context.name).mp4" : context.name)
-        try ShareSeal.open(file, to: opened, with: key, in: context)
         switch item {
         case .photo:
             // Twenty big originals would fill the memory, so they are read from the file when they are needed.
@@ -71,7 +70,8 @@ nonisolated struct OpenedParcel: Sendable {
             return .photo(photo)
         case .video:
             defer { try? FileManager.default.removeItem(at: opened) }
-            return .video(try await VideoTranscoder.joiningPieces(opened, into: folder))
+            return .video(try await VideoTranscoder.joiningPieces(
+                opened, into: opened.deletingLastPathComponent(), maxDurationMs: limit.rawValue))
         }
     }
 

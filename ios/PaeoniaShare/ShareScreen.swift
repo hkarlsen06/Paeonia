@@ -106,7 +106,7 @@ struct ShareScreen: View {
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
-                SharePreview(content: model.content)
+                SharePreview(media: model.media, text: model.content?.text, textGoes: model.text != nil)
                 group {
                     row(.justUs, title: Text(.shareJustUs), detail: Text(.shareJustUsDetail), symbol: "heart.fill")
                     if !model.takesOnlyChats {
@@ -260,34 +260,41 @@ struct ShareScreen: View {
 
 /// What is shared, small, so the person sees that it is the right thing.
 private struct SharePreview: View {
-    let content: SharedContent?
+    let media: [SharedMedia]
+    let text: String?
+    /// No when only a story or Memories is ticked. The link then dims where it is, so the list doesn't move.
+    let textGoes: Bool
 
     @ScaledMetric private var height: CGFloat = 96
 
     var body: some View {
-        switch content {
-        case let .media(media):
-            ScrollView(.horizontal) {
-                HStack(spacing: PaeoniaSpacing.space8) {
-                    ForEach(media) { item in
-                        tile(item).frame(width: height * 0.8, height: height)
-                    }
+        VStack(spacing: PaeoniaSpacing.space8) {
+            if !media.isEmpty { strip }
+            if let text { card(text).opacity(textGoes ? 1 : 0.5).accessibilityHidden(!textGoes) }
+        }
+    }
+
+    private var strip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                ForEach(media) { item in
+                    tile(item).frame(width: height * 0.8, height: height)
                 }
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .defaultScrollAnchor(media.count < 4 ? .center : .leading, for: .alignment)
-        case let .text(text):
-            Text(verbatim: text)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(PaeoniaSpacing.space16)
-                .background(.paeoniaSurfaceSecondary, in: .rect(cornerRadius: PaeoniaRadius.card, style: .continuous))
-        case nil:
-            EmptyView()
         }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .defaultScrollAnchor(media.count < 4 ? .center : .leading, for: .alignment)
+    }
+
+    private func card(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(PaeoniaTypography.body)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(media.isEmpty ? 4 : 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(PaeoniaSpacing.space16)
+            .background(.paeoniaSurfaceSecondary, in: .rect(cornerRadius: PaeoniaRadius.card, style: .continuous))
     }
 
     private func tile(_ item: SharedMedia) -> some View {

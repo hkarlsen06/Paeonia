@@ -10,7 +10,18 @@ nonisolated struct SharedParcel: Codable, Equatable, Sendable {
         case memories
         /// The chat of the question with this id.
         case question(UUID)
+
+        /// Takes a link or a text.
+        var isChat: Bool {
+            switch self {
+            case .justUs, .question: true
+            case .story, .memories: false
+            }
+        }
     }
+
+    /// How long a video may be, in milliseconds, as in the app.
+    enum VideoLimit: Int, Sendable { case story = 60_000, chat = 180_000 }
 
     /// One file beside the manifest, named by its place in the list.
     enum Item: String, Codable, Sendable {
@@ -21,17 +32,21 @@ nonisolated struct SharedParcel: Codable, Equatable, Sendable {
         case video
     }
 
-    /// Fixed when the share menu opens, so two taps on Send make one parcel. Every id of the writes comes
-    /// from it, so a parcel the app opens twice is still one send.
+    /// Fixed when the share menu opens, so two taps on Send make one parcel. The writes get their ids from it, so
+    /// the app finds them in its outbox when it meets the same parcel again.
     let id: UUID
     let sharedAt: Date
     /// In the order the list shows them.
     let places: [Place]
     var memoryTitle = ""
-    /// A link or a text, which goes to chats alone. Nil with photos and videos.
+    /// A link or a text, which goes to chats alone, before the photos and videos.
     var text: String?
-    /// In the order they were picked.
+    /// In the order the other app hands them over.
     var items: [Item] = []
+
+    /// A video that runs a moment over is cut to this, and the app gives no greater length for it. One file goes to
+    /// every place, so the shortest one counts.
+    var videoLimit: VideoLimit { places.contains(.story) ? .story : .chat }
 }
 
 /// The questions and the key the app leaves for the share menu. Nothing here can open a parcel.

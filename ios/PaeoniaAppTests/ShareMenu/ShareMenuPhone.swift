@@ -22,8 +22,9 @@ final class ShareMenuPhone {
     var canReadDatabase = true
     private(set) var databaseOpenings = 0
     /// The parcels iOS no longer starts the app for.
-    let stopped = Stopped()
-    final class Stopped: Sendable { let parcels = Mutex<Set<UUID>>([]) }
+    var stoppedWaking: Set<UUID> { stopped.parcels.withLock { $0 } }
+    private let stopped = Stopped()
+    private final class Stopped: Sendable { let parcels = Mutex<Set<UUID>>([]) }
     /// The launch sweep takes the opened videos away while the app copies them, as a full phone would also stop it.
     var losesItsFiles = false
 
@@ -115,19 +116,23 @@ final class ShareMenuPhone {
     }
 
     func share(
-        photos: Int, to places: [SharedParcel.Place], title: String = "", through door: ShareDoor? = nil
+        photos: Int, with link: String? = nil, to places: [SharedParcel.Place], title: String = "",
+        at date: Date = .now, through door: ShareDoor? = nil
     ) async throws {
         let pictures = (0..<photos).map(Self.photo)
-        try await share(items: pictures.map { _ in .photo }, to: places, title: title, through: door) { index, sealer in
+        try await share(
+            text: link, items: pictures.map { _ in .photo }, to: places, title: title, at: date, through: door
+        ) { index, sealer in
             try sealer.append(pictures[index])
         }
     }
 
-    func shareVideo(seconds: Int = 1, to places: [SharedParcel.Place]) async throws {
+    func shareVideo(seconds: Double = 1, to places: [SharedParcel.Place]) async throws {
         let original = try await Self.video(seconds: seconds)
         defer { try? FileManager.default.removeItem(at: original) }
+        let limit = SharedParcel(id: UUID(), sharedAt: .now, places: places).videoLimit
         try await share(items: [.video], to: places) { _, sealer in
-            try await VideoTranscoder.transcode(original, maxDurationMs: 180_000) { try sealer.append($0) }
+            try await VideoTranscoder.transcode(original, maxDurationMs: limit.rawValue) { try sealer.append($0) }
         }
     }
 
@@ -216,8 +221,8 @@ final class ShareMenuPhone {
         return number(of: data)
     }
 
-    /// Ten frames a second.
-    nonisolated static func video(seconds: Int) async throws -> URL {
+    /// Ten frames a second, and silence, because the last packet of sound can end after the picture.
+    nonisolated static func video(seconds: Double) async throws -> URL {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: file, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -225,20 +230,51 @@ final class ShareMenuPhone {
         ])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
+        let sound = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
+        ])
+        writer.add(sound)
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
-        for frame in 0..<seconds * 10 {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+        for frame in 0..<Int((seconds * 10).rounded(.up)) {
+            while !input.isReadyForMoreMediaData || !sound.isReadyForMoreMediaData {
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            sound.append(try silence(from: frame, until: seconds))
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, 160, 120, kCVPixelFormatType_32BGRA, nil, &buffer)
             guard let buffer else { throw CocoaError(.fileWriteUnknown) }
             adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
         }
         input.markAsFinished()
-        writer.endSession(atSourceTime: CMTime(value: CMTimeValue(seconds), timescale: 1))
+        sound.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(seconds: seconds, preferredTimescale: 44_100))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         return file
+    }
+
+    /// A tenth of a second, or what is left.
+    nonisolated private static func silence(from frame: Int, until end: Double) throws -> CMSampleBuffer {
+        let count = min(4_410, Int((end * 44_100).rounded()) - frame * 4_410)
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1),
+              let sound = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))
+        else { throw CocoaError(.fileWriteUnknown) }
+        sound.frameLength = AVAudioFrameCount(count)
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: 44_100),
+            presentationTimeStamp: CMTime(value: CMTimeValue(frame * 4_410), timescale: 44_100),
+            decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        CMSampleBufferCreate(
+            allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil,
+            formatDescription: format.formatDescription, sampleCount: count, sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample)
+        guard let sample, CMSampleBufferSetDataBufferFromAudioBufferList(
+            sample, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0,
+            bufferList: sound.audioBufferList) == noErr
+        else { throw CocoaError(.fileWriteUnknown) }
+        return sample
     }
 
     /// Reads every frame, so a piece that is missing or in the wrong place shows.

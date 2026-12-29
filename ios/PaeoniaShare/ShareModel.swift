@@ -109,19 +109,24 @@ final class ShareModel {
             && folder?.readyParcels().contains { $0.handedOverAt < .now.addingTimeInterval(-60) } == false
         content = await SharedContent.read(items)
         if content == nil { return screen = .unsupported }
-        if case .text = content { screen = .choosing }
-        guard case let .media(media) = content else { return }
         guard media.count <= SharedContent.mostMedia else {
             content = nil
             return screen = .tooMany
         }
         screen = .choosing
-        for item in media { await item.look() }
+        for item in media {
+            await item.look()
+            // Ticked before the menu knew how long the video is.
+            if !fitsStory { places.remove(.story) }
+        }
     }
 
     // MARK: - Choosing
 
-    var media: [SharedMedia] { if case let .media(media) = content { media } else { [] } }
+    var media: [SharedMedia] { content?.media ?? [] }
+
+    /// The link or the text that goes with what is ticked now. A story and a memory take none.
+    var text: String? { places.isEmpty || places.contains(where: \.isChat) ? content?.text : nil }
 
     /// Story and Memories hold photos and videos, not links or texts.
     var takesOnlyChats: Bool { media.isEmpty }
@@ -134,9 +139,7 @@ final class ShareModel {
         if media.contains(where: { $0.state == .unreadable }) { return .shareErrorUnreadable }
         if media.contains(where: { $0.state == .tooBig }) { return .shareGifTooBig }
         if media.contains(where: { !$0.fits(.chat) }) { return .shareVideoTooLong }
-        if case let .text(text) = content, text.unicodeScalars.count > SharedContent.longestText {
-            return .shareTextTooLong
-        }
+        if let text, text.unicodeScalars.count > SharedContent.longestText { return .shareTextTooLong }
         return hasFailed ? .shareErrorFailed : nil
     }
 

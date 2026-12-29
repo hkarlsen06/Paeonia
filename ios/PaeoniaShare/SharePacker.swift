@@ -11,15 +11,13 @@ enum SharePacker {
         _ content: SharedContent, as parcel: SharedParcel, through door: ShareDoor, in folder: ShareFolder
     ) async throws {
         var parcel = parcel
-        var sources: [Source] = []
-        switch content {
-        case let .text(text): parcel.text = text
-        case let .media(media):
-            sources = media.map { Source(provider: $0.provider, isVideo: $0.isVideo) }
-            parcel.items = media.map { $0.isVideo ? .video : .photo }
+        if parcel.places.contains(where: \.isChat) { parcel.text = content.text }
+        parcel.items = content.media.map { $0.isVideo ? .video : .photo }
+        let sources = content.media.map {
+            Source(provider: $0.provider, isVideo: $0.isVideo, videoLimit: parcel.videoLimit)
         }
         let writer = ParcelWriter(parcel: parcel, door: door, folder: folder)
-        let sending = Task { [sources] in
+        let sending = Task {
             try await writer.handOver { index, sealer in try await sources[index].fill(sealer) }
         }
         // iOS gives a little more time when the person leaves the other app in the middle, and says when it ends.
@@ -34,13 +32,14 @@ enum SharePacker {
 nonisolated private struct Source: @unchecked Sendable {
     let provider: NSItemProvider
     let isVideo: Bool
+    let videoLimit: SharedParcel.VideoLimit
 
     func fill(_ sealer: ShareSeal.Sealer) async throws {
         guard isVideo else {
             return try await provider.withFile(.image) { try sealer.append(contentsOf: $0) }
         }
         try await provider.withFile(.movie) { file in
-            try await VideoTranscoder.transcode(file, maxDurationMs: SharedMedia.Use.chat.longest) {
+            try await VideoTranscoder.transcode(file, maxDurationMs: videoLimit.rawValue) {
                 try sealer.append($0)
             }
         }

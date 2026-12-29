@@ -8,13 +8,13 @@ import UIKit
 /// shared in. It may be opened by nobody else, and nothing of it may stay behind.
 @MainActor @Suite(.serialized)
 struct ShareMenuTests {
-    private let account = CameraSender.Account(userID: UUID(), coupleID: UUID())
+    let account = CameraSender.Account(userID: UUID(), coupleID: UUID())
     private let question = UUID()
 
     // MARK: - Where it goes
 
     /// Six pictures are a message with four and one with two, because a message holds four.
-    @Test func picturesGoOnceToEveryTickedPlaceInTheOrderTheyWerePicked() async throws {
+    @Test func picturesGoOnceToEveryTickedPlaceInOrder() async throws {
         let phone = try ShareMenuPhone(account: account)
         defer { phone.erase() }
         try await phone.share(photos: 6, to: [.justUs, .story, .memories, .question(question)])
@@ -128,7 +128,7 @@ struct ShareMenuTests {
         let copy = try phone.copyWaiting()
         let shared = Set(phone.waiting.map(\.parcel))
         try await phone.purge(scope)
-        #expect(phone.stopped.parcels.withLock { $0 } == shared)
+        #expect(phone.stoppedWaking == shared)
         #expect(!FileManager.default.fileExists(atPath: phone.root.path))
         #expect(try phone.store.readKey() == nil)
         #expect(try phone.store.door.read() == nil)

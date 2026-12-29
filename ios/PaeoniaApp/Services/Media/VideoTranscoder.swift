@@ -136,9 +136,9 @@ nonisolated enum VideoTranscoder {
     }
 
     /// An ordinary mp4 from the pieces, with the picture and the sound as they are, so it also works while the
-    /// app is in the background.
+    /// app is in the background. `maxDurationMs` is the one the pieces were made with.
     @concurrent
-    static func joiningPieces(_ file: URL, into directory: URL) async throws -> PreparedVideo {
+    static func joiningPieces(_ file: URL, into directory: URL, maxDurationMs: Int) async throws -> PreparedVideo {
         let outputURL = try await copyingTracks(of: AVURLAsset(url: file), into: directory)
         let video = AVURLAsset(url: outputURL)
         guard let track = try await video.loadTracks(withMediaType: .video).first else {
@@ -147,8 +147,9 @@ nonisolated enum VideoTranscoder {
         let (size, duration) = (try await track.load(.naturalSize), try await video.load(.duration))
         let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
         return PreparedVideo(
-            fileURL: outputURL, width: Int(size.width), height: Int(size.height), durationMs: milliseconds(duration),
-            byteSize: byteSize ?? 0
+            fileURL: outputURL, width: Int(size.width), height: Int(size.height),
+            // The last audio packet can end a few milliseconds after the cut.
+            durationMs: min(milliseconds(duration), maxDurationMs), byteSize: byteSize ?? 0
         )
     }
 

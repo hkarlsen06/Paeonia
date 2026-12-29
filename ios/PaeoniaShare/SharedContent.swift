@@ -5,10 +5,11 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// What the other app shares.
-enum SharedContent {
-    case media([SharedMedia])
+struct SharedContent {
+    var media: [SharedMedia] = []
     /// A link, with its title over it when the other app gives one, or a text. Nothing is fetched from the page.
-    case text(String)
+    /// With photos and videos it is a link or nothing, because the texts some apps send along say what the picture is.
+    var text: String?
 
     /// As long as a message in a chat can be.
     static let longestText = 4_000
@@ -17,22 +18,34 @@ enum SharedContent {
     /// person is told why instead of not finding it.
     static let mostMedia = 20
 
-    /// Photos and videos win over the text that some apps send along with them. Nil when there is nothing to send.
+    /// Nil when there is nothing to send.
     static func read(_ items: [NSExtensionItem]) async -> SharedContent? {
-        let providers = items.flatMap { $0.attachments ?? [] }
-        let media = providers.compactMap(SharedMedia.init)
-        if !media.isEmpty { return .media(media) }
-        var title = items.lazy.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }.first ?? ""
-        title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var media: [SharedMedia] = []
+        var others: [NSItemProvider] = []
+        for provider in items.flatMap({ $0.attachments ?? [] }) {
+            if let item = SharedMedia(provider) { media.append(item) } else { others.append(provider) }
+        }
+        let title = title(of: items)
+        if let link = await link(in: others, title: title) { return SharedContent(media: media, text: link) }
+        if !media.isEmpty { return SharedContent(media: media) }
+        for provider in others where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+            if let text = await provider.text() { return SharedContent(text: text) }
+        }
+        return title.isEmpty ? nil : SharedContent(text: title)
+    }
+
+    private static func title(of items: [NSExtensionItem]) -> String {
+        let title = items.lazy.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }.first ?? ""
+        return title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func link(in providers: [NSItemProvider], title: String) async -> String? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
             guard let url = await provider.link() else { continue }
             let isPlain = title.isEmpty || title.contains(url.absoluteString)
-            return .text(isPlain ? (title.isEmpty ? url.absoluteString : title) : "\(title)\n\(url.absoluteString)")
+            return isPlain ? (title.isEmpty ? url.absoluteString : title) : "\(title)\n\(url.absoluteString)"
         }
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-            if let text = await provider.text() { return .text(text) }
-        }
-        return title.isEmpty ? nil : .text(title)
+        return nil
     }
 
     /// iOS puts a copy of some files in the extension's own temporary folder and deletes it after use. When iOS
@@ -59,12 +72,6 @@ final class SharedMedia: Identifiable {
         case tooBig
     }
 
-    /// How long a video may be there, as in the app.
-    enum Use {
-        case chat, story
-        var longest: Int { self == .chat ? 180_000 : 60_000 }
-    }
-
     let id = UUID()
     let isVideo: Bool
     private(set) var state = State.loading
@@ -84,8 +91,8 @@ final class SharedMedia: Identifiable {
         self.provider = provider
     }
 
-    func fits(_ use: Use) -> Bool {
-        durationMs <= use.longest + VideoTranscoder.durationToleranceMs
+    func fits(_ limit: SharedParcel.VideoLimit) -> Bool {
+        durationMs <= limit.rawValue + VideoTranscoder.durationToleranceMs
     }
 
     /// A small picture and, for a video, how long it is.
