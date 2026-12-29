@@ -16,8 +16,8 @@ final class BackgroundSending {
 
     /// iOS gives a woken app about half a minute.
     private static let keysLimit: Duration = .seconds(15)
-    /// For a photo or two that go right after what woke the app. A film wakes it again.
-    private static let sendLimit: Duration = .seconds(8)
+    /// What is left for iOS to pause the app in peace.
+    private static let reserve: TimeInterval = 3
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Sync")
 
     private weak var root: RootViewModel?
@@ -54,8 +54,9 @@ final class BackgroundSending {
         let opened = started.duration(to: .now)
         await takeIn(account)
         if let sync = root.syncService as? PaeoniaSyncService {
+            let time = min(25, UIApplication.shared.backgroundTimeRemaining - Self.reserve)
             await sync.sendWhileClosed(
-                as: SyncSession(userID: account.userID, activeCoupleID: account.coupleID), within: Self.sendLimit
+                as: SyncSession(userID: account.userID, activeCoupleID: account.coupleID), within: .seconds(time)
             )
         }
         Self.logger.notice("""

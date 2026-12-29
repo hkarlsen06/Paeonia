@@ -26,7 +26,7 @@ extension PaeoniaSyncService {
             return
         }
         await stopTransfersWithoutWrite()
-        await sendUntilNothingIsUnderway(within: limit)
+        await sendUntilNothingIsUnderway(within: limit, isClosed: true)
         if isIdle, !isWatching { stop() }
     }
 

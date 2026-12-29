@@ -28,14 +28,17 @@ extension PaeoniaSyncService {
     }
 
     /// Sends what waits, and again each time files have arrived, until iOS has none left to send. A run that
-    /// is going when `limit` passes goes on to its end.
-    func sendUntilNothingIsUnderway(within limit: Duration) async {
+    /// is going when `limit` passes goes on to its end. An app without a screen waits only for files that need it awake.
+    func sendUntilNothingIsUnderway(within limit: Duration, isClosed: Bool = false) async {
         // Before the first run, so an upload that ends during it is not missed.
         var ends = transfers?.ends(for: limit).makeAsyncIterator()
         repeat {
+            let endings = transfers?.endings
             _ = await runOnce(reason: .localChange)
-            guard let transfers, let owner = session?.userID,
-                  !transfers.operationsUnderway(owner: owner).isEmpty else { return }
+            guard let transfers, let owner = session?.userID else { return }
+            let isUnderway = isClosed ? transfers.isHurrying : !transfers.operationsUnderway(owner: owner).isEmpty
+            // One that ended too late for this run gets another.
+            guard isUnderway || transfers.endings != endings else { return }
         } while await ends?.next() != nil
     }
 

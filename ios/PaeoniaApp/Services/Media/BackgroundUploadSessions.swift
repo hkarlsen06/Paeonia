@@ -23,6 +23,10 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
     private static let longestReply = 65_536
 
     private let state = Mutex(State())
+    /// For the files that start while the app isn't on the screen.
+    private let hurried = HurriedUploads()
+
+    var isHurrying: Bool { !hurried.isEmpty }
 
     func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void) {
         state.withLock { $0.ended = ended }
@@ -32,6 +36,17 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
         var request = URLRequest(url: address)
         request.httpMethod = "POST"
         request.setValue(EncryptedMedia.mimeType, forHTTPHeaderField: "Content-Type")
+        let ready = request
+        let isTaken = hurried.take(file, request, ticket: ticket) { [weak self] outcome, sent in
+            self?.state.withLock(\.ended)?(ticket, outcome, sent)
+        } handOver: { [weak self] sent in
+            self?.state.withLock { $0.sent[ticket.attempt] = sent }
+            self?.start(file, ready, ticket: ticket)
+        }
+        if !isTaken { start(file, request, ticket: ticket) }
+    }
+
+    private func start(_ file: URL, _ request: URLRequest, ticket: UploadTicket) {
         let task = session(for: ticket.operation).uploadTask(with: request, fromFile: file)
         task.taskDescription = (try? JSONEncoder().encode(ticket)).flatMap { String(data: $0, encoding: .utf8) }
         task.countOfBytesClientExpectsToReceive = 200
@@ -39,7 +54,7 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
     }
 
     func underway(for operations: Set<UUID>) async -> Set<UploadTicket> {
-        var found: Set<UploadTicket> = []
+        var found = hurried.tickets(of: operations)
         for operation in operations {
             let tasks = await session(for: operation).allTasks
             // One that ended while the app was closed tells `didCompleteWithError` in a moment.
@@ -53,6 +68,7 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
     }
 
     func cancel(_ operations: Set<UUID>) async {
+        hurried.cancel(operations)
         for operation in operations {
             let session = session(for: operation)
             state.withLock { state in
@@ -129,7 +145,7 @@ nonisolated extension BackgroundUploadSessions: URLSessionDataDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         guard let ticket = Self.ticket(of: task) else { return }
         let sent = metrics.transactionMetrics.reduce(0) { $0 + $1.countOfRequestBodyBytesSent }
-        state.withLock { $0.sent[ticket.attempt] = sent }
+        state.withLock { $0.sent[ticket.attempt, default: 0] += sent }
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -141,10 +157,20 @@ nonisolated extension BackgroundUploadSessions: URLSessionDataDelegate {
 
     private static func outcome(of task: URLSessionTask, reply: Data, error: (any Error)?) -> UploadOutcome {
         if let error { return .lost((error as? URLError)?.errorCode ?? URLError.Code.unknown.rawValue) }
-        guard let status = (task.response as? HTTPURLResponse)?.statusCode else {
-            return .lost(URLError.Code.badServerResponse.rawValue)
+        return UploadOutcome(task.response, reply: reply)
+    }
+}
+
+nonisolated extension UploadOutcome {
+    init(_ response: URLResponse?, reply: Data) {
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            self = .lost(URLError.Code.badServerResponse.rawValue)
+            return
         }
-        if (200..<300).contains(status), let id = PaeoniaConvexClient.storageID(in: reply) { return .stored(id) }
-        return .refused(status: status, body: String(bytes: reply.prefix(500), encoding: .utf8) ?? "")
+        self = if (200..<300).contains(status), let id = PaeoniaConvexClient.storageID(in: reply) {
+            .stored(id)
+        } else {
+            .refused(status: status, body: String(bytes: reply.prefix(500), encoding: .utf8) ?? "")
+        }
     }
 }

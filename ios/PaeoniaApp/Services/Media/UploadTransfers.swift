@@ -33,6 +33,8 @@ nonisolated protocol UploadCarrying: Sendable {
     /// it sent. iOS starts a file over by itself when the connection breaks off, so that can be more than the file.
     func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void)
     func begin(_ file: URL, to address: URL, ticket: UploadTicket)
+    /// Some files go only as long as the app is awake.
+    var isHurrying: Bool { get }
     /// The tickets of `operations` that are still on their way, after telling about those that ended while the app
     /// was closed.
     func underway(for operations: Set<UUID>) async -> Set<UploadTicket>
@@ -94,6 +96,7 @@ nonisolated final class UploadTransfers: Sendable {
         var live: [UUID: UploadTicket] = [:]
         var reservations: [UUID: (value: MediaUploadReservation, madeAt: Date)] = [:]
         var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+        var endings = 0
         var restoring: Task<Void, Never>?
         /// Moves on when everything stops, so a send that started before can't begin a transfer after.
         var era = 0
@@ -184,6 +187,12 @@ nonisolated final class UploadTransfers: Sendable {
         let notes = state.withLock { _ in notes(owner: owner) }
         return notes.count < 50 && notes.filter { $0.outcome == nil }.map(\.size).reduce(0, +) < 60_000_000
     }
+
+    /// Grows with every element of `ends`.
+    var endings: Int { state.withLock(\.endings) }
+
+    /// Whether staying awake helps.
+    var isHurrying: Bool { carrier.isHurrying }
 
     func operationsUnderway(owner: UUID) -> Set<UUID> {
         state.withLock { state in Set(state.live.values.lazy.filter { $0.owner == owner }.map(\.operation)) }
@@ -368,7 +377,10 @@ nonisolated extension UploadTransfers {
     }
 
     private func announce() {
-        let listeners = state.withLock { Array($0.listeners.values) }
+        let listeners = state.withLock { state in
+            state.endings += 1
+            return Array(state.listeners.values)
+        }
         for listener in listeners { listener.yield(()) }
     }
 
