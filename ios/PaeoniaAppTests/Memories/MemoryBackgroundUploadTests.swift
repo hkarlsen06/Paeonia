@@ -148,7 +148,10 @@ struct MemoryBackgroundUploadTests {
                 case .cutOffThreeTimes: phone.carrier.finish(operation, .refused(status: 408, body: ""))
                 }
             }
+            // A file is missing, so there is nothing to ask the server, which may be out of reach.
+            await phone.server.goAway()
             try await phone.push()
+            await phone.server.comeBack()
         }
 
         #expect(phone.app.model.notSentMemoryIDs == [memoryID])

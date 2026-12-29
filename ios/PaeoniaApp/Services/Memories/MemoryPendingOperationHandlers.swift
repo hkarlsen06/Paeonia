@@ -64,6 +64,8 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
             // The server refuses an empty memory, and a photo the person removed is never sent.
             guard !kept.isEmpty else { throw MemoryRefusal.check }
             storedID = try await create(kept, queued: payload, operation)
+        } catch is MemoryFileDidNotArrive {
+            return try await refresh.refuseNewMemory(payload.memoryID, .check, operation, context: context)
         } catch {
             guard let refusal = MemoryRefusal(error) else { throw error }
             // An earlier try whose answer was lost can have made the memory. Both partners' phones pick the
@@ -394,6 +396,7 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
             // The person may have removed the photos while they went up.
             payload = payload.without(try await refresh.removedPhotoIDs(owner, in: pendingStore))
             guard !payload.optimisticMedia.isEmpty else { return .succeeded }
+            if error is MemoryFileDidNotArrive { return .refused(MemoryRefusal.check.rawValue) }
             // An earlier try whose answer was lost can have added the photos.
             let photoIDs = Set(payload.optimisticMedia.map(\.memoryMediaID))
             let isUploadRefused = MemoryRefusal(error) == .upload

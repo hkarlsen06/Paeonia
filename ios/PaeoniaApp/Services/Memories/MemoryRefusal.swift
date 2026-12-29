@@ -28,6 +28,9 @@ nonisolated enum MemoryRefusal: String, Error, Sendable {
     }
 }
 
+/// One of the files doesn't get through. So the server can't have the write either, and nobody has to ask it.
+nonisolated struct MemoryFileDidNotArrive: Error {}
+
 /// A change to a memory. While the server doesn't have the memory, or photos that the person added before the
 /// change, it stays in line behind them.
 nonisolated protocol MemoryChangeHandling: PendingSyncOperationHandling {}
@@ -108,7 +111,7 @@ extension MemoryPendingOperationRefresh {
                 isUnderway = true
             } catch let cut as UploadCutShort where cut.isLast {
                 // The queue never gives up on a memory by itself, and this file doesn't get through.
-                throw MemoryRefusal.check
+                throw MemoryFileDidNotArrive()
             } catch where isReplayOfRebasedWrite(error) {
                 throw MemoryRefusal.upload
             }

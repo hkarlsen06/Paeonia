@@ -216,6 +216,7 @@ actor RefusingMemoryServer: MemoryGateway {
     private var refusal: (any Error)?
     private var photoRefusal: (any Error)?
     private var losesAnswer = false
+    private var isAway = false
     /// What the server took under each operation ID.
     private var taken: [UUID: Data] = [:]
     /// Every photo a memory ever had, by its memory media id. The partner may have seen it.
@@ -294,7 +295,14 @@ actor RefusingMemoryServer: MemoryGateway {
         changes += 1
     }
 
-    func loadMemory(id: UUID) -> MemoryRemoteRow? { memories[id] }
+    /// The network is gone.
+    func goAway() { isAway = true }
+    func comeBack() { isAway = false }
+
+    func loadMemory(id: UUID) throws -> MemoryRemoteRow? {
+        if isAway { throw URLError(.notConnectedToInternet) }
+        return memories[id]
+    }
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
         creates.append(Create(operationID: operation.id, payload: payload))

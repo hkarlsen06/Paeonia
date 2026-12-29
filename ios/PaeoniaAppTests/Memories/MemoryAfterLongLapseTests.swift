@@ -353,7 +353,7 @@ extension MemoryAfterLongLapseTests {
     /// The memory is empty, until the server sends the ones it has again.
     private func startWithoutTheKey(_ memoryID: UUID) async throws {
         try await launch(Self.lostKey)
-        guard let row = await phone.server.loadMemory(id: memoryID) else { return }
+        guard let row = try await phone.server.loadMemory(id: memoryID) else { return }
         try await phone.records.saveRemote([row], ownerUserID: phone.owner, mergePolicy: .preserveLocalChanges)
         for _ in 0 ..< 2 { try await launch(Self.lostKey) }
     }
