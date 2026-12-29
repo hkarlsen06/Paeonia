@@ -1,0 +1,29 @@
+import Foundation
+
+/// The files of a queued write are on their way with iOS. The write waits without holding up the queue, and goes on
+/// when they have arrived.
+nonisolated struct UploadUnderway: Error {}
+
+/// What became of the last try to send a file.
+nonisolated enum UploadStanding {
+    case none
+    case underway
+    /// The reservation is nil after a relaunch, or when it is about to run out.
+    case stored(id: String, reservation: MediaUploadReservation?)
+    case failed(any Error)
+}
+
+/// Sends the files of one queued write while the app is paused or closed (`UploadTransfers`). The review partner
+/// compiles this file and `MediaUploader` for Linux, which has no such thing, so they know only this.
+nonisolated protocol UploadErrand: Sendable {
+    /// A failure is told once, and the next try starts over.
+    func standing(of file: EncryptedMediaUploadStore.Prepared) -> UploadStanding
+    func begin(_ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) throws
+    /// The server doesn't have the file after all.
+    func forget(_ file: EncryptedMediaUploadStore.Prepared)
+}
+
+nonisolated enum UploadErrands {
+    /// The write that `MediaUploader` uploads for. Without one it uploads while its caller waits.
+    @TaskLocal static var current: (any UploadErrand)?
+}

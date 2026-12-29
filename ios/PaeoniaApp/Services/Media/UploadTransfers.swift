@@ -2,10 +2,6 @@ import Foundation
 import os
 import Synchronization
 
-/// The files of a queued write are on their way with iOS. The write waits without holding up the queue, and goes on
-/// when they have arrived.
-nonisolated struct UploadUnderway: Error {}
-
 /// The server, or a time limit in front of it, ended an upload that was still sending. The next try starts over, so
 /// a few of these end the write (`PendingSyncOperationRetryPolicy.maximumTimeouts`).
 nonisolated struct UploadCutShort: Error {
@@ -55,10 +51,7 @@ nonisolated final class UploadTransfers: Sendable {
         directory: EncryptedMediaUploadStore.applicationDirectory, carrier: BackgroundUploadSessions()
     )
 
-    /// The write that `MediaUploader` uploads for. Without one it uploads while its caller waits.
-    @TaskLocal static var errand: Errand?
-
-    struct Errand: Sendable {
+    struct Errand: UploadErrand {
         let transfers: UploadTransfers
         let owner: UUID
         let operation: UUID
@@ -70,14 +63,18 @@ nonisolated final class UploadTransfers: Sendable {
             self.operation = operation
             era = transfers.state.withLock(\.era)
         }
-    }
 
-    enum Standing {
-        case none
-        case underway
-        /// The reservation is nil after a relaunch, or when it is about to run out.
-        case stored(id: String, reservation: MediaUploadReservation?)
-        case failed(any Error)
+        func standing(of file: EncryptedMediaUploadStore.Prepared) -> UploadStanding {
+            transfers.standing(of: file, for: self)
+        }
+
+        func begin(_ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) throws {
+            try transfers.begin(file, reservation: reservation, for: self)
+        }
+
+        func forget(_ file: EncryptedMediaUploadStore.Prepared) {
+            transfers.forget(file, for: self)
+        }
     }
 
     private struct Note: Codable {
@@ -122,8 +119,7 @@ nonisolated final class UploadTransfers: Sendable {
 
     // MARK: - For a send
 
-    /// What became of the last try to upload this file. A failure is told once, and the next try starts over.
-    func standing(of file: EncryptedMediaUploadStore.Prepared, for errand: Errand) -> Standing {
+    private func standing(of file: EncryptedMediaUploadStore.Prepared, for errand: Errand) -> UploadStanding {
         let asset = file.reference.item.id
         return state.withLock { state in
             guard let note = read(asset: asset, owner: errand.owner) else { return .none }
@@ -141,12 +137,12 @@ nonisolated final class UploadTransfers: Sendable {
             }
             // The files of one message go together, so a slow connection that cuts off all of them is one failure.
             if forgetFailures(of: errand).contains(where: \.isSpent) { return .failed(UploadCutShort(isLast: true)) }
-            return failure(outcome, of: note).map(Standing.failed) ?? .none
+            return failure(outcome, of: note).map(UploadStanding.failed) ?? .none
         }
     }
 
     /// Hands the file to iOS. The note is there first, so a transfer never runs without one.
-    func begin(
+    private func begin(
         _ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation, for errand: Errand
     ) throws {
         let ticket = UploadTicket(
@@ -169,8 +165,7 @@ nonisolated final class UploadTransfers: Sendable {
         Self.logger.notice("Upload started: \(file.reference.byteSize, privacy: .public) bytes")
     }
 
-    /// The server doesn't have the file after all.
-    func forget(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
+    private func forget(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
         state.withLock { state in
             state.reservations[file.reference.item.id] = nil
             remove(asset: file.reference.item.id, owner: errand.owner)
@@ -257,6 +252,27 @@ nonisolated final class UploadTransfers: Sendable {
     func release(_ operation: UUID) {
         guard !isUnderway(operation) else { return }
         carrier.release(operation)
+    }
+}
+
+/// Deletes every sealed file that waits to be sent.
+nonisolated protocol OutgoingFilesClearing: Sendable {
+    func removeAll() async throws
+}
+
+extension EncryptedMediaUploadStore: OutgoingFilesClearing {}
+
+/// The sealed files, and what iOS is sending of them.
+nonisolated struct OutgoingFiles: OutgoingFilesClearing {
+    static let shared = OutgoingFiles(store: .shared, transfers: .shared)
+
+    let store: EncryptedMediaUploadStore
+    let transfers: UploadTransfers
+
+    /// Nothing may keep sending a file that is about to be deleted.
+    func removeAll() async throws {
+        await transfers.cancelAll()
+        try await store.removeAll()
     }
 }
 

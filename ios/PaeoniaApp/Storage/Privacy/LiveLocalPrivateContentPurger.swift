@@ -38,7 +38,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let partnerNameNotifications: PartnerNameNotifications
     private let encryption: PaeoniaEncryption
     private let offlineApprovals: OfflineApprovalStore
-    private let mediaUploads: EncryptedMediaUploadStore
+    private let mediaUploads: any OutgoingFilesClearing
     private let waitingLetters: any WaitingLetterStoring
     private let forgetPartnerContact: @Sendable () async -> Void
     private let webCache: URLCache
@@ -80,7 +80,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         partnerNameNotifications: PartnerNameNotifications = .shared,
         encryption: PaeoniaEncryption = .shared,
         offlineApprovals: OfflineApprovalStore = .shared,
-        mediaUploads: EncryptedMediaUploadStore = .shared,
+        mediaUploads: any OutgoingFilesClearing = OutgoingFiles.shared,
         waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
         forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget,
         webCache: URLCache = .shared

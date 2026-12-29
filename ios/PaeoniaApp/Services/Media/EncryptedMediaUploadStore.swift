@@ -31,7 +31,7 @@ nonisolated struct MediaUploadContext: Codable, Equatable, Sendable {
 /// Commit ciphertext and its signed descriptor together before handing a URL to the network.
 /// A restart after a lost POST can resend identical bytes, even with a fresh storage URL.
 actor EncryptedMediaUploadStore {
-    static let shared = EncryptedMediaUploadStore(directory: applicationDirectory, transfers: .shared)
+    static let shared = EncryptedMediaUploadStore(directory: applicationDirectory)
     static let applicationDirectory = URL.applicationSupportDirectory
         .appending(path: "EncryptedMediaUploads", directoryHint: .isDirectory)
 
@@ -41,15 +41,12 @@ actor EncryptedMediaUploadStore {
     }
 
     private let directory: URL
-    /// What iOS is sending from this folder.
-    private let transfers: UploadTransfers?
     private var jobs: [URL: Task<Prepared, any Error>] = [:]
     private var touched: Set<UUID> = []
     private var purging = false
 
-    init(directory: URL, transfers: UploadTransfers? = nil) {
+    init(directory: URL) {
         self.directory = directory
-        self.transfers = transfers
     }
 
     func prepare(
@@ -153,8 +150,6 @@ actor EncryptedMediaUploadStore {
         let active = Array(jobs.values)
         for task in active { task.cancel() }
         for task in active { _ = await task.result }
-        // Nothing may keep sending a file that is about to be deleted.
-        await transfers?.cancelAll()
         touched.removeAll()
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)

@@ -107,14 +107,19 @@ struct BackgroundUploadTests {
         let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: film)
         let file = try #require(phone.carrier.files.first)
 
-        try await phone.store.removeAll()
+        let media = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let app = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: media,
+            mediaUploads: OutgoingFiles(store: phone.store, transfers: phone.transfers)
+        )
+        #expect(await app.purger.purge(ownerUserID: phone.server.ownerUserID, scope: .departingUser) == .completed)
 
         #expect(phone.carrier.cancelled == [film])
         #expect(!phone.transfers.isUnderway(film))
         #expect(!FileManager.default.fileExists(atPath: file.path))
         // A send that was between the reservation and its file when the purge came starts nothing.
         await #expect(throws: CancellationError.self) {
-            try await UploadTransfers.$errand.withValue(errand) { try await phone.upload() }
+            try await UploadErrands.$current.withValue(errand) { try await phone.upload() }
         }
         #expect(phone.carrier.began.count == 1)
     }
@@ -165,10 +170,11 @@ struct BackgroundUploadTests {
         let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: UUID())
 
         for attempt in 1...tries {
-            try phone.transfers.begin(file, reservation: reservation, for: errand)
+            try errand.begin(file, reservation: reservation)
             phone.clock.advance(by: 600)
-            phone.carrier.finish(errand.operation, .lost(URLError.Code.networkConnectionLost.rawValue), sent: Int64(size))
-            guard case let .failed(error) = phone.transfers.standing(of: file, for: errand) else {
+            let brokeOff = UploadOutcome.lost(URLError.Code.networkConnectionLost.rawValue)
+            phone.carrier.finish(errand.operation, brokeOff, sent: Int64(size))
+            guard case let .failed(error) = errand.standing(of: file) else {
                 Issue.record("try \(attempt) is not over")
                 return
             }
@@ -253,7 +259,7 @@ private struct Phone {
         outbox = SwiftDataPendingSyncOperationRepository(container: local.container)
         session = SyncSession(userID: server.ownerUserID, activeCoupleID: server.coupleID)
         transfers = UploadTransfers(directory: directory, carrier: carrier) { clock.now }
-        store = EncryptedMediaUploadStore(directory: directory, transfers: transfers)
+        store = EncryptedMediaUploadStore(directory: directory)
         uploads = LiveDailyAnswerMediaUploadService(
             client: try server.makeClient(), reservedParentKind: "thread_message_media", store: store
         )

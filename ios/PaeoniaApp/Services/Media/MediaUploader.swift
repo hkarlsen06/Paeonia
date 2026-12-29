@@ -29,7 +29,7 @@ nonisolated struct MediaUploader: Sendable {
         } else {
             staged = nil
         }
-        if let staged, let errand = UploadTransfers.errand {
+        if let staged, let errand = UploadErrands.current {
             if let id = try await arrival(
                 of: staged, as: upload, reserveOperation: reserveOperation, finalizeOperation: finalizeOperation,
                 for: errand
@@ -53,9 +53,9 @@ nonisolated struct MediaUploader: Sendable {
     /// Finalizes a file that iOS has sent. Nil when it has to go, or go again.
     private func arrival(
         of file: EncryptedMediaUploadStore.Prepared, as upload: MediaUpload, reserveOperation: SyncClientOperation,
-        finalizeOperation: SyncClientOperation, for errand: UploadTransfers.Errand
+        finalizeOperation: SyncClientOperation, for errand: any UploadErrand
     ) async throws -> UUID? {
-        switch errand.transfers.standing(of: file, for: errand) {
+        switch errand.standing(of: file) {
         case .none:
             return nil
         case .underway:
@@ -77,7 +77,7 @@ nonisolated struct MediaUploader: Sendable {
                 )
             } catch let error as PaeoniaConvexError where error == .storedFileMissing {
                 // The server cleared it away while the phone was off.
-                errand.transfers.forget(file, for: errand)
+                errand.forget(file)
                 return nil
             }
         }
@@ -87,7 +87,7 @@ nonisolated struct MediaUploader: Sendable {
     /// `arrival` when the file is there. Returns only when the server has the file already.
     private func handOver(
         _ file: EncryptedMediaUploadStore.Prepared, as upload: MediaUpload, operation: SyncClientOperation,
-        for errand: UploadTransfers.Errand
+        for errand: any UploadErrand
     ) async throws -> UUID {
         let reservation = try await reserve(upload, operation: operation, replacing: true)
         if reservation.isFinalized { return reservation.mediaAssetID }
@@ -95,7 +95,7 @@ nonisolated struct MediaUploader: Sendable {
             throw ContentProtectionError.wrongContext
         }
         try context.validate(using: client.encryption)
-        try errand.transfers.begin(file, reservation: reservation, for: errand)
+        try errand.begin(file, reservation: reservation)
         throw UploadUnderway()
     }
 

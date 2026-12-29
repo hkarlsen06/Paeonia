@@ -220,7 +220,7 @@ nonisolated extension PendingSyncOperationDrainStream {
             ? transfers.map { UploadTransfers.Errand($0, owner: operation.ownerUserID, operation: operationID) } : nil
         return try await ContentRetryBatch.$current.withValue(ContentRetryBatch(operation: operationID)) {
             try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
-                try await UploadTransfers.$errand.withValue(errand) {
+                try await UploadErrands.$current.withValue(errand) {
                     try await sendClaimed(operation, handler: handler, identity: identity, context: context)
                 }
             }
