@@ -78,7 +78,7 @@ Found on 28 December 2026 by reading, never seen. A story the person deletes jus
 
 ## An old story that was never sent
 
-A story written without a connection waits and posts itself, also after days without a connection or a subscription. The partner sees it as new for 24 hours, counted from when the server gets it. The person's own ring on Us goes away after 24 hours, so they may have forgotten it by then. A chat message more than a day old asks first ("Ikke sendt", "Prøv igjen"). Decide whether a story should do the same.
+Decided on 28 December 2026: it stays as it is. A story written without a connection posts itself when it can, also after days, and doesn't ask first the way a chat message does.
 
 ## Small leftovers in the chat list
 
@@ -92,6 +92,19 @@ Found on 28 December 2026 on a simulator without a connection. 1.0.2 and 1.1 do 
 
 When a swiped row in You slides back, its outer corner goes from 20 to about 25 for a third of a second (`PaeoniaRowBackground`). A row that has just become the last one in its list shows iOS's own corner for one frame.
 
+## Words a tapped notification takes away
+
+Found on 29 December 2026 by reading, never seen. A tapped notification, our own banner or Siri can close a form with words that are only on the screen. 1.2.0 makes a link wait for an edited memory, the chat's own camera, a problem report, the note when reporting a partner, a request to correct data and a photo's description. These are left:
+
+- A new profile name, profile photo or nickname in You. The eight links that close You take it (`SettingsView.swift`).
+- A correction of a sent chat message. The sent message is unchanged. The chat then comes back in "Editing message" with an empty field, and text typed before the edit isn't put back (`ThreadChatComposer+AttachmentDraft.swift`).
+- The person's own word in Story chain's dare (`StoryChainDareSheet.swift`).
+- Starting a call, also from Siri, Recents or a contact card, or a tap on the partner's avatar closes a countdown title, a story note, the title of a planned call and the chat camera's picture (`CallOverlayModel.swift`, `MainTabView+Presence.swift`). Answering a call closes nothing.
+
 ## A small letter on the subscription screen
 
 "Koble fra partneren din?" on the subscription screen says "… hvis begge vil. partneren din får beskjed." There the phone has no name for the partner, and the words that stand in for it start with a small letter (`pairing.unpair.confirm.message`, with `.covered` and `.payer`). English has the same sentence.
+
+## A streak payment on a phone two accounts share
+
+Found on 29 December 2026 by reading, never seen. If the app starts without a connection, another account's unfinished streak payment can show the screen "Vi har fått betalingen din" to the person who is signed in now. It goes when the sheet is opened again. Nothing can be paid or lost by it (`StreakRestoreViewModel.swift`).
