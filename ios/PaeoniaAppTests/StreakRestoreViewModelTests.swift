@@ -96,6 +96,44 @@ struct StreakRestoreViewModelTests {
         #expect(service.redeemCallCount == 2)
     }
 
+    /// The server's final answer can come after the screen has said that the payment waits.
+    @Test func aWaitingPaymentThatTurnsOutUnusedIsReadAndThenTheStreakIsSoldAgain() async {
+        let service = FakeStreakRestoreStoreKit(result: .failure(.serverConfirmationFailed(nil)))
+        let viewModel = StreakRestoreViewModel(
+            streak: .restorable(count: 30),
+            userID: "user",
+            storeKitService: service
+        )
+        _ = await viewModel.purchase()
+        #expect(viewModel.isAwaitingConfirmation)
+
+        let unused = UnusedStreakPayment(id: 1, reason: .refunded)
+        service.unusedStreakPayments = [unused]
+        #expect(await !viewModel.purchase())
+        service.closeUnusedStreakPayment(unused)
+        #expect(await viewModel.offersAgain(afterReading: unused))
+        #expect(!viewModel.isAwaitingConfirmation)
+
+        service.result = .success(30)
+        #expect(await viewModel.purchase())
+        #expect(service.redeemCallCount == 2)
+    }
+
+    @Test func aPaymentThatNeedsASubscriptionIsNotSoldAgainOnceTheBuyerHasReadIt() async {
+        let service = FakeStreakRestoreStoreKit(result: .failure(.serverConfirmationFailed(nil)))
+        let viewModel = StreakRestoreViewModel(
+            streak: .restorable(count: 30),
+            userID: "user",
+            storeKitService: service
+        )
+        _ = await viewModel.purchase()
+
+        let waits = UnusedStreakPayment(id: 1, reason: .needsSubscription)
+        #expect(await !viewModel.offersAgain(afterReading: waits))
+        #expect(await !viewModel.purchase())
+        #expect(service.redeemCallCount == 1)
+    }
+
     @Test func purchaseWaitingForApprovalSaysSoAndIsNotRequestedAgain() async {
         let service = FakeStreakRestoreStoreKit(result: .failure(.pendingApproval))
         let viewModel = StreakRestoreViewModel(
@@ -301,7 +339,7 @@ final class FakeStreakRestoreStoreKit: PaeoniaStoreKitServicing {
 
     func recoverPendingStreakRestores() async -> Int? { recovered }
 
-    private(set) var unusedStreakPayments: [UnusedStreakPayment] = []
+    var unusedStreakPayments: [UnusedStreakPayment] = []
     func closeUnusedStreakPayment(_ payment: UnusedStreakPayment) {
         unusedStreakPayments.removeAll { $0.id == payment.id }
     }

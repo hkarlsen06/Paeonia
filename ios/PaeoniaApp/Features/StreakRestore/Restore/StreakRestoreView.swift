@@ -228,9 +228,9 @@ struct StreakRestoreView: View {
         return "\(base) · \(price)"
     }
 
-    private func leaveUnlessRestorable() {
+    private func leaveUnlessRestorable(afterReading payment: UnusedStreakPayment) {
         Task {
-            if await !viewModel.canStillBeRestored() { onClose() }
+            if await !viewModel.offersAgain(afterReading: payment) { onClose() }
         }
     }
 

@@ -8,7 +8,7 @@ struct UnusedStreakPaymentNotice: ViewModifier {
     /// By a sheet that a screen opened itself, or by a call.
     var isCovered: () -> Bool = { false }
     @Binding var shown: UnusedStreakPayment?
-    var onRead: () -> Void = {}
+    var onRead: (UnusedStreakPayment) -> Void = { _ in }
 
     func body(content: Content) -> some View {
         let next = isInFront ? service.unusedStreakPayments.first : nil
@@ -25,7 +25,7 @@ struct UnusedStreakPaymentNotice: ViewModifier {
                 UnusedStreakPaymentView(payment: payment) {
                     service.closeUnusedStreakPayment(payment)
                     shown = nil
-                    onRead()
+                    onRead(payment)
                 }
             }
     }

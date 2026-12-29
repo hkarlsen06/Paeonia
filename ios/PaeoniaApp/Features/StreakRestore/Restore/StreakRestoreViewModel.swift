@@ -118,14 +118,14 @@ final class StreakRestoreViewModel {
         if let recovered = await recoverPendingRestore() {
             return recovered
         }
+        // An earlier payment turned out to be for nothing. The person reads that before they pay again.
+        guard storeKitService.unusedStreakPayments.isEmpty else { return nil }
         if isAwaitingConfirmation {
             // The payment may have been used from elsewhere in the app since.
             if let latest = await latestStreak?(), isBack(latest) { return latest.currentCount }
             record(.paidNotConfirmed)
             return nil
         }
-        // An earlier payment turned out to be for nothing. The person reads that before they pay again.
-        guard storeKitService.unusedStreakPayments.isEmpty else { return nil }
 
         if let reason = await reasonStreakIsNoLongerRestorable() {
             record(reason)
@@ -209,9 +209,13 @@ final class StreakRestoreViewModel {
         }
     }
 
-    /// After the notice about an unused payment: whether this streak can still be bought back.
-    func canStillBeRestored() async -> Bool {
-        await reasonStreakIsNoLongerRestorable() == nil
+    /// The buyer read why `payment` brought nothing back. Returns whether this streak can still be bought
+    /// back, and then sells it again. A payment that waits for a subscription is never sold twice.
+    func offersAgain(afterReading payment: UnusedStreakPayment) async -> Bool {
+        guard payment.reason.isFinal, await reasonStreakIsNoLongerRestorable() == nil else { return false }
+        isAwaitingConfirmation = false
+        error = nil
+        return true
     }
 
     private func reasonStreakIsNoLongerRestorable() async -> StreakRestoreError? {
