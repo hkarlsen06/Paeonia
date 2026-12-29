@@ -86,11 +86,8 @@ struct StoryShutterButton: View {
             // VoiceOver can pass its double tap on as a touch long enough to start a video. It has
             // its own actions below for a photo and a video.
             isEnabled: !isVoiceOverOn,
-            onBegan: onPressBegan, onChange: { touchOffset = $0 }, onEnded: onPressEnded
+            onBegan: onPressBegan, onChange: fingerMoved, onEnded: onPressEnded
         ))
-        // Also when the video starts, for a finger that reached the lock before it did.
-        .onChange(of: touchOffset) { lockIfReached() }
-        .onChange(of: isHeldRecording) { lockIfReached() }
         .allowsHitTesting(!isDisabled)
         .accessibilityElement()
         .accessibilityAddTraits(.isButton)
@@ -118,10 +115,11 @@ struct StoryShutterButton: View {
         }
     }
 
-    private func lockIfReached() {
-        if isHeldRecording, let touchOffset, touchOffset <= -Self.lockReach {
-            onLock()
-        }
+    /// Locks also before the video has started, so a quick slide to the lock still gives a video. It
+    /// reads the touch itself, because a view's `onChange` can come after the finger has lifted.
+    private func fingerMoved(to offset: CGFloat?) {
+        touchOffset = offset
+        if let offset, offset <= -Self.lockReach { onLock() }
     }
 
     /// Where the finger slides to keep recording. It fills in as the finger comes near.

@@ -108,6 +108,10 @@ final class StoryComposerModel {
 
     /// Whose press is running. Letting go of the other one ends nothing.
     @ObservationIgnored private var presser: Presser?
+    /// The finger reached the lock before the video started, so the video starts locked.
+    @ObservationIgnored private var locksWhenReady = false
+    /// The question about the microphone is up, or about to be.
+    @ObservationIgnored private var isAskingForMicrophone = false
     @ObservationIgnored private var holdTask: Task<Void, Never>?
     /// The sound a held press gets ready before it knows photo or video. True once it is ready.
     @ObservationIgnored private var soundTask: Task<Bool, Never>?
@@ -226,6 +230,7 @@ final class StoryComposerModel {
             onPhotoFailed(true)
         }
         guard isCameraArmed else {
+            dropWaitingVideo()
             stopCamera()
             return
         }
@@ -417,6 +422,7 @@ extension StoryComposerModel {
         guard shutter == .idle, media == nil, !isPreparing, failedRecording == nil else { return }
         shutter = .pressed
         self.presser = presser
+        locksWhenReady = false
         PaeoniaHaptics.preparePhoto()
         if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
             soundTask = Task { [camera, soundRelease] in
@@ -434,26 +440,35 @@ extension StoryComposerModel {
         }
     }
 
-    /// An interruption releases the shutter and microphone without taking a photo.
+    /// Letting go before the video has started takes a photo, also while the microphone is still
+    /// getting ready, so a press always gives something. A finger that reached the lock gets its
+    /// video as soon as the microphone is ready. An interruption releases the shutter and
+    /// microphone without taking a photo.
     func pressEnded(by presser: Presser, cancelled: Bool) {
         guard presser == self.presser else { return }
         self.presser = nil
         switch shutter {
-        case .pressed:
+        case .pressed, .startingVideo:
+            if locksWhenReady, !cancelled { return }
             holdTask?.cancel()
             shutter = .idle
-            if !cancelled { takePhoto() }
-            releaseSound()
-        case .startingVideo:
-            // The hold can end during permission or microphone setup.
-            holdTask?.cancel()
-            shutter = .idle
+            // Nobody meant a photo behind the question about the microphone.
+            if !cancelled, !isAskingForMicrophone { takePhoto() }
             releaseSound()
         case .recording(_, isLocked: false):
             stopRecording()
         case .idle, .takingPhoto, .recording(_, isLocked: true):
             break
         }
+    }
+
+    /// The person left before the video they slid to the lock for had started, and no finger is there to end it.
+    private func dropWaitingVideo() {
+        guard presser == nil, locksWhenReady, shutter == .pressed || shutter == .startingVideo else { return }
+        locksWhenReady = false
+        holdTask?.cancel()
+        shutter = .idle
+        releaseSound()
     }
 
     /// Stops a press from getting the sound ready, or waits for the sound it got ready so the
@@ -467,11 +482,17 @@ extension StoryComposerModel {
         }
     }
 
-    /// The finger slid to the lock while a video records.
+    /// The finger slid to the lock while a video records, or before it has started.
     func lockRecording() {
-        guard case .recording(let since, isLocked: false) = shutter else { return }
-        shutter = .recording(since: since, isLocked: true)
-        PaeoniaHaptics.selection()
+        switch shutter {
+        case .recording(let since, isLocked: false):
+            shutter = .recording(since: since, isLocked: true)
+            PaeoniaHaptics.selection()
+        case .pressed, .startingVideo:
+            locksWhenReady = true
+        case .idle, .takingPhoto, .recording(_, isLocked: true):
+            break
+        }
     }
 
     /// The haptic plays and the picture stands still at once, and the editor opens on that still. The
@@ -545,7 +566,8 @@ extension StoryComposerModel {
             }
         }
         soundTask = nil
-        shutter = .recording(since: .now, isLocked: !isHeld)
+        shutter = .recording(since: .now, isLocked: !isHeld || locksWhenReady)
+        locksWhenReady = false
         PaeoniaHaptics.selection()
         let file = await camera.record(into: directory, withSound: withSound)
         shutter = .idle
@@ -571,6 +593,8 @@ extension StoryComposerModel {
         case .authorized:
             return true
         case .notDetermined:
+            isAskingForMicrophone = true
+            defer { isAskingForMicrophone = false }
             if await AVCaptureDevice.requestAccess(for: .audio) { return true }
         default:
             break
