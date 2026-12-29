@@ -46,8 +46,8 @@ extension CameraTabModel {
         }
         let arriving = arriving
         self.arriving = nil
-        // The person can have left the app or the tab while it saved.
-        guard let arriving, let moment, isInFront, session?.isCurrent == true else {
+        // The person can have left the app or the tab while it saved. A link closes "Send to" before it leaves the tab.
+        guard let arriving, let moment, isInFront, self.sendTo != nil, session?.isCurrent == true else {
             close()
             return true
         }

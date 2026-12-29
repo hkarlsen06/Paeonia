@@ -41,6 +41,8 @@ final class StoryEditorModel {
     @ObservationIgnored private var textSize = StoryTextItem.defaultSize
     @ObservationIgnored private var rendered: (edits: StoryEdits, media: StoryPostMedia)?
     private var rememberedEdits: StoryEdits?
+    /// What was ticked and written in "Send to" when a link closed it.
+    @ObservationIgnored var interruptedChoice: CameraSendChoice?
     @ObservationIgnored private var isDiscarded = false
     @ObservationIgnored private var drawingImageCache: (key: DrawingImageKey, image: UIImage?)?
 
@@ -263,6 +265,7 @@ final class StoryEditorModel {
     func remember(with camera: CameraSendDestination) async {
         guard work == .idle, !isInMemories else { return }
         let saved = edits
+        interruptedChoice = nil
         camera.choice = .memoriesOnly
         guard await share(to: camera, as: .remembering) else { return }
         rememberedEdits = saved

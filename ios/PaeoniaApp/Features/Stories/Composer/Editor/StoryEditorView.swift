@@ -104,6 +104,7 @@ struct StoryEditorView: View {
         .sheet(isPresented: $isShowingDescription) {
             StoryDescriptionSheet(text: $editor.accessibilityText)
         }
+        .linksWait(while: isShowingDescription)
         .alert(Text(destination.discardTitle), isPresented: $isConfirmingDiscard) {
             Button(role: .cancel) {} label: { Text(.storiesComposerDiscardKeep) }
             Button(role: .destructive) { editor.discard() } label: { Text(.storiesComposerDiscardAction) }

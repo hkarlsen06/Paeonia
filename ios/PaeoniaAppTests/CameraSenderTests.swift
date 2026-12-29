@@ -13,6 +13,17 @@ struct CameraSenderTests {
 
     // MARK: - Where it goes
 
+    /// A link closed "Send to", and one of the ticked questions has left the list since.
+    @Test func aQuestionThatLeftTheListIsNoLongerTicked() {
+        let kept = CameraQuestion(id: UUID(), title: "Kept", date: .now)
+        var choice = CameraSendChoice(memoryTitle: "A trip")
+        for place in [CameraPlace.justUs, .question(kept.id), .question(UUID())] { choice.toggle(place) }
+
+        let shown = choice.listed(in: [kept])
+        #expect(shown.places == [.justUs, .question(kept.id)])
+        #expect(shown.memoryTitle == "A trip")
+    }
+
     @Test(arguments: [
         [.justUs], [.story], [.memories], [.question],
         [.justUs, .memories], [.story, .memories], [.justUs, .story, .question],

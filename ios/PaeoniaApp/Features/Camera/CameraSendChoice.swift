@@ -29,6 +29,16 @@ nonisolated struct CameraSendChoice: Equatable, Sendable {
         if places.remove(place) == nil { places.insert(place) }
     }
 
+    /// Without the questions "Send to" no longer shows, so nothing is ticked out of sight.
+    func listed(in questions: [CameraQuestion]) -> Self {
+        var choice = self
+        choice.places = places.filter { place in
+            guard case let .question(id) = place else { return true }
+            return questions.contains { $0.id == id }
+        }
+        return choice
+    }
+
     /// A memory needs a title, so an emptied field gives the day's.
     func savedMemoryTitle(on date: Date) -> String {
         let typed = memoryTitle.trimmingCharacters(in: .whitespacesAndNewlines)

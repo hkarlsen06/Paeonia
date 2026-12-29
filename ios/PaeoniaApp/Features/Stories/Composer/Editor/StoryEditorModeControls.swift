@@ -152,8 +152,10 @@ struct StoryEditorIdleControls: View {
         let isSharing = editor.work == .sharing || destination.isPosting
         return Button {
             if let camera = destination as? CameraSendDestination {
-                // Each time it opens, nothing is ticked.
-                camera.choice = CameraSendChoice(memoryTitle: CameraSendChoice.dayTitle(.now))
+                // Each time it opens, nothing is ticked, unless a link closed it before the person was done.
+                camera.choice = editor.interruptedChoice?.listed(in: camera.questions)
+                    ?? CameraSendChoice(memoryTitle: CameraSendChoice.dayTitle(.now))
+                editor.interruptedChoice = nil
                 camera.onPickPlaces(editor)
                 return
             }

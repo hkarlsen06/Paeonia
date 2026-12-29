@@ -64,6 +64,12 @@ extension MainTabView {
             isPartnerStatusPresented = false
             closed = true
         }
+        // The camera keeps the picture and what was chosen for it, and a send under way goes on.
+        if let sendTo = cameraTabModel.sendTo, deepLink != .camera {
+            sendTo.editor.interruptedChoice = sendTo.destination.choice
+            cameraTabModel.sendTo = nil
+            closed = true
+        }
         if models.recap.presented != nil, !deepLink.isRecap {
             models.recap.presented = nil
             closed = true
