@@ -12,7 +12,7 @@ A person shares photos, videos, a link or a text from another app, picks Paeonia
 - A video may run for a minute in a story and three minutes elsewhere. One that runs up to half a second over is cut, with its sound, because the partner's phone measures the file and shows nothing that is longer. One file goes to every place, so with a story among them it is cut at a minute.
 - A memory gets the photo's own day, or else the day it was shared, also when it was taken in later.
 - A Live Photo goes as its photo, and a GIF still moves in a chat.
-- An app can share a picture it has in memory, without a file. iOS then gives an archive of it, which the menu unpacks (`HandedPicture`).
+- An app can share a picture it has in memory, without a file. iOS then gives an archive of it, with the picture as a PNG inside. The menu takes the PNG out as it is (`HandedPicture`), because opening one of 24 megapixels made iOS close the menu. On an iPhone 18 Pro with iOS 27.3 that happens at 220 MB. iOS's own fetch takes up to 200 MB of that for a picture of 24 megapixels, before the menu can do anything about it. When the PNG is 59 MB, or the picture has 48 megapixels, the fetch alone closes the menu.
 - Safari shares a picture that is open on a page of its own as two items, the picture and its address. Our `NSExtensionActivationRule` doesn't match that, so Paeonia isn't in the list there. A picture held down on an ordinary page is shared by Safari as a link.
 - At most 20 go at a time (`SharedContent.mostMedia`). iOS lists Paeonia for more than that, so the person is told why instead of not finding it.
 

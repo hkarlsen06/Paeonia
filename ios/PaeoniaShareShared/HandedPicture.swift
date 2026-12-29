@@ -10,10 +10,26 @@ nonisolated enum HandedPicture {
         // Up to twenty can follow each other.
         return try autoreleasepool {
             let archive = try Data(contentsOf: file, options: .mappedIfSafe)
+            if let picture = pictureFile(in: archive) { return picture }
             guard let picture = try NSKeyedUnarchiver.unarchivedObject(ofClass: UIImage.self, from: archive),
                   let data = picture.heicData()
             else { throw CocoaError(.fileReadCorruptFile) }
             return data
+        }
+    }
+
+    /// The archive has the picture as a PNG with its own rotation. Taken out as it is, because opening one of 24
+    /// megapixels takes more memory than iOS gives the share menu.
+    private static func pictureFile(in archive: Data) -> Data? {
+        let list = try? PropertyListSerialization.propertyList(from: archive, format: nil) as? NSDictionary
+        let picture = (list?["$objects"] as? NSArray)?.lazy.compactMap { $0 as? NSData }.first {
+            CGImageSourceCreateWithData($0, nil).flatMap(CGImageSourceGetType) != nil
+        }
+        // `as Data` would copy it, and it can be 30 MB.
+        return picture.map { file in
+            Data(
+                bytesNoCopy: UnsafeMutableRawPointer(mutating: file.bytes), count: file.length,
+                deallocator: .custom { _, _ in withExtendedLifetime(file) {} })
         }
     }
 }

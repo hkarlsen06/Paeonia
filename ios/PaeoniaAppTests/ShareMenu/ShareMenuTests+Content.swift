@@ -56,19 +56,24 @@ extension ShareMenuTests {
         #expect(try await phone.uploads(of: .postStory).count == 1)
     }
 
-    /// Many apps share a picture they have in memory. What iOS makes of it is not a picture file.
+    /// Many apps share a picture they have in memory. What iOS makes of it is not a picture file, but has one in it.
+    /// Opening a large picture takes more memory than the share menu has, so the file is taken out as it is.
     @Test func aPictureWithoutAFileCanBeRead() async throws {
         let picture = try #require(UIImage(data: ShareMenuPhone.photo(2)))
         let provider = NSItemProvider(item: picture, typeIdentifier: UTType.image.identifier)
-        let handed: (isPicture: Bool, unarchived: Data?) = try await withCheckedThrowingContinuation { done in
+        typealias Handed = (isPicture: Bool, unarchived: Data?, isUnopened: Bool)
+        let handed: Handed = try await withCheckedThrowingContinuation { done in
             _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, error in
                 done.resume(with: Result {
                     guard let file else { throw error ?? CocoaError(.fileReadUnknown) }
-                    return (UIImage(contentsOfFile: file.path) != nil, try HandedPicture.unarchived(file))
+                    let unarchived = try HandedPicture.unarchived(file)
+                    let isUnopened = try unarchived.map { try Data(contentsOf: file).firstRange(of: $0) != nil }
+                    return (UIImage(contentsOfFile: file.path) != nil, unarchived, isUnopened == true)
                 })
             }
         }
         #expect(!handed.isPicture)
+        #expect(handed.isUnopened)
         #expect(ShareMenuPhone.number(of: handed.unarchived) == 2)
 
         let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
