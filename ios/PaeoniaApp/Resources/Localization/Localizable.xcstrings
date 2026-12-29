@@ -67125,19 +67125,19 @@
       }
     },
     "streak.unusedPayment.appleDecides" : {
-      "comment" : "Small line under the buttons in the notice about an unused streak payment.",
+      "comment" : "Small text under the buttons in the notice about an unused streak payment. Apple decides first. Says the same as the terms.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple decides whether you get a refund."
+            "value" : "If you change your mind within 14 days of buying and Apple says no, write to support@paeonia.no and we'll pay you back."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple avgjør om du får pengene tilbake."
+            "value" : "Angrer du innen 14 dager etter kjøpet og Apple sier nei, kan du skrive til support@paeonia.no, så betaler vi deg tilbake."
           }
         }
       }
