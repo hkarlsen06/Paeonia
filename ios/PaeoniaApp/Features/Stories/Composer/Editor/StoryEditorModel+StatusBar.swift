@@ -20,14 +20,13 @@ extension StoryEditorModel {
     func measureStatusBar() async {
         // Words on the move change it on every frame, so it waits until they rest.
         if !isUntouched { try? await Task.sleep(for: .milliseconds(200)) }
-        guard !Task.isCancelled, mode == .idle, screen.width > 0, let height = StatusBarText.height,
+        guard !Task.isCancelled, mode == .idle, screen.width > 0, let strip = StatusBarText.frame,
               let picture = await composer.stillPicture(), !Task.isCancelled
         else { return }
         let layout = layout
         let overlay = try? StoryRender.overlay(
             edits, pixelSize: CGSize(width: 200, height: 200 * layout.frame.height / max(layout.frame.width, 1))
         )
-        let strip = CGRect(x: 0, y: 0, width: screen.width, height: height)
         guard let brightness = PictureBrightness.of(
             picture, at: layout.source, visible: layout.frame, overlay: overlay, strip: strip
         ) else { return }

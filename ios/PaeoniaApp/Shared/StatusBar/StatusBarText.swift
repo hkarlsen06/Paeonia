@@ -18,11 +18,19 @@ final class StatusBarText {
     private var window: UIWindow?
     private var watch: Task<Void, Never>?
 
-    /// Nil when the window is not under the status bar, such as a small one on an iPad.
-    static var height: CGFloat? {
-        guard let height = PaeoniaAppWindow.window?.windowScene?.statusBarManager?.statusBarFrame.height, height > 0
+    /// Where the status bar's text lies on the window. Nil when the window is not under the status bar, such as
+    /// a small one on an iPad.
+    static var frame: CGRect? {
+        guard let window = PaeoniaAppWindow.window,
+              let height = window.windowScene?.statusBarManager?.statusBarFrame.height, height > 0
         else { return nil }
-        return height
+        let width = window.bounds.width, column = window.safeAreaInsets.right
+        // An iPhone Duo's clock stands in a column on the right, 33 points down unfolded and 85 folded. iOS says
+        // its status bar is 2 points high, and leaves no safe area at the top.
+        if window.safeAreaInsets.top == 0, column > 0 {
+            return CGRect(x: width - column, y: 32, width: column, height: 120)
+        }
+        return CGRect(x: 0, y: 0, width: width, height: height)
     }
 
     fileprivate func changed(_ anchor: StatusBarTextAnchor.AnchorView) {

@@ -53,8 +53,8 @@ struct StoryCameraPreview: UIViewRepresentable {
 
         /// Where the status bar lies on the camera's own unturned frame, from 0 to 1.
         var statusBarRegion: CGRect? {
-            guard let window, let height = StatusBarText.height, !bounds.isEmpty else { return nil }
-            let strip = convert(CGRect(x: 0, y: 0, width: window.bounds.width, height: height), from: window)
+            guard let window, let frame = StatusBarText.frame, !bounds.isEmpty else { return nil }
+            let strip = convert(frame, from: window)
             let region = previewLayer.metadataOutputRectConverted(fromLayerRect: strip.intersection(bounds))
             return region.isEmpty || region.isInfinite ? nil : region
         }

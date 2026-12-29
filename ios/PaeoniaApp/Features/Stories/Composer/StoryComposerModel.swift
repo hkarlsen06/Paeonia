@@ -647,14 +647,18 @@ extension StoryComposerModel {
     #if DEBUG
     private func measureStandIn() {
         guard media == nil, let picture = DeveloperCameraPicture.image?.cgImage,
-              let screen = PaeoniaAppWindow.window?.bounds.size, let height = StatusBarText.height
+              let screen = PaeoniaAppWindow.window?.bounds.size, let strip = StatusBarText.frame
         else { return }
-        let size = CGSize(width: picture.width, height: picture.height)
-        let layout = StoryEditorLayout(sourceSize: size, crop: nil, screen: screen, mayFill: true)
-        let strip = CGRect(x: 0, y: 0, width: screen.width, height: height)
-        if let brightness = PictureBrightness.of(
-            picture, at: layout.source, visible: layout.frame, strip: strip
-        ) { measured(brightness) }
+        // It fills the viewfinder, as the camera's picture does.
+        let scale = max(screen.width / CGFloat(picture.width), screen.height / CGFloat(picture.height))
+        let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
+        let place = CGRect(
+            x: (screen.width - size.width) / 2, y: (screen.height - size.height) / 2,
+            width: size.width, height: size.height
+        )
+        if let brightness = PictureBrightness.of(picture, at: place, visible: place, strip: strip) {
+            measured(brightness)
+        }
     }
     #endif
 
