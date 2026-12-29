@@ -205,7 +205,17 @@ enum ShareAppLock {
 
     /// Face ID, Touch ID or the phone's passcode, every time the share menu opens or comes back.
     static func unlock() async -> Bool {
-        (try? await LAContext().evaluatePolicy(
-            .deviceOwnerAuthentication, localizedReason: String(localized: .shareLockedReason))) == true
+        // iOS refuses to ask before the menu is all the way up, so this waits for that, for two seconds at most.
+        for _ in 0..<20 {
+            do {
+                return try await LAContext().evaluatePolicy(
+                    .deviceOwnerAuthentication, localizedReason: String(localized: .shareLockedReason))
+            } catch LAError.notInteractive {
+                try? await Task.sleep(for: .milliseconds(100))
+            } catch {
+                return false
+            }
+        }
+        return false
     }
 }
