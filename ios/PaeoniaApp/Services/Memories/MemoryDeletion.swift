@@ -67,6 +67,30 @@ nonisolated extension CreateMemoryPendingOperationHandler {
     }
 }
 
+nonisolated extension HideMemoryPendingOperationHandler {
+    /// The person deleted the new memory at the moment its send started. While only its files are on their way,
+    /// nobody has seen it, so neither of them goes. If an earlier try may have arrived, the deletion comes after it.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
+        let store = context.pendingOperationStore
+        func isSendingFiles(_ memoryID: UUID) async throws -> Bool {
+            try await store.inFlightOperations(ownerUserID: owner, kind: .createMemory).contains {
+                $0.lastFailureKind == .uploading && $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID
+            }
+        }
+        guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
+              try await isSendingFiles(memoryID) else { return false }
+        await MemoryWriteLock.shared.take([memoryID])
+        defer { MemoryWriteLock.shared.release([memoryID]) }
+        guard try await refresh.discardUnsentMemory(
+            memoryID, owner: owner, memoryStore: memoryStore, pendingStore: store, encryption: context.encryption
+        ) else { return try await isSendingFiles(memoryID) }
+        // The deletion of a call's memory still goes.
+        return try await !store.inFlightOperations(ownerUserID: owner, kind: .hideMemory)
+            .contains { $0.operation.id == operation.operation.id }
+    }
+}
+
 /// The end of a memory that the person deleted on this phone. When the partner deleted it instead
 /// (`acceptRemoval`), what the person wrote and nobody could confirm stays for them to see.
 extension MemoryPendingOperationRefresh {

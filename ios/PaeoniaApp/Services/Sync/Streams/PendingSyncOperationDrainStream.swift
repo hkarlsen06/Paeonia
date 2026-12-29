@@ -235,7 +235,7 @@ nonisolated extension PendingSyncOperationDrainStream {
     ) async throws -> Bool {
         let id = operation.operation.id
         if let transfers, transfers.isUnderway(id) {
-            if await handler.isTakenBack(operation, context: context) {
+            if await handler.needsNoFiles(operation, context: context) {
                 await transfers.cancel([id])
                 return false
             }

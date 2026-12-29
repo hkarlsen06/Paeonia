@@ -377,6 +377,9 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
         var payload = try JSONDecoder()
             .decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData).without()
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
+        guard try await !isDeleted(payload.memoryID, owner: owner) else {
+            return .terminalFailure("Memory no longer exists")
+        }
         do {
             try await refresh.send(payload.uploads, with: uploader, for: operation, context: context)
             // An upload can take minutes, and the person may have removed a photo meanwhile.

@@ -123,7 +123,7 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
     }
 
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
-        if try await operation.isCommentOnRefusedMemory(in: context) { return true }
+        if try await operation.waitsForItsMemory(in: context) { return true }
         return try await operation.waitsForFilesSentBefore(in: context)
     }
 
@@ -291,7 +291,7 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
     }
 
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
-        if try await operation.isCommentOnRefusedMemory(in: context) { return true }
+        if try await operation.waitsForItsMemory(in: context) { return true }
         return try await operation.waitsForFilesSentBefore(in: context)
     }
 

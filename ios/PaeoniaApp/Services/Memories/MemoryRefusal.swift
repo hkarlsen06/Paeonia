@@ -28,8 +28,8 @@ nonisolated enum MemoryRefusal: String, Error, Sendable {
     }
 }
 
-/// A change to a memory. While the server refuses the memory itself, there is nothing to change yet,
-/// so the change stays in line behind it.
+/// A change to a memory. While the server doesn't have the memory, or photos that the person added before the
+/// change, it stays in line behind them.
 nonisolated protocol MemoryChangeHandling: PendingSyncOperationHandling {}
 
 nonisolated extension MemoryChangeHandling {
@@ -37,9 +37,9 @@ nonisolated extension MemoryChangeHandling {
         guard let memoryID = operation.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:)) else {
             return false
         }
-        return try await MemoryPendingOperationRefresh.isRefused(
-            memoryID, owner: operation.ownerUserID, in: context.pendingOperationStore
-        )
+        let (refresh, store) = (MemoryPendingOperationRefresh.self, context.pendingOperationStore)
+        if try await refresh.isRefused(memoryID, owner: operation.ownerUserID, in: store) { return true }
+        return try await refresh.isBehind([.createMemory, .attachMemoryMedia], operation, on: memoryID, in: store)
     }
 }
 
@@ -92,6 +92,22 @@ extension MemoryPendingOperationRefresh {
                 throw MemoryRefusal.upload
             }
         }
+    }
+
+    /// Whether the files of an earlier write of these kinds to the memory are still on their way. Until that write
+    /// has gone, the server has nothing for `operation` to change.
+    nonisolated static func isBehind(
+        _ kinds: [SyncPendingOperationKind], _ operation: PendingSyncOperationSnapshot, on memoryID: UUID,
+        in store: any PendingSyncOperationPersisting
+    ) async throws -> Bool {
+        for kind in kinds {
+            let writes = try await store.inFlightOperations(ownerUserID: operation.ownerUserID, kind: kind)
+            if writes.contains(where: {
+                [.uploading, .cutShort].contains($0.lastFailureKind) && $0.goes(before: operation)
+                    && $0.requestData.flatMap(self.memoryID(in:)) == memoryID
+            }) { return true }
+        }
+        return false
     }
 
     /// The writes to a memory that the server refused, in the order the person made them.
@@ -259,11 +275,15 @@ extension PendingSyncOperationSnapshot {
         return memoryID
     }
 
-    /// A comment on a memory the server refused has no chat to go to, so it stays in line behind it.
-    nonisolated func isCommentOnRefusedMemory(in context: SyncContext) async throws -> Bool {
+    /// A comment on a memory the server doesn't have yet, or refused, has no chat to go to. So it stays in line
+    /// behind it.
+    nonisolated func waitsForItsMemory(in context: SyncContext) async throws -> Bool {
         let store = context.pendingOperationStore
-        guard try await !store.refusedOperations(ownerUserID: ownerUserID, kind: .createMemory).isEmpty,
-              let commentedMemoryID else { return false }
-        return try await MemoryPendingOperationRefresh.isRefused(commentedMemoryID, owner: ownerUserID, in: store)
+        let creates = try await store.refusedOperations(ownerUserID: ownerUserID, kind: .createMemory)
+            + store.inFlightOperations(ownerUserID: ownerUserID, kind: .createMemory)
+        guard !creates.isEmpty, let commentedMemoryID else { return false }
+        let refresh = MemoryPendingOperationRefresh.self
+        if try await refresh.isRefused(commentedMemoryID, owner: ownerUserID, in: store) { return true }
+        return try await refresh.isBehind([.createMemory], self, on: commentedMemoryID, in: store)
     }
 }

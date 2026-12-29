@@ -159,6 +159,36 @@ extension MemoryDataService {
     }
 }
 
+nonisolated extension RemoveMemoryMediaPendingOperationHandler {
+    /// The server has nothing to remove while the photo is on its way for the first time. The write that sends it
+    /// leaves it out in the end.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        let refresh = MemoryPendingOperationRefresh.self
+        guard let photo = refresh.removedPhotoID(operation),
+              let adding = try await refresh.pendingAdd(of: photo, operation, context: context) else { return false }
+        return adding.lastFailureKind == .uploading && !adding.hasBeenAttempted
+    }
+}
+
+nonisolated extension AttachMemoryMediaPendingOperationHandler {
+    /// The person removed every photo of it or deleted the memory. A try that is running goes to its end all the
+    /// same, because its answer says whether the partner can have seen the photos.
+    func needsNoFiles(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        guard let payload = operation.requestData.flatMap({
+            try? JSONDecoder().decode(AttachMemoryMediaOperationPayload.self, from: $0)
+        }) else { return false }
+        let owner = operation.ownerUserID
+        if (try? await isDeleted(payload.memoryID, owner: owner)) == true { return true }
+        let removed = try? await MemoryPendingOperationRefresh
+            .removedPhotoIDs(owner, in: context.pendingOperationStore)
+        return payload.without(removed ?? []).optimisticMedia.isEmpty
+    }
+
+    func isDeleted(_ memoryID: UUID, owner: UUID) async throws -> Bool {
+        try await memoryStore.load(ownerUserID: owner, memoryID: memoryID)?.snapshot.deletedAt != nil
+    }
+}
+
 extension MemoryPendingOperationRefresh {
     /// The photos the person removed whose removal is not done. One that stopped without an answer counts
     /// too, because the person still removed the photo.
