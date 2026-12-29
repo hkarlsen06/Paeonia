@@ -36,10 +36,11 @@ nonisolated protocol UploadCarrying: Sendable {
     /// Tells `ended` about every transfer that ends, except the ones it was asked to cancel, and how many bytes
     /// it sent. iOS starts a file over by itself when the connection breaks off, so that can be more than the file.
     ///
-    /// Before it ends one that iOS doesn't get on with, it tells `stoodStill` the address that one had.
+    /// Before it ends one that iOS doesn't get on with, it tells `stoodStill` the address that one had. False means
+    /// that no new one could start, so the old one stays.
     func connect(
         _ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void,
-        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Void
+        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Bool
     )
     func begin(_ file: URL, to address: URL, ticket: UploadTicket)
     /// Some files go only as long as the app is awake.
@@ -110,10 +111,6 @@ nonisolated final class UploadTransfers: Sendable {
         /// The server has the file, and no message uses it yet.
         var waitsForItsMessage: Bool { outcome?.isStored == true && finalizedAt == nil }
 
-        var isLost: Bool {
-            if case .lost = outcome { true } else { false }
-        }
-
         func isForSameFile(as other: UploadTicket) -> Bool {
             ticket.operation == other.operation && ticket.sha256 == other.sha256
         }
@@ -148,7 +145,7 @@ nonisolated final class UploadTransfers: Sendable {
         carrier.connect { [weak self] in
             self?.ended($0, $1, sent: $2)
         } stoodStill: { [weak self] in
-            self?.startOver($0, at: $1)
+            self?.startOver($0, at: $1) ?? true
         }
     }
 
@@ -335,21 +332,23 @@ nonisolated extension UploadTransfers {
     /// phone right after. The address still works, so this needs no answer from the server and uses up no new one.
     /// If it has run out, the server says so when there is a connection, and the queue asks for another.
     ///
-    /// A file that has used up its data ends with the old transfer.
-    private func startOver(_ ticket: UploadTicket, at address: URL) {
-        let isReplaced = state.withLock { state in
+    /// Returns whether the old one can end. A file that has used up its data ends with it. When the note can't be
+    /// saved, as on a full phone, iOS keeps the one it has.
+    private func startOver(_ ticket: UploadTicket, at address: URL) -> Bool {
+        let (isReplaced, isOver) = state.withLock { state in
             guard state.live[ticket.asset] == ticket, var note = read(asset: ticket.asset, owner: ticket.owner),
-                  note.ticket == ticket, note.outcome == nil, !note.isSpent else { return false }
+                  note.ticket == ticket, note.outcome == nil, !note.isSpent else { return (false, true) }
             note.ticket.attempt = UUID()
             note.addressedAt = note.addressedAt ?? note.startedAt
             note.startedAt = now()
-            guard (try? write(note)) != nil else { return false }
+            guard (try? write(note)) != nil else { return (false, false) }
             state.live[ticket.asset] = note.ticket
             let folder = EncryptedMediaUploadStore.folder(in: directory, owner: ticket.owner, id: ticket.asset)
             carrier.begin(folder.appending(path: "ciphertext"), to: address, ticket: note.ticket)
-            return true
+            return (true, true)
         }
         Self.logger.notice("Upload stood still, new transfer: \(isReplaced, privacy: .public)")
+        return isOver
     }
 
     private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome, sent: Int64) {
@@ -359,10 +358,11 @@ nonisolated extension UploadTransfers {
                 if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
                 return nil
             }
-            // A file that arrived has arrived, also when a new transfer had taken over or `reconnect` had given it up
-            // for lost. The first one to get there is the one the message uses.
-            let isNews = note.outcome == nil || (note.isLost && outcome.isStored)
-            guard isNews, note.ticket == ticket || outcome.isStored else {
+            // A file that arrived has arrived, also when a new transfer had taken over or failed, or `reconnect` had
+            // given it up for lost. The first one to get there is the one the message uses.
+            let isNews = outcome.isStored
+                ? note.outcome?.isStored != true : note.outcome == nil && note.ticket == ticket
+            guard isNews else {
                 if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
                 // What a transfer from before a new one sent still counts toward the limit.
                 if note.ticket != ticket {

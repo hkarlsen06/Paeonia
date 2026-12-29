@@ -12,7 +12,7 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
 
     private struct State {
         var ended: (@Sendable (UploadTicket, UploadOutcome, Int64) -> Void)?
-        var stoodStill: (@Sendable (UploadTicket, URL) -> Void)?
+        var stoodStill: (@Sendable (UploadTicket, URL) -> Bool)?
         var sessions: [UUID: URLSession] = [:]
         var replies: [UUID: Data] = [:]
         var sent: [UUID: Int64] = [:]
@@ -37,7 +37,7 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
 
     func connect(
         _ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void,
-        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Void
+        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Bool
     ) {
         state.withLock { ($0.ended, $0.stoodStill) = (ended, stoodStill) }
     }
@@ -74,9 +74,10 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
                 if let ticket = Self.ticket(of: task) { found.insert(ticket) }
             }
         }
+        // Before the wait, so the end of one in that second is noticed.
+        follow(found.subtracting(hurried.tickets(of: operations)))
         // iOS delivers what happened while the app was closed right after a session is there again.
         if !tickets.isSubset(of: found) { try? await Task.sleep(for: .seconds(1)) }
-        follow(found.subtracting(hurried.tickets(of: operations)))
         return found
     }
 
@@ -147,12 +148,14 @@ nonisolated extension BackgroundUploadSessions: URLSessionDataDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let ticket = Self.ticket(of: task) else { return }
-        let (reply, sent, ended) = state.withLock { state in
+        let (outcome, sent, ended) = state.withLock { state in
             state.open.remove(ticket.attempt)
             let reply = state.replies.removeValue(forKey: ticket.attempt)
-            return (reply, state.sent.removeValue(forKey: ticket.attempt), state.ended)
+            let outcome = Self.outcome(of: task, reply: reply ?? Data(), error: error)
+            if outcome.isStored { state.pace.fileArrived() }
+            return (outcome, state.sent.removeValue(forKey: ticket.attempt), state.ended)
         }
-        ended?(ticket, Self.outcome(of: task, reply: reply ?? Data(), error: error), sent ?? task.countOfBytesSent)
+        ended?(ticket, outcome, sent ?? task.countOfBytesSent)
     }
 
     /// Comes before the end. There is one transaction for each time iOS started the file over.
@@ -217,8 +220,8 @@ nonisolated extension BackgroundUploadSessions {
             return (state.pace.standstills(in: transfers, isOffline: isOffline, at: Date()), state.stoodStill)
         }
         for (ticket, task) in still.compactMap({ tasks[$0] }) {
-            if let address = task.originalRequest?.url { stoodStill?(ticket, address) }
-            task.cancel()
+            let isOver = task.originalRequest?.url.flatMap { stoodStill?(ticket, $0) } ?? true
+            if isOver { task.cancel() }
         }
         return true
     }
@@ -253,6 +256,11 @@ nonisolated struct UploadPace {
         let still = transfers.filter { wait >= ($0.value.size > 0 && $0.value.sent >= $0.value.size ? 300 : 60) }
         if !still.isEmpty { patience *= 2 }
         return Set(still.keys)
+    }
+
+    /// The connection works, so what stands still now gets a new start as soon as the first one did.
+    mutating func fileArrived() {
+        patience = 1
     }
 }
 

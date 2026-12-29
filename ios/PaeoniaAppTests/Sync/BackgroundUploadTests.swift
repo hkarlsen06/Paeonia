@@ -285,6 +285,39 @@ struct BackgroundUploadTests {
         ])
     }
 
+    /// The new transfer can be refused before the old one tells that it got there.
+    @Test func aFileThatArrivedCountsAlsoAfterARefusal() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        let first = try #require(phone.carrier.began.last)
+        phone.carrier.standStill(first, sent: 1_000, then: nil)
+        phone.carrier.finish(film, .refused(status: 503, body: ""))
+        phone.carrier.finish(first, .stored("kg2first-id"))
+        try await phone.push()
+
+        #expect(await phone.gateway.arrived == [film])
+        #expect(phone.server.finalizeArgs["p_storage_id"] as? String == "kg2first-id")
+        #expect(phone.carrier.began.count == 2)
+    }
+
+    /// A full phone can't save the note about a new transfer, so iOS keeps the old one.
+    @Test func aFileStaysWithIOSWhenANewStartCantBeSaved() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        let folder = try #require(phone.carrier.files.last).deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        phone.carrier.standStill(try #require(phone.carrier.began.last), sent: 1_000)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        #expect(phone.transfers.isUnderway(film))
+
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [film])
+        #expect(phone.carrier.began.count == 1)
+    }
+
     /// The address is an hour old at the most, and a new transfer doesn't make it younger.
     @Test func anAddressThatRanOutIsNobodysFailedTry() async throws {
         let phone = try Phone()
@@ -680,6 +713,9 @@ struct UploadPaceTests {
         #expect(firstStandstill(&pace, sent: 0, from: 0, to: 600) == 60)
         #expect(firstStandstill(&pace, sent: 1, from: 70, to: 600) == 190)
         #expect(firstStandstill(&pace, sent: 0, from: 200, to: 600) == 440)
+        // A file that gets there shows that the connection works again.
+        pace.fileArrived()
+        #expect(firstStandstill(&pace, sent: 1, from: 450, to: 900) == 510)
     }
 
     /// Ten photos behind a film wait for their turn with iOS.
@@ -940,7 +976,7 @@ private nonisolated final class UploadClock: Sendable {
 private nonisolated final class Carrier: UploadCarrying {
     private struct State {
         var ended: (@Sendable (UploadTicket, UploadOutcome, Int64) -> Void)?
-        var stoodStill: (@Sendable (UploadTicket, URL) -> Void)?
+        var stoodStill: (@Sendable (UploadTicket, URL) -> Bool)?
         var began: [UploadTicket] = []
         var files: [URL] = []
         var addresses: [URL] = []
@@ -989,19 +1025,20 @@ private nonisolated final class Carrier: UploadCarrying {
         state.withLock(\.ended)?(ticket, outcome, 0)
     }
 
-    /// iOS doesn't get on with this one, which had sent `sent` bytes. It ends when a new one has started.
+    /// iOS doesn't get on with this one, which had sent `sent` bytes. It ends when a new one has started, or later
+    /// without an `outcome`.
     func standStill(
-        _ ticket: UploadTicket, sent: Int64, then outcome: UploadOutcome = .lost(URLError.Code.cancelled.rawValue)
+        _ ticket: UploadTicket, sent: Int64, then outcome: UploadOutcome? = .lost(URLError.Code.cancelled.rawValue)
     ) {
         let state = state.withLock(\.self)
         guard let index = state.began.firstIndex(of: ticket) else { return }
-        state.stoodStill?(ticket, state.addresses[index])
-        state.ended?(ticket, outcome, sent)
+        let isOver = state.stoodStill?(ticket, state.addresses[index]) ?? true
+        if isOver, let outcome { state.ended?(ticket, outcome, sent) }
     }
 
     func connect(
         _ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void,
-        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Void
+        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Bool
     ) {
         state.withLock { ($0.ended, $0.stoodStill) = (ended, stoodStill) }
     }
