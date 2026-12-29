@@ -529,7 +529,13 @@ struct BackgroundUploadTests {
         let earlier = try await wait == .behindItsOwnPhoto ? phone.sendPhotos(2) : phone.sendVoice()
         if wait != .behindItsOwnPhoto {
             let text = try await phone.sendText()
-            if wait != .neverTried { try await phone.fail(text, URLError(.badServerResponse), retryAt: Date()) }
+            switch wait {
+            case .neverTried: break
+            case .closedWhileSending:
+                try await phone.outbox.markSending(clientOperationID: text, at: Date())
+                try await phone.outbox.resetInFlight(ownerUserID: phone.server.ownerUserID)
+            default: try await phone.fail(text, URLError(.badServerResponse), retryAt: Date())
+            }
         }
         await service.start()
         try await Task.sleep(for: .milliseconds(500))
@@ -645,7 +651,7 @@ private enum Stop: CaseIterable {
 }
 
 private enum Wait: CaseIterable {
-    case neverTried, failedBefore, behindAnOfflineFilm, behindItsOwnPhoto
+    case neverTried, failedBefore, closedWhileSending, behindAnOfflineFilm, behindItsOwnPhoto
 }
 
 /// One phone with its outbox and what lies on its disk.
