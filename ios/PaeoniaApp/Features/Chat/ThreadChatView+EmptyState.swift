@@ -14,12 +14,13 @@ extension ThreadChatView {
                     PaeoniaLoadFailureView(
                         failure: failure, offlineTitle: .dailyChatErrorLoadTitle, offlineMessage: .commonOfflineMessage
                     ) { retryHistory }
-                    .contentMargins(for: .container, edges: .horizontal)
                 } else if !viewModel.hasPendingDeleteWithoutRow {
                     emptyChat
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Outside the scroll view, which would otherwise measure its height with wider lines than it draws.
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.bottom, composerHeight)
         }
     }
@@ -79,7 +80,6 @@ extension ThreadChatView {
             systemImage: "bubble.left.and.bubble.right"
         )
         .padding(.vertical, PaeoniaSpacing.space20)
-        .contentMargins(for: .container, edges: .horizontal)
         .accessibilityIdentifier(identifier)
     }
 }
