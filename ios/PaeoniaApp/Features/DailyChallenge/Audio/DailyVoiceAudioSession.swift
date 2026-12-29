@@ -34,12 +34,33 @@ nonisolated enum DailyVoiceAudioSession {
         }
     }
 
-    static func configureForPlayback() async {
-        _ = nextRequest()
+    /// Returns the request, which `moveToEarpiece(for:)` takes.
+    static func configureForPlayback() async -> Int {
+        let request = nextRequest()
         try? await gate.activate { session in
             // Ducks the person's music under the voice note instead of pausing it.
             try session.setCategory(.playback, options: [.duckOthers])
         }
+        return request
+    }
+
+    /// Moves a playing voice note from the speaker to the earpiece, which iOS gives only to a session that
+    /// could also record. Returns whether it did. Anyone who asked for the session after the voice note
+    /// keeps it. The next playback starts on the speaker again.
+    static func moveToEarpiece(for request: Int) async -> Bool {
+        do {
+            return try await gate.activate(for: request) { session in
+                try session.setCategory(.playAndRecord, options: [.duckOthers, .allowBluetoothA2DP])
+            }
+        } catch {
+            return false
+        }
+    }
+
+    /// Whether a playing voice note comes from the phone itself, and not from headphones, a car or another
+    /// speaker. False once someone has asked for the session after it, such as a recording.
+    static func playsOnPhone(for request: Int) async -> Bool {
+        await gate.playsOnPhone(for: request)
     }
 
     /// A full-screen video the person started plays with sound even with the silent switch
@@ -69,11 +90,26 @@ nonisolated enum DailyVoiceAudioSession {
         }
     }
 
-    private static func isLatest(_ request: Int) -> Bool {
+    static func isLatest(_ request: Int) -> Bool {
         requests.withLock { $0 } == request
     }
 
     private actor Gate {
+        /// Skipped when someone has asked for the session since `request`, or a call has it.
+        func activate(for request: Int, configure: @Sendable (AVAudioSession) throws -> Void) async throws -> Bool {
+            guard DailyVoiceAudioSession.isLatest(request), !PaeoniaAudioSession.isCallActive else { return false }
+            try await activate(configure: configure)
+            return true
+        }
+
+        func playsOnPhone(for request: Int) -> Bool {
+            guard DailyVoiceAudioSession.isLatest(request) else { return false }
+            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+            return !outputs.isEmpty && outputs.allSatisfy {
+                $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver
+            }
+        }
+
         func activate(configure: @Sendable (AVAudioSession) throws -> Void) async throws {
             guard !PaeoniaAudioSession.isCallActive else { return }
             let session = AVAudioSession.sharedInstance()

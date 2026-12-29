@@ -22,7 +22,20 @@ final class DailyVoicePlayer {
     private var player: AVAudioPlayer?
     private var pendingData: Data?
     private var tickTask: Task<Void, Never>?
-    private var headphonesTask: Task<Void, Never>?
+    private var routeTask: Task<Void, Never>?
+    /// Where the clip sounds while it plays. `elsewhere` while it doesn't.
+    private var place = VoicePlace.elsewhere {
+        didSet {
+            guard place.isAtEar != oldValue.isAtEar else { return }
+            // Nobody touches the screen there, and a phone that locks itself no longer says when it is taken down.
+            PaeoniaScreenAwake.set(place.isAtEar, for: .voiceAtEar)
+        }
+    }
+    /// This clip's turn with the audio session.
+    private var sessionRequest = 0
+
+    /// The screen can go away without a word. The sensor and the audio session must not stay on.
+    isolated deinit { halt(releasingSession: true) }
 
     var isLoaded: Bool { player != nil || pendingData != nil }
 
@@ -50,19 +63,20 @@ final class DailyVoicePlayer {
     }
 
     func togglePlay() {
-        if player?.isPlaying == true {
+        if isPlaying {
             pause()
         } else {
             // Activate the session and materialize any staged player off the main thread, then start.
             let staged = player == nil ? pendingData : nil
             Task { @MainActor [weak self] in
                 let builtPlayer: AVAudioPlayer?
+                let request: Int
                 if let staged {
-                    async let session: Void = DailyVoiceAudioSession.configureForPlayback()
+                    async let session = DailyVoiceAudioSession.configureForPlayback()
                     builtPlayer = await Self.preparePlayerOffMain(data: staged)
-                    await session
+                    request = await session
                 } else {
-                    await DailyVoiceAudioSession.configureForPlayback()
+                    request = await DailyVoiceAudioSession.configureForPlayback()
                     builtPlayer = nil
                 }
                 // The view may have gone, or the clip been stopped, while the session
@@ -87,11 +101,12 @@ final class DailyVoicePlayer {
                     other.halt(releasingSession: false)
                 }
                 Self.current = self
+                sessionRequest = request
                 progress = duration > 0 ? player.currentTime / duration : 0
                 player.play()
                 isPlaying = true
                 startTicking()
-                pauseWhenHeadphonesLeave()
+                followRoute()
             }
         }
     }
@@ -133,8 +148,10 @@ final class DailyVoicePlayer {
         isPlaying = false
         tickTask?.cancel()
         tickTask = nil
-        headphonesTask?.cancel()
-        headphonesTask = nil
+        routeTask?.cancel()
+        routeTask = nil
+        if place.followsEar { EarSensor.shared.stopFollowing() }
+        place = .elsewhere
         if Self.current === self {
             Self.current = nil
         }
@@ -144,18 +161,60 @@ final class DailyVoicePlayer {
     }
 
     /// A private clip must not go on out loud when the headphones come out or lose the connection.
-    /// iOS pauses `AVPlayer` then, but not `AVAudioPlayer`.
-    private func pauseWhenHeadphonesLeave() {
-        headphonesTask?.cancel()
+    /// iOS pauses `AVPlayer` then, but not `AVAudioPlayer`. Any other change can bring or take away what
+    /// the clip plays in, so the ear is followed only while that is the phone itself.
+    private func followRoute() {
+        routeTask?.cancel()
         let lost = AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
         let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification)
             .map { $0.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt }
-        headphonesTask = Task { @MainActor [weak self] in
-            for await reason in changes where reason == lost {
+        routeTask = Task { @MainActor [weak self] in
+            await self?.followEar()
+            for await reason in changes {
                 guard !Task.isCancelled else { return }
-                self?.pause()
+                if reason == lost {
+                    self?.pause()
+                } else {
+                    await self?.followEar()
+                }
             }
         }
+    }
+
+    private func followEar() async {
+        let isOnPhone = await DailyVoiceAudioSession.playsOnPhone(for: sessionRequest)
+        guard !Task.isCancelled, isPlaying else { return }
+        let wasFollowing = place.followsEar
+        place = place.moved(isOnPhone: isOnPhone, isInCall: PaeoniaAudioSession.isCallActive)
+        guard place.followsEar != wasFollowing else { return }
+        if place.followsEar {
+            EarSensor.shared.follow { [weak self] in self?.phoneMoved(isNearEar: $0) }
+        } else {
+            EarSensor.shared.stopFollowing()
+        }
+    }
+
+    private func phoneMoved(isNearEar: Bool) {
+        switch place.step(isNearEar: isNearEar) {
+        case .moveToEar: Task { await moveToEar() }
+        case .pause: pause()
+        case nil: break
+        }
+    }
+
+    /// Waits in place until the earpiece has the sound, so nothing blares into the ear on the way.
+    private func moveToEar() async {
+        // A recording that began meanwhile has the session, and the clip stays where it is.
+        guard let player, player.isPlaying, DailyVoiceAudioSession.isLatest(sessionRequest) else { return }
+        place = .movingToEar
+        player.pause()
+        player.currentTime = VoicePlace.startAtEar(from: player.currentTime)
+        let moved = await DailyVoiceAudioSession.moveToEarpiece(for: sessionRequest)
+        // Taken down or stopped on the way.
+        guard place == .movingToEar, self.player === player else { return }
+        guard moved else { return pause() }
+        place = .ear
+        player.play()
     }
 
     private func startTicking() {
@@ -165,7 +224,7 @@ final class DailyVoicePlayer {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled, let self, let player else { return }
-                if player.isPlaying {
+                if player.isPlaying || place == .movingToEar {
                     lastTime = player.currentTime
                     progress = duration > 0 ? lastTime / duration : 0
                 } else {

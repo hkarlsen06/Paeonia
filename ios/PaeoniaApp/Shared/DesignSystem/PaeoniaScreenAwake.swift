@@ -12,6 +12,7 @@ enum PaeoniaScreenAwake {
         fileprivate let id: String
 
         static let call = Holder(id: "call")
+        static let voiceAtEar = Holder(id: "voiceAtEar")
 
         fileprivate static func view() -> Holder {
             Holder(id: UUID().uuidString)

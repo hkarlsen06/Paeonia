@@ -26,6 +26,7 @@ The You page's Settings, Sounds has two switches, kept on the phone (`SoundGroup
 - A turn cue only taps, without the nudge, when the partner's move that hands over the turn already sounded on this phone, such as a board game piece landing or a Piccante bite. A rematch the partner started and a Piccante partner's hide still play the nudge, because nothing else sounded (the developer's call for board games, 2026-11-26, and for Piccante, 2026-12-03).
 - Every turn plays the same `nudge`. `uplift` is a lift from `nudge`, the same notes a whole step higher, and only makes sense heard as a step up from it. It means something built up, so it never stands in for `nudge`. Alternating the two made one turn sound bigger than the last (the developer's call, 2026-11-26).
 - The app never normalizes a user's voice messages, recordings or music.
+- A voice message held to the ear moves to the earpiece, and pauses in place when the phone is taken down (`VoicePlace`). It never goes back to the speaker by itself, because the person chose to hear it alone. Telegram pauses too, and Signal goes on out loud. Turning the sensor off at the ear lights the screen against the cheek, so `EarSensor` waits until the phone is taken down.
 
 ## Checks
 
