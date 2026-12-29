@@ -131,6 +131,8 @@ The developer chose on 29 December 2026: the card that asks "Vil du få varsel n
 
 It comes as the drawing screen closes after a sent drawing, and stays on every other page until it is answered. After "Ikke nå" it can come once more, on a later day, when the person answers the daily question before their partner ("Vil du vite når ... svarer?"). After the second time it never comes again.
 
+With very large text the card can fill the screen. When a page would have less than 170 points left, it stays where it is and the card lies over it until it is answered, as in 1.1 (`PageCard.swift`).
+
 Left: a memory saved while the card is up lands its print about half a card too high before it grows into the photo (`MemoryPrintStage.swift`). The moment is drawn in its own window, which doesn't know about the card.
 
 ## The camera doesn't say that the phone is full
@@ -150,6 +152,18 @@ Found on 29 December 2026 while going through every page. All but the first are 
 - "Report a problem" has no title when it opens from Games.
 - The description of your own drawing is written from the right edge, and the title of the form is cut off ("Beskrivelse av tegnin…"). It takes the alignment from the row it opened from (`MediaAlternativeEditor.swift`). It shows only with extra controls on.
 - If the window changes size while someone draws on a picture, as on an iPhone Duo or in an iPad window, the drawing slides off its place and "Angre" goes grey. The next stroke or "Ferdig" puts it right, and the finished picture is correct (`StoryEditorModel.screenDidChange`).
+
+## Small leftovers on the iPhone Duo
+
+Seen on 29 December 2026 on the simulator with iOS 27.2, where everything new in 1.2.0 was looked at folded and unfolded. The larger faults are fixed. Nobody has tried a real Duo. The video call that lies on its side is in `docs/features/calling.md`.
+
+- The "Noe gikk galt" page in Games slides up under the title at every unfolding (20 of 20). It is iOS's `.defaultScrollAnchor(…, for: .alignment)`. In an empty app two ways held: `.defaultScrollAnchor(.center, for: .sizeChanges)`, or scrolling back to the top when content that fits has moved. Not in the shared `PaeoniaScreenScroll`, because onboarding uses it.
+- Folded, the fields in "Nytt minne" sit 8 points further left than the progress bar and "Lagre". `paeoniaReadableWidth(in:)` centres the column without regard to uneven side margins, and many screens use it. 1.1 has it too.
+- Fold with the keyboard up in the memory title in "Send til", and the title is half hidden behind "Send" until the next letter.
+- Unfolded, Chats and Memories have no title at the top, though Games has. `DailyChallengeView` and `MemoriesScreen` drop it wherever the width is regular, because an iPad's tabs lie over it. The Duo's tabs stand at the side, so `tabBarPlacement == .topBar` would be the right question. 1.1 has it too.
+- During a call, the partner's message lies over the line that says what time it is with them. An ordinary iPhone has room for both. 1.1 has it too.
+- Unfolded, the small call lies over half of a game's top buttons until it is moved.
+- The faces on Us stay away for up to three seconds after a fold while the couple's places are loading, for example without a network (`portraitsStoppedWaiting` starts over). 1.1 hid them for as long as the loading took.
 
 ## A button too high in a sheet after the iPad is turned
 
