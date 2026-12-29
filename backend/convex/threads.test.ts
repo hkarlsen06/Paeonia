@@ -1240,7 +1240,7 @@ describe("the chat list's kept state", () => {
     tick(1);
     await couple.first.as.mutation(api.threads.delete_thread_message, { ...op(), p_message_id: second.message_id });
     const [cursor] = await changesAfter(couple.second);
-    expect(cursor).toMatchObject({ thread_id: first.thread_id, has_unread: true });
+    expect(cursor).toMatchObject({ thread_id: first.thread_id, has_unread: true, last_message_id: first.message_id });
     expect(await badge(couple.second)).toBe(1);
 
     // Hidden and shown again behind the taken back message, the older message waits again.
@@ -1251,6 +1251,10 @@ describe("the chat list's kept state", () => {
     });
     await moderateFirst("hidden");
     expect(await badge(couple.second)).toBe(0);
+    // Nothing is left to show, and the app hides a taken back message.
+    expect((await chatList(couple.second))[0]).toMatchObject({
+      last_message_id: second.message_id, last_message_deleted_at: expect.any(String), last_message_body: null,
+    });
     await moderateFirst("visible");
     expect(await badge(couple.second)).toBe(1);
   });
@@ -1283,7 +1287,10 @@ describe("the chat list's kept state", () => {
     tick(1);
     await couple.first.as.mutation(api.threads.delete_thread_message, { ...op(), p_message_id: reply.message_id });
     [cursor] = await changesAfter(couple.second, cursor);
-    expect(cursor).toMatchObject({ has_unread: false, last_message_body: null });
+    // The message before it is the newest one left.
+    expect(cursor).toMatchObject({
+      has_unread: false, last_message_id: sent.message_id, last_message_body: "hello again", last_message_deleted_at: null,
+    });
     expect(await badge(couple.second)).toBe(0);
 
     // A day before, so the answer itself no longer waits on today's card.

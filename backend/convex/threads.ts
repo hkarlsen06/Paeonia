@@ -906,6 +906,20 @@ export const create_couple_thread_with_message = mutation({
   },
 });
 
+/** How far back a chat's preview looks past messages that were taken back or hidden. */
+const PREVIEW_LIMIT = 50;
+
+/** The newest message still shown in the chat, or the newest of all when none of the last ones is. */
+async function previewMessage(ctx: ReaderCtx, threadId: string): Promise<Doc<"thread_messages"> | null> {
+  const messages = () =>
+    ctx.db.query("thread_messages").withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", threadId)).order("desc");
+  const shows = (message: Doc<"thread_messages">) =>
+    message.deleted_at === undefined && message.moderation_status === "visible";
+  const newest = await messages().first();
+  if (!newest || shows(newest)) return newest;
+  return (await messages().take(PREVIEW_LIMIT)).find(shows) ?? newest;
+}
+
 /** Chats one `get_conversation_threads` page holds. Each costs about ten reads. */
 const THREAD_PAGE_SIZE = 100;
 
@@ -916,7 +930,8 @@ const THREAD_PAGE_SIZE = 100;
  * or closes (`lib/threadSummary.ts`). A deleted chat comes once more with `deleted_at` set, and a
  * question chat that can't be opened, because no day of the question has both answers shown, comes
  * with `available` false. The app keeps what it got and subscribes again from the last row while a
- * page has any. Each row has the newest message for the preview and whether the chat waits for the caller.
+ * page has any. Each row has the newest message still shown, for the preview, and whether the chat
+ * waits for the caller.
  */
 export const get_conversation_threads = readerQuery("threads:get_conversation_threads", {
   args: {
@@ -963,11 +978,7 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
           thread.kind === "story"
             ? ctx.db.query("story_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
             : Promise.resolve(null),
-          ctx.db
-            .query("thread_messages")
-            .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
-            .order("desc")
-            .first(),
+          previewMessage(ctx, thread.id),
           ctx.db
             .query("thread_read_states")
             .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id))
