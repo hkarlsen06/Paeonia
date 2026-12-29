@@ -23,6 +23,8 @@ final class StoryVideoPlayback {
     private var media: Story.DisplayMedia?
     /// The ready video's picture size, for `MediaFit`.
     private(set) var videoSize = CGSize.zero
+    /// Nil while the video is not meant to play, as when a finger holds the story.
+    private(set) var standstill: VideoStandstill?
 
     @ObservationIgnored private var wantsPlaying = false
     @ObservationIgnored private var itemObservers: [any NSObjectProtocol] = []
@@ -167,9 +169,11 @@ final class StoryVideoPlayback {
 
     private func applyPlaying() {
         guard wantsPlaying, case .ready = phase else {
+            standstill = nil
             player.pause()
             return
         }
+        if standstill == nil { standstill = VideoStandstill(of: player) }
         player.isMuted = PaeoniaAudioSession.isCallActive
         PaeoniaAudioSession.useAmbient()
         player.play()
@@ -177,6 +181,7 @@ final class StoryVideoPlayback {
 
     private func clearItem() {
         loadTask?.cancel()
+        standstill = nil
         player.pause()
         for observer in itemObservers { NotificationCenter.default.removeObserver(observer) }
         itemObservers = []

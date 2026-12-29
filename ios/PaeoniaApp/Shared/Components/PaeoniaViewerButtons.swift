@@ -54,3 +54,32 @@ struct PaeoniaViewerSaveButton: View {
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
+
+/// Comes over a video without controls when iOS has paused it, and plays it on from there.
+struct VideoPlayOnButton: View {
+    /// Nil while the video is not meant to play.
+    let standstill: VideoStandstill?
+    let action: () -> Void
+
+    private var isShown: Bool { standstill?.isStill == true }
+
+    var body: some View {
+        ZStack {
+            if isShown {
+                Button(action: action) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                // The tint keeps the white readable on a light picture.
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(
+                    face: 72, glass: .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
+                ))
+                .accessibilityLabel(Text(.videoViewerPlay))
+                .accessibilityIdentifier("video.playOn")
+                .transition(.opacity)
+            }
+        }
+        .animation(PaeoniaMotion.stateChange, value: isShown)
+    }
+}

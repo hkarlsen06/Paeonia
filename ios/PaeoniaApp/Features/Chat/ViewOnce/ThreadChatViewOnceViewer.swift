@@ -29,6 +29,7 @@ struct ThreadChatViewOnceViewer: View {
     @State private var player = AVQueuePlayer()
     @State private var looper: AVPlayerLooper?
     @State private var interruptionEnd: InterruptionEnd?
+    @State private var standstill: VideoStandstill?
     /// The viewer's own copy of the video, so a cache cleanup while it plays can't stop it.
     @State private var videoCopy: URL?
     @State private var isSaving = false
@@ -75,6 +76,7 @@ struct ThreadChatViewOnceViewer: View {
         ZStack {
             tapArea
             media
+                .overlay { VideoPlayOnButton(standstill: standstill) { player.play() } }
                 // The picture fits above Save to chat, so the button never covers it.
                 .padding(.bottom, reveal.isShowing ? PaeoniaSpacing.compactButtonHeight : 0)
                 .scaleEffect(1 - min(dragOffset / 1_000, 0.15))
@@ -97,6 +99,7 @@ struct ThreadChatViewOnceViewer: View {
         .onChange(of: isSceneCaptured) { reveal.update(sight, isCaptured: isSceneCaptured) }
         .onChange(of: reveal.isPlaying) { _, isPlaying in
             guard case .video = picture else { return }
+            standstill = isPlaying ? VideoStandstill(of: player) : nil
             if isPlaying { player.play() } else { player.pause() }
             interruptionEnd = isPlaying ? InterruptionEnd { [player] in player.play() } : nil
         }
@@ -330,8 +333,15 @@ extension ThreadChatViewOnceViewer {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
     }
 
-    /// A zoomed picture goes back to its place first.
+    /// A zoomed picture goes back to its place first. A video that iOS paused plays on, because closing it
+    /// drops it for good.
     private func tapped() {
-        if isZoomed { zoomControls.fit() } else { close() }
+        if isZoomed {
+            zoomControls.fit()
+        } else if standstill?.isStill == true {
+            player.play()
+        } else {
+            close()
+        }
     }
 }

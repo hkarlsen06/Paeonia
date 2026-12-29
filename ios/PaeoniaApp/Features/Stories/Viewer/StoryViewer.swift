@@ -346,6 +346,8 @@ extension StoryViewer {
             // The picture takes the touches that zoom it, so the story's gesture follows them there too.
             // A failed photo can be retried without moving on.
             .simultaneousGesture(touchGesture, including: isMediaShown ? .all : .subviews)
+            // Beside the picture, not in it, so a tap on it doesn't move on to the next story too.
+            VideoPlayOnButton(standstill: videoPlayback.standstill) { videoPlayback.setPlaying(true) }
             overlay(for: story)
                 .opacity(chromeOpacity)
         }
