@@ -220,6 +220,57 @@ struct BackgroundUploadTests {
         #expect(phone.carrier.began.count == 1)
     }
 
+    /// iOS waits ever longer after each break. The phone may lose its connection and be locked right after, so iOS
+    /// has the file all the time, and the new try waits for no answer from the server.
+    @Test func aFileThatStandsStillStartsOverWithoutAGap() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let text = try await phone.sendText()
+        try await phone.push()
+        phone.server.failsReservations = true
+
+        for _ in 1...2 { phone.carrier.standStill(try #require(phone.carrier.began.last), sent: 1_000) }
+        try await phone.push()
+
+        #expect(phone.transfers.isUnderway(film))
+        #expect(Set(phone.carrier.began.map(\.attempt)).count == 3)
+        #expect(Set(phone.carrier.began.map(\.asset)).count == 1)
+        #expect(Set(phone.carrier.addresses).count == 1)
+        #expect(phone.server.requestLabels == ["mutation media:create_pending_media_upload"])
+
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [film, text])
+    }
+
+    /// The address is an hour old at the most, and a new transfer doesn't make it younger.
+    @Test func anAddressThatRanOutIsNobodysFailedTry() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        phone.clock.advance(by: 55 * 60)
+        phone.carrier.standStill(try #require(phone.carrier.began.last), sent: 0)
+        phone.clock.advance(by: 5)
+        phone.carrier.finish(film, .refused(status: 401, body: ""))
+        try await phone.push()
+
+        #expect(try await phone.queued(film)?.timedOutAttempts == 0)
+        #expect(try await phone.queued(film)?.lastFailureKind == .uploading)
+        #expect(phone.carrier.began.count == 3)
+    }
+
+    @Test func startingOverStopsAtTheDataLimit() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        for _ in 1...10 where phone.transfers.isUnderway(film) {
+            phone.carrier.standStill(try #require(phone.carrier.began.last), sent: 20_000_000)
+        }
+        #expect(phone.carrier.began.count == 4)
+        try await phone.push()
+        #expect(await phone.shownDeliveries() == [.failed])
+    }
+
     /// The server counts the hour from the first reservation, also when the file started again later.
     @Test func aFileThatArrivedAfterItsReservationRanOutIsStillTakenIn() async throws {
         let phone = try Phone()
@@ -531,11 +582,18 @@ private nonisolated final class DraftsThatWatch: DailyAnswerMediaDraftStoring {
 
 struct UploadPaceTests {
     private let start = Date()
+    private let film = UUID()
 
-    /// Asks every ten seconds from `from` to `to`.
-    private func firstStandstill(_ pace: inout UploadPace, sent: Int64, from: Int, to: Int) -> Int? {
+    /// Asks every ten seconds from `from` to `to`, and tells when the film should start over.
+    private func firstStandstill(
+        _ pace: inout UploadPace, sent: Int64, from: Int, to: Int, isOffline: Bool = false,
+        besides others: (Int) -> [UUID: UploadPace.Transfer] = { _ in [:] }
+    ) -> Int? {
         stride(from: from, through: to, by: 10).first { second in
-            pace.isStill(after: sent, of: 1_000, at: start.addingTimeInterval(TimeInterval(second)))
+            let transfers = others(second).merging([film: .init(sent: sent, size: 1_000)]) { $1 }
+            return pace.standstills(
+                in: transfers, isOffline: isOffline, at: start.addingTimeInterval(TimeInterval(second))
+            ).contains(film)
         }
     }
 
@@ -545,10 +603,27 @@ struct UploadPaceTests {
         #expect(firstStandstill(&pace, sent: 400, from: 60, to: 300) == 120)
     }
 
-    /// A slow connection still has to take the last bytes, and starting over would never end.
+    /// A slow connection still has to take the last bytes.
     @Test func aFileThatOnlyWaitsForItsAnswerGetsLonger() {
         var pace = UploadPace()
-        #expect(firstStandstill(&pace, sent: 1_000, from: 0, to: 300) == 180)
+        #expect(firstStandstill(&pace, sent: 1_000, from: 0, to: 600) == 300)
+    }
+
+    /// Without this, a file on a connection that is only slow would start over for ever.
+    @Test func eachNewStartWaitsLonger() {
+        var pace = UploadPace()
+        #expect(firstStandstill(&pace, sent: 0, from: 0, to: 600) == 60)
+        #expect(firstStandstill(&pace, sent: 1, from: 70, to: 600) == 190)
+        #expect(firstStandstill(&pace, sent: 0, from: 200, to: 600) == 440)
+    }
+
+    /// Ten photos behind a film wait for their turn with iOS.
+    @Test func aFileThatWaitsForItsTurnDoesNotStandStill() {
+        var pace = UploadPace()
+        let other = UUID()
+        #expect(firstStandstill(&pace, sent: 0, from: 0, to: 900) {
+            [other: .init(sent: Int64($0 / 30), size: 90_000)]
+        } == nil)
     }
 
     /// iOS may have sent it all along.
@@ -556,6 +631,12 @@ struct UploadPaceTests {
         var pace = UploadPace()
         #expect(firstStandstill(&pace, sent: 400, from: 0, to: 20) == nil)
         #expect(firstStandstill(&pace, sent: 400, from: 600, to: 900) == 660)
+    }
+
+    @Test func timeWithoutAConnectionDoesNotCount() {
+        var pace = UploadPace()
+        #expect(firstStandstill(&pace, sent: 400, from: 0, to: 600, isOffline: true) == nil)
+        #expect(firstStandstill(&pace, sent: 400, from: 610, to: 900) == 660)
     }
 }
 
@@ -794,8 +875,10 @@ private nonisolated final class UploadClock: Sendable {
 private nonisolated final class Carrier: UploadCarrying {
     private struct State {
         var ended: (@Sendable (UploadTicket, UploadOutcome, Int64) -> Void)?
+        var stoodStill: (@Sendable (UploadTicket, URL) -> Void)?
         var began: [UploadTicket] = []
         var files: [URL] = []
+        var addresses: [URL] = []
         var cancelled: Set<UUID> = []
         var answersAtOnce = false
         var whenBegun: (@Sendable () -> Void)?
@@ -812,6 +895,7 @@ private nonisolated final class Carrier: UploadCarrying {
 
     var began: [UploadTicket] { state.withLock(\.began) }
     var files: [URL] { state.withLock(\.files) }
+    var addresses: [URL] { state.withLock(\.addresses) }
     var cancelled: Set<UUID> { state.withLock(\.cancelled) }
     var answersAtOnce: Bool {
         get { state.withLock(\.answersAtOnce) }
@@ -840,14 +924,26 @@ private nonisolated final class Carrier: UploadCarrying {
         state.withLock(\.ended)?(ticket, outcome, 0)
     }
 
-    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void) {
-        state.withLock { $0.ended = ended }
+    /// iOS doesn't get on with this one, which had sent `sent` bytes.
+    func standStill(_ ticket: UploadTicket, sent: Int64) {
+        let state = state.withLock(\.self)
+        guard let index = state.began.firstIndex(of: ticket) else { return }
+        state.stoodStill?(ticket, state.addresses[index])
+        state.ended?(ticket, .lost(URLError.Code.cancelled.rawValue), sent)
     }
 
-    func begin(_ file: URL, to _: URL, ticket: UploadTicket) {
+    func connect(
+        _ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void,
+        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Void
+    ) {
+        state.withLock { ($0.ended, $0.stoodStill) = (ended, stoodStill) }
+    }
+
+    func begin(_ file: URL, to address: URL, ticket: UploadTicket) {
         let (ended, whenBegun) = state.withLock { state in
             state.began.append(ticket)
             state.files.append(file)
+            state.addresses.append(address)
             return (state.answersAtOnce ? state.ended : nil, state.whenBegun)
         }
         whenBegun?()

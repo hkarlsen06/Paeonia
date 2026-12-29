@@ -21,6 +21,7 @@ final class MediaUploadStub: @unchecked Sendable {
     private var reserve: [String: Any] = [:]
     private var finalize: [String: Any] = [:]
     private var uploadsFail = false
+    private var reservationsFail = false
     private var finalizationAttempts: [Data] = []
     private var lostFinalReply: (@Sendable () -> Void)?
     private var finalizedReservation = false
@@ -65,6 +66,12 @@ final class MediaUploadStub: @unchecked Sendable {
     var failsUploads: Bool {
         get { lock.withLock { uploadsFail } }
         set { lock.withLock { uploadsFail = newValue } }
+    }
+
+    /// While set, every reservation fails as if the connection dropped.
+    var failsReservations: Bool {
+        get { lock.withLock { reservationsFail } }
+        set { lock.withLock { reservationsFail = newValue } }
     }
 
     convenience init(widgetResponse: (@Sendable (String, [String: Any]) -> Data?)? = nil) throws {
@@ -164,6 +171,7 @@ final class MediaUploadStub: @unchecked Sendable {
             return widgetResponse(path, args)
         }
 
+        if failsReservations, path == "media:create_pending_media_upload" { return nil }
         return reply(for: path, args: args)
     }
 

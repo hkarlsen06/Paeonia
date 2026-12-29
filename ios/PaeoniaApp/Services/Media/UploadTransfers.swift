@@ -35,7 +35,12 @@ nonisolated enum UploadOutcome: Codable, Equatable, Sendable {
 nonisolated protocol UploadCarrying: Sendable {
     /// Tells `ended` about every transfer that ends, except the ones it was asked to cancel, and how many bytes
     /// it sent. iOS starts a file over by itself when the connection breaks off, so that can be more than the file.
-    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void)
+    ///
+    /// Before it ends one that iOS doesn't get on with, it tells `stoodStill` the address that one had.
+    func connect(
+        _ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void,
+        stoodStill: @escaping @Sendable (UploadTicket, URL) -> Void
+    )
     func begin(_ file: URL, to address: URL, ticket: UploadTicket)
     /// Some files go only as long as the app is awake.
     var isHurrying: Bool { get }
@@ -88,8 +93,10 @@ nonisolated final class UploadTransfers: Sendable {
     }
 
     private struct Note: Codable {
-        let ticket: UploadTicket
-        let startedAt: Date
+        var ticket: UploadTicket
+        var startedAt: Date
+        /// When the server gave the address, if a transfer before this one had it already.
+        var addressedAt: Date?
         let size: Int64
         /// Over every try to send this file, for its data limit.
         var sent: Int64
@@ -134,7 +141,11 @@ nonisolated final class UploadTransfers: Sendable {
         self.directory = directory
         self.carrier = carrier
         self.now = now
-        carrier.connect { [weak self] in self?.ended($0, $1, sent: $2) }
+        carrier.connect { [weak self] in
+            self?.ended($0, $1, sent: $2)
+        } stoodStill: { [weak self] in
+            self?.startOver($0, at: $1)
+        }
     }
 
     // MARK: - For a send
@@ -354,12 +365,40 @@ nonisolated struct OutgoingFiles: OutgoingFilesClearing {
 // MARK: - Notes
 
 nonisolated extension UploadTransfers {
+    /// Gives iOS the file again before the old transfer ends, so there is always one, also when the person locks the
+    /// phone right after. The address still works, so this needs no answer from the server and uses up no new one.
+    /// If it has run out, the server says so when there is a connection, and the queue asks for another.
+    ///
+    /// A file that has used up its data ends with the old transfer.
+    private func startOver(_ ticket: UploadTicket, at address: URL) {
+        let isReplaced = state.withLock { state in
+            guard state.live[ticket.asset] == ticket, var note = read(asset: ticket.asset, owner: ticket.owner),
+                  note.ticket == ticket, note.outcome == nil, !note.isSpent else { return false }
+            note.ticket.attempt = UUID()
+            note.addressedAt = note.addressedAt ?? note.startedAt
+            note.startedAt = now()
+            guard (try? write(note)) != nil else { return false }
+            state.live[ticket.asset] = note.ticket
+            let folder = EncryptedMediaUploadStore.folder(in: directory, owner: ticket.owner, id: ticket.asset)
+            carrier.begin(folder.appending(path: "ciphertext"), to: address, ticket: note.ticket)
+            return true
+        }
+        Self.logger.notice("Upload stood still, new transfer: \(isReplaced, privacy: .public)")
+    }
+
     private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome, sent: Int64) {
         let seconds: TimeInterval? = state.withLock { state in
-            // A transfer from before a new try, or one whose file is gone, has nothing to tell. iOS can still tell that
-            // a file arrived after `reconnect` gave it up for lost.
-            guard var note = read(asset: ticket.asset, owner: ticket.owner), note.ticket == ticket,
-                  note.outcome == nil || (note.isLost && outcome.isStored) else {
+            var note = read(asset: ticket.asset, owner: ticket.owner)
+            // What a transfer from before a new one sent still counts, and nothing else about it.
+            if let latest = note?.ticket, latest != ticket, latest.operation == ticket.operation,
+               latest.sha256 == ticket.sha256 {
+                note?.sent += sent
+                if let note { try? write(note) }
+                return nil
+            }
+            // One whose file is gone has nothing to tell. iOS can still tell that a file arrived after `reconnect`
+            // gave it up for lost.
+            guard var note, note.ticket == ticket, note.outcome == nil || (note.isLost && outcome.isStored) else {
                 if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
                 return nil
             }
@@ -403,13 +442,15 @@ nonisolated extension UploadTransfers {
 
     /// What to tell the queue, or nil when the file simply goes again.
     private func failure(_ outcome: UploadOutcome, of note: Note) -> (any Error)? {
-        let lasted = (note.endedAt ?? now()).timeIntervalSince(note.startedAt)
+        let end = note.endedAt ?? now()
+        let lasted = end.timeIntervalSince(note.startedAt)
         switch outcome {
         case .stored:
             return nil
         case let .refused(status, body):
             // The address runs out while the file waits for a connection. That is nobody's failed try.
-            if (400..<404).contains(status), lasted > Self.addressLifetime { return nil }
+            let age = end.timeIntervalSince(note.addressedAt ?? note.startedAt)
+            if (400..<404).contains(status), age > Self.addressLifetime { return nil }
             if lasted >= Self.shortestCut, status == 408 || status >= 500 { return UploadCutShort() }
             return PaeoniaConvexError.http(status: status, body: body)
         case let .lost(code):
