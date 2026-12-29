@@ -13,6 +13,8 @@ protocol PendingSyncOperationPersisting: Actor {
         now: Date
     ) async throws -> [PendingSyncOperationSnapshot]
     func nextPendingOperationDate(ownerUserID: UUID, now: Date) async throws -> Date?
+    /// The same, without the retry dates of writes that something else than the clock starts.
+    func nextPendingOperationDate(ownerUserID: UUID, now: Date, besides waiting: Set<UUID>) async throws -> Date?
 
     /// Operations of a kind that haven't finished yet — queued, sending, retrying, or
     /// waiting to retry. Used to show a "still sending" state that survives relaunch.
@@ -76,6 +78,11 @@ protocol PendingSyncOperationPersisting: Actor {
 extension PendingSyncOperationPersisting {
     /// Test and preview stores that no "Try again" reaches keep every delay.
     func endRetryDelay(clientOperationID _: UUID) throws {}
+
+    /// Test and preview stores where nothing waits.
+    func nextPendingOperationDate(ownerUserID: UUID, now: Date, besides _: Set<UUID>) async throws -> Date? {
+        try await nextPendingOperationDate(ownerUserID: ownerUserID, now: now)
+    }
 
     /// Test and preview stores have no save that takes them together.
     func enqueue(_ requests: [PendingSyncOperationRequest]) async throws {
@@ -234,6 +241,10 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     }
 
     func nextPendingOperationDate(ownerUserID: UUID, now: Date) throws -> Date? {
+        try nextPendingOperationDate(ownerUserID: ownerUserID, now: now, besides: [])
+    }
+
+    func nextPendingOperationDate(ownerUserID: UUID, now: Date, besides waiting: Set<UUID>) throws -> Date? {
         let context = ModelContext(container)
         let retrying = SyncPendingOperationStatus.retrying.rawValue
         let failedRetryable = SyncPendingOperationStatus.failedRetryable.rawValue
@@ -246,7 +257,10 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
 
         // The end of its upload starts the run for an uploading write, not the clock.
         return try context.fetch(descriptor)
-            .filter { $0.status == .retrying || $0.lastFailureKind != .uploading }
+            .filter { operation in
+                operation.status == .retrying
+                    || (operation.lastFailureKind != .uploading && !waiting.contains(operation.clientOperationID))
+            }
             .map { operation in
                 operation.status == .retrying ? now : operation.nextRetryAt ?? now
             }

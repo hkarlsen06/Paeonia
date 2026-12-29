@@ -295,7 +295,8 @@ extension PaeoniaSyncService {
         var retryDates: [Date] = []
         if let nextRetryAt = try? await pendingOperationStore.nextPendingOperationDate(
             ownerUserID: session.userID,
-            now: now
+            now: now,
+            besides: transfers?.waiting ?? []
         ) {
             retryDates.append(nextRetryAt)
         }

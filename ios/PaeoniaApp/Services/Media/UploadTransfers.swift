@@ -107,6 +107,7 @@ nonisolated final class UploadTransfers: Sendable {
         var reservations: [UUID: (value: MediaUploadReservation, madeAt: Date)] = [:]
         var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
         var endings = 0
+        var waiting: Set<UUID> = []
         var restoring: Task<Void, Never>?
         /// Moves on when everything stops, so a send that started before can't begin a transfer after.
         var era = 0
@@ -212,6 +213,13 @@ nonisolated final class UploadTransfers: Sendable {
 
     /// Grows with every element of `ends`.
     var endings: Int { state.withLock(\.endings) }
+
+    /// The writes that the queue's last run held back, for their own files or for an earlier write. What ends the
+    /// wait starts the next run, and a retry date that has passed would only start empty ones until then.
+    var waiting: Set<UUID> {
+        get { state.withLock(\.waiting) }
+        set { state.withLock { $0.waiting = newValue } }
+    }
 
     /// Whether staying awake helps.
     var isHurrying: Bool { carrier.isHurrying }

@@ -294,6 +294,42 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [photos])
         #expect(phone.transfers.hasRoom(owner: phone.server.ownerUserID))
     }
+
+    /// What ends the wait starts the next run. A retry date that has passed would start one empty run after another
+    /// for as long as the upload takes.
+    @Test(arguments: Wait.allCases)
+    fileprivate func aMessageThatWaitsStartsNoEmptyRuns(_ wait: Wait) async throws {
+        let phone = try Phone(
+            retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 30), isOffline: wait == .behindAnOfflineFilm
+        )
+        let runs = RecordingSyncStream(streamKey: .memories)
+        let service = phone.service(besides: runs)
+        await service.configure(session: phone.session)
+        let earlier = try await wait == .behindItsOwnPhoto ? phone.sendPhotos(2) : phone.sendVoice()
+        if wait != .behindItsOwnPhoto {
+            let text = try await phone.sendText()
+            if wait != .neverTried { try await phone.fail(text, URLError(.badServerResponse), retryAt: Date()) }
+        }
+        await service.start()
+        try await Task.sleep(for: .milliseconds(500))
+        if wait == .behindItsOwnPhoto {
+            phone.carrier.finish(try #require(phone.carrier.began.first), .refused(status: 500, body: ""))
+            try await Task.sleep(for: .milliseconds(500))
+            try await phone.outbox.endRetryDelay(clientOperationID: earlier)
+            await service.scheduleSync(reason: .localChange)
+            try await Task.sleep(for: .milliseconds(500))
+        }
+
+        let before = await runs.events.count
+        try await Task.sleep(for: .seconds(1))
+        let after = await runs.events.count
+        #expect(before > 0)
+        #expect(after == before)
+        #expect(await phone.gateway.arrived.isEmpty)
+        #expect(phone.transfers.isUnderway(earlier) == (wait != .behindAnOfflineFilm))
+        await service.stop()
+    }
+
     /// Sign-out waits a few seconds for what can still go.
     @Test func signingOutWaitsForAFileThatIsAlmostThere() async throws {
         let phone = try Phone()
@@ -307,6 +343,10 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [film])
         await service.stop()
     }
+}
+
+private enum Wait: CaseIterable {
+    case neverTried, failedBefore, behindAnOfflineFilm, behindItsOwnPhoto
 }
 
 /// One phone with its outbox and what lies on its disk.
@@ -326,17 +366,21 @@ private struct Phone {
     private let uploads: LiveDailyAnswerMediaUploadService
     private let clientID = UUID()
 
-    init() throws {
+    init(
+        retryPolicy: PendingSyncOperationRetryPolicy = .init(baseDelaySeconds: 0), isOffline: Bool = false
+    ) throws {
         try self.init(
             server: MediaUploadStub(), gateway: ChatTestGateway(threadID: UUID(), messageID: UUID()),
             local: PaeoniaLocalStore(inMemory: true), clock: UploadClock(), carrier: Carrier(),
-            directory: URL.temporaryDirectory.appending(path: UUID().uuidString)
+            directory: URL.temporaryDirectory.appending(path: UUID().uuidString), retryPolicy: retryPolicy,
+            isOffline: isOffline
         )
     }
 
     private init(
         server: MediaUploadStub, gateway: ChatTestGateway, local: PaeoniaLocalStore, clock: UploadClock,
-        carrier: Carrier, directory: URL
+        carrier: Carrier, directory: URL, retryPolicy: PendingSyncOperationRetryPolicy = .init(baseDelaySeconds: 0),
+        isOffline: Bool = false
     ) throws {
         self.server = server
         self.gateway = gateway
@@ -360,7 +404,8 @@ private struct Phone {
             ],
             access: PendingSyncAccess { try alice.requireOnlineIdentity() },
             transfers: transfers,
-            retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 0),
+            retryPolicy: retryPolicy,
+            isOffline: { isOffline },
             reloadWidgets: { _ in }
         )
     }
@@ -379,9 +424,9 @@ private struct Phone {
         ))
     }
 
-    func service() -> PaeoniaSyncService {
+    func service(besides others: any SyncStream...) -> PaeoniaSyncService {
         PaeoniaSyncService(
-            streams: [drain], stateStore: InMemorySyncStateRepository(), pendingOperationStore: outbox,
+            streams: [drain] + others, stateStore: InMemorySyncStateRepository(), pendingOperationStore: outbox,
             localPrivacyPurger: NoOpLocalPrivacyPurger(), networkPaths: { AsyncStream { _ in } }, transfers: transfers
         )
     }
@@ -389,6 +434,14 @@ private struct Phone {
     func queued(_ id: UUID) async throws -> PendingSyncOperationSnapshot? {
         try await outbox.unfinished(ownerUserID: server.ownerUserID, kind: .sendThreadMessage)
             .first { $0.operation.id == id }
+    }
+
+    /// Leaves the write as a send that failed does.
+    func fail(_ id: UUID, _ error: any Error, retryAt date: Date) async throws {
+        try await outbox.markSending(clientOperationID: id, at: Date())
+        try await outbox.markRetryableFailure(
+            clientOperationID: id, failure: PendingSyncFailure(error), nextRetryAt: date, at: Date()
+        )
     }
 
     /// Leaves the write as a send that was cancelled halfway does.
@@ -522,6 +575,10 @@ private nonisolated final class Carrier: UploadCarrying {
         let (tickets, ended) = state.withLock { ($0.began, $0.ended) }
         let newest = Dictionary(tickets.filter { $0.operation == operation }.map { ($0.asset, $0) }) { $1 }
         for ticket in newest.values { ended?(ticket, outcome, sent) }
+    }
+
+    func finish(_ ticket: UploadTicket, _ outcome: UploadOutcome) {
+        state.withLock(\.ended)?(ticket, outcome, 0)
     }
 
     func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void) {

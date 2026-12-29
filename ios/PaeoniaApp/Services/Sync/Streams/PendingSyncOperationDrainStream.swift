@@ -122,6 +122,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
 
         var seen = Set<UUID>()
         var held = Set<UUID>()
+        defer { transfers?.waiting = held }
         var unsupportedKind: String?
         var isNetworkDown = false
         var endBackgroundTime: (@Sendable () async -> Void)?
