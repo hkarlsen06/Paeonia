@@ -365,6 +365,13 @@ extension DailyChallengeScreen {
                     }
                     .buttonStyle(PaeoniaPrimaryButtonStyle())
                 }
+                .task {
+                    for await _ in NetworkReconnectSignal.shared.reconnects() {
+                        // Its own task, because this view and its task go as soon as the loading starts.
+                        Task { await historyViewModel.load() }
+                        return
+                    }
+                }
             case .empty, .content:
                 EmptyView()
             }
