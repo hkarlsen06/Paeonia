@@ -4,8 +4,8 @@ import Foundation
 ///
 /// iOS starts an app when a background download that its extension began is done. While the extension still runs,
 /// iOS tells that instead, so there are several downloads, each later than the one before, and the app stops the
-/// rest once it has the parcel. A download is our own server's version number, a few bytes with nothing about
-/// the person in them.
+/// rest once it has the parcel. A download is our own server's version number, a few bytes. The server sees the
+/// phone's address and the time, as with every request, and neither who it is nor that something was shared.
 nonisolated enum ShareWake {
     /// Begins the name of every download.
     static let prefix = "no.paeonia.app.share-wake."
@@ -14,9 +14,13 @@ nonisolated enum ShareWake {
 
     static func request(for parcel: UUID) {
         guard let url = URL(string: "https://api.paeonia.no/version") else { return }
+        var request = URLRequest(url: url)
+        // iOS would tell the name of the share menu's process and the person's languages.
+        request.setValue("Paeonia", forHTTPHeaderField: "User-Agent")
+        request.setValue("*", forHTTPHeaderField: "Accept-Language")
         for (index, delay) in delays.enumerated() {
             let session = session(name(parcel, index))
-            let task = session.downloadTask(with: url)
+            let task = session.downloadTask(with: request)
             task.earliestBeginDate = .now.addingTimeInterval(delay)
             task.countOfBytesClientExpectsToSend = 300
             task.countOfBytesClientExpectsToReceive = 1_000
@@ -25,7 +29,7 @@ nonisolated enum ShareWake {
         }
     }
 
-    /// The app has the parcel.
+    /// The app has the parcel, or the person signed out or left the couple.
     static func cancel(for parcel: UUID) {
         for index in delays.indices { end(name(parcel, index)) }
     }

@@ -6,6 +6,7 @@ nonisolated struct ShareMenuStore: Sendable {
     let folder: ShareFolder?
     var key = ShareKey.item
     var door = ShareKeychainItem.door
+    var stopWaking: @Sendable (UUID) -> Void = { ShareWake.cancel(for: $0) }
 
     static let live = ShareMenuStore(folder: .shared)
 
@@ -57,6 +58,9 @@ nonisolated struct ShareMenuStore: Sendable {
 
     /// The key goes first. Without it, whatever is left can't be read.
     func removeAll() throws {
+        // The folder is what tells which ones wait.
+        let waiting = folder?.readyParcels().map(\.parcel) ?? []
+        defer { waiting.forEach(stopWaking) }
         try all([{ try key.remove() }, { try door.remove() }, { try folder?.removeAll() }])
     }
 

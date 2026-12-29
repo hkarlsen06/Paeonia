@@ -84,9 +84,12 @@ nonisolated struct ShareFolder: Sendable {
         (try? String(contentsOf: doorFile, encoding: .utf8)).flatMap(UUID.init(uuidString:))
     }
 
+    /// Readable from the first unlock after a restart, so a phone that locks while the menu seals doesn't look like
+    /// one where nobody is signed in. It holds a random id and nothing else.
     func open(_ door: UUID) throws {
         try createRoot()
-        try Data(door.uuidString.utf8).write(to: doorFile, options: [.atomic, .completeFileProtection])
+        try Data(door.uuidString.utf8)
+            .write(to: doorFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     /// Nothing more can be shared. What waits already stays.
