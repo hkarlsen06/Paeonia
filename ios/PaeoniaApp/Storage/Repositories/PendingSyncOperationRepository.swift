@@ -152,16 +152,16 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     nonisolated static func save(_ requests: [PendingSyncOperationRequest], in context: ModelContext) throws {
         try admitted(requests[...]) {
             for request in requests where try fetchOperation(id: request.operation.id, in: context) == nil {
-                context.insert(
-                    LocalPendingSyncOperation(
-                        ownerUserID: request.ownerUserID,
-                        operation: request.operation,
-                        operationKind: request.operationKind,
-                        idempotencyScope: try storedScope(of: request, in: context),
-                        requestHash: request.requestHash,
-                        requestData: request.requestData
-                    )
+                let operation = LocalPendingSyncOperation(
+                    ownerUserID: request.ownerUserID,
+                    operation: request.operation,
+                    operationKind: request.operationKind,
+                    idempotencyScope: try storedScope(of: request, in: context),
+                    requestHash: request.requestHash,
+                    requestData: request.requestData
                 )
+                operation.waitedForSubscription = request.waitedForSubscription
+                context.insert(operation)
             }
             for request in requests {
                 for id in request.replacing {

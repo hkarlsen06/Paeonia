@@ -13,6 +13,8 @@ nonisolated struct PendingSyncOperationRequest: Equatable, Sendable {
     var replacing: Set<UUID> = []
     /// Queued writes this one changes, with their new request data. They change in the same save.
     var changing: [UUID: Data] = [:]
+    /// It waited through a lapse before it came to the queue, in the share menu's folder (`hasMissedItsDay`).
+    var waitedForSubscription = false
 
     init(
         ownerUserID: UUID,

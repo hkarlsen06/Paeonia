@@ -62,7 +62,7 @@ struct CameraSending {
 
     private func show(_ saved: CameraSender.Saved, of account: CameraSender.Account) async {
         if !saved.messages.isEmpty { LocalStoreChanges.post(.threadChat, ownerUserID: account.userID) }
-        if let story = saved.story {
+        for story in saved.stories {
             await stories.didQueue(story, authorID: account.userID, videoGeneration: saved.videoGeneration)
         }
         if saved.memory != nil { await memories.load() }

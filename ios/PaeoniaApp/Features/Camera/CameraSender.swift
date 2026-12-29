@@ -15,7 +15,7 @@ struct CameraSender {
     /// What was saved, for the screens that show it while it sends.
     struct Saved {
         var messages: [ThreadChatMessage] = []
-        var story: PostStoryOperationPayload?
+        var stories: [PostStoryOperationPayload] = []
         var memory: MemoryRecord?
         /// Read before anything was written, so a purge since then keeps the story's video out of the cache.
         var videoGeneration: UInt64 = 0
@@ -26,15 +26,15 @@ struct CameraSender {
     let chats: any ThreadChatServicing
     let chatCache: any ThreadChatCaching
     let imageCache: (any MemoryMediaImageCacheWriting)?
-    let operationProvider: any SyncClientOperationProviding
+    var operationProvider: any SyncClientOperationProviding
     var unsentPictures = FileThreadChatAttachmentDraftStore.shared
     /// The person still signed in, in the relationship the picture was taken in.
     let currentAccount: () -> Account?
 
-    private enum Failure: Error { case unreadable, ended }
+    enum Failure: Error { case unreadable, ended }
 
     /// Every place's write and copied files, before any of it is saved.
-    private struct Parcel {
+    struct Parcel {
         var requests: [PendingSyncOperationRequest] = []
         var saved = Saved()
         var attachments: [ThreadChatAttachment] = []
@@ -49,7 +49,7 @@ struct CameraSender {
     }
 
     /// The picture and what goes with it to every place.
-    private struct Picture {
+    struct Picture {
         let media: StoryPostMedia
         let words: String
         let accessibilityText: String
@@ -92,21 +92,26 @@ struct CameraSender {
                     try await packMemory(picture, title: choice.savedMemoryTitle(on: now), now: now, into: &parcel)
                 }
             }
-            guard isCurrent(account, picture.token), !Task.isCancelled else { throw Failure.ended }
-            if let memory = parcel.saved.memory {
-                try await memories.saveLocal(memory, sending: parcel.requests, in: outbox)
-            } else {
-                try await outbox.enqueue(parcel.requests)
-            }
+            try await save(parcel, from: account, token: picture.token)
         } catch {
             parcel.deleteFiles()
             return nil
         }
+        return parcel.saved
+    }
+
+    /// Saves every write at once, or none of them.
+    func save(_ parcel: Parcel, from account: Account, token: LocalPrivacyWriteGuard.Token) async throws {
+        guard isCurrent(account, token), !Task.isCancelled else { throw Failure.ended }
+        if let memory = parcel.saved.memory {
+            try await memories.saveLocal(memory, sending: parcel.requests, in: outbox)
+        } else {
+            try await outbox.enqueue(parcel.requests)
+        }
         // From here on it is saved, so nothing may report a failure and invite a second send.
         for message in parcel.saved.messages {
-            await chatCache.append(message, ownerUserID: account.userID, token: picture.token)
+            await chatCache.append(message, ownerUserID: account.userID, token: token)
         }
-        return parcel.saved
     }
 
     private func isCurrent(_ account: Account, _ token: LocalPrivacyWriteGuard.Token) -> Bool {
@@ -115,30 +120,42 @@ struct CameraSender {
 
     // MARK: - Places
 
-    private func packMessage(
+    func packMessage(
         _ picture: Picture, to subject: ThreadChatSubject, viewOnce: Bool, into parcel: inout Parcel
     ) async throws {
-        let account = picture.account
         guard let attachment = await ThreadChatAttachment.fromCamera(
             picture.media, words: picture.words, accessibilityText: picture.accessibilityText
         ) else { throw Failure.unreadable }
         parcel.attachments.append(attachment)
         guard let payload = ThreadChatAttachmentsPayload(sending: [attachment], operations: operationProvider)
         else { throw Failure.unreadable }
+        try await packMessage(
+            "", payload, to: subject, viewOnce: viewOnce, from: picture.account, token: picture.token, into: &parcel)
+    }
+
+    /// One message, with text or attachments.
+    func packMessage(
+        _ body: String, _ attachments: ThreadChatAttachmentsPayload?, to subject: ThreadChatSubject, viewOnce: Bool,
+        from account: Account, token: LocalPrivacyWriteGuard.Token, into parcel: inout Parcel
+    ) async throws {
         let threadID = await chats.cachedThreadSummaries(ownerUserID: account.userID)
             .first { $0.subject == subject && $0.coupleID == account.coupleID }?.threadID
-        let isCreating = await chats.hasPendingThreadCreation(
-            ownerUserID: account.userID, coupleID: account.coupleID, subjectID: subject.id)
+        // Also when an earlier message of the same send makes the chat.
+        var isCreating = parcel.saved.messages.contains { $0.subjectID == subject.id }
+        if !isCreating {
+            isCreating = await chats.hasPendingThreadCreation(
+                ownerUserID: account.userID, coupleID: account.coupleID, subjectID: subject.id)
+        }
         let message = OutgoingChatMessage(
             ownerUserID: account.userID, coupleID: account.coupleID, subject: subject, threadID: threadID,
-            body: "", attachments: payload, createThread: threadID == nil && !isCreating, replyTo: nil,
+            body: body, attachments: attachments, createThread: threadID == nil && !isCreating, replyTo: nil,
             operation: operationProvider.makeOperation(), viewOnce: viewOnce
         )
-        parcel.requests.append(try message.request(privacyToken: picture.token))
+        parcel.requests.append(try message.request(privacyToken: token))
         parcel.saved.messages.append(message.sendingCopy)
     }
 
-    private func packStory(_ picture: Picture, into parcel: inout Parcel) async throws {
+    func packStory(_ picture: Picture, into parcel: inout Parcel) async throws {
         let mediaAssetID = UUID()
         guard let prepared = await StoryQueuedMedia.prepare(picture.media, mediaAssetID: mediaAssetID)
         else { throw Failure.unreadable }
@@ -150,28 +167,36 @@ struct CameraSender {
         parcel.requests.append(try payload.request(
             ownerUserID: picture.account.userID, operation: operationProvider.makeOperation(),
             privacyToken: picture.token))
-        parcel.saved.story = payload
+        parcel.saved.stories.append(payload)
     }
 
     private func packMemory(
         _ picture: Picture, title: String, now: Date, into parcel: inout Parcel
     ) async throws {
-        let account = picture.account
-        let item = try await MemoryDraftMedia.fromCamera(
-            picture.media, words: picture.words, accessibilityText: picture.accessibilityText)
-        if let video = item.video { parcel.videos.append(video.fileURL) }
+        try await packMemory([picture], title: title, day: MemoryTimeline.localDateString(for: now), into: &parcel)
+    }
+
+    /// One memory with every picture, in order.
+    func packMemory(_ pictures: [Picture], title: String, day: String, into parcel: inout Parcel) async throws {
+        guard let account = pictures.first?.account, let token = pictures.first?.token else { return }
+        var items: [MemoryDraftMedia] = []
+        for picture in pictures {
+            let item = try await MemoryDraftMedia.fromCamera(
+                picture.media, words: picture.words, accessibilityText: picture.accessibilityText)
+            if let video = item.video { parcel.videos.append(video.fileURL) }
+            items.append(item)
+        }
         // Its own preparation, so it never touches the picks of a memory form that is open.
         let preparation = MemoryMediaPreparation(imageCache: imageCache, operationProvider: operationProvider)
         guard let prepared = await preparation.prepare(
-            [item], coupleID: account.coupleID, ownerUserID: account.userID, startingSortOrder: 0,
-            token: picture.token
+            items, coupleID: account.coupleID, ownerUserID: account.userID, startingSortOrder: 0, token: token
         ) else { throw Failure.unreadable }
         let creation = try MemoryDataService.creation(
             CreateMemoryOperationPayload(
                 memoryID: UUID(),
                 coupleID: account.coupleID,
                 title: MemoryDataService.validTitle(title),
-                memoryDate: MemoryTimeline.localDateString(for: now),
+                memoryDate: day,
                 noteBody: nil,
                 mediaAssetIDs: prepared.snapshots.map(\.mediaAssetID),
                 optimisticMedia: prepared.snapshots,
@@ -180,7 +205,7 @@ struct CameraSender {
                 callID: nil,
                 uploads: prepared.uploads
             ),
-            ownerUserID: account.userID, operation: operationProvider.makeOperation(), privacyToken: picture.token
+            ownerUserID: account.userID, operation: operationProvider.makeOperation(), privacyToken: token
         )
         parcel.requests.append(creation.request)
         parcel.saved.memory = creation.record

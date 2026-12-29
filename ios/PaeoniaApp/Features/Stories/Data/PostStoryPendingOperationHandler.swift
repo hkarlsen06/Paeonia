@@ -87,6 +87,22 @@ nonisolated struct PostStoryOperationPayload: Codable, Equatable, Sendable {
         )
     }
 
+    /// The person sees their own photo or video from these copies, before and after it uploads.
+    func cacheOwnCopy(
+        in imageCache: (any MemoryMediaImageCacheWriting)?, authorID: UUID, videoGeneration: UInt64
+    ) async {
+        let context = MediaReadContext(.story, parentID: storyID, authorID: authorID)
+        switch upload.local {
+        case let .photo(data, _, _):
+            await imageCache?.cacheImageData(data, for: upload.mediaAssetID, context: context)
+        case .video:
+            if let file = upload.videoFileURL {
+                await VideoFileCache.shared?.store(
+                    file, for: upload.mediaAssetID, context: context, privacyGeneration: videoGeneration)
+            }
+        }
+    }
+
     func sendingStory(by author: UUID) -> Story {
         let isVideo = if case .video = upload.local { true } else { false }
         return Story(

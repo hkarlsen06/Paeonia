@@ -245,7 +245,7 @@ final class ThreadChatAttachmentStaging {
     }
 
     @concurrent
-    private nonisolated static func compressKeepingAnimation(_ data: Data) async throws -> ThreadChatAttachment {
+    nonisolated static func compressKeepingAnimation(_ data: Data) async throws -> ThreadChatAttachment {
         let compressed = try ImageCompressor.compressKeepingAnimation(data)
         let isGIF = compressed.mediaType == "image/gif"
         return ThreadChatAttachment(

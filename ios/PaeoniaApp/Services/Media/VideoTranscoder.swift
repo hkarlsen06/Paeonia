@@ -67,23 +67,13 @@ nonisolated enum VideoTranscoder {
         _ sourceURL: URL, into directory: URL, maxDurationMs: Int, edits: VideoEdits = VideoEdits()
     ) async throws -> PreparedVideo {
         let asset = AVURLAsset(url: sourceURL)
-        var source: SourceVideo
-        do {
-            source = try await SourceVideo(asset, crop: edits.crop, keepsAudio: !edits.removesAudio)
-        } catch {
-            if error is CancellationError { throw error }
-            throw error as? VideoTranscodeError ?? .unreadable
-        }
-        guard source.durationMs <= maxDurationMs + durationToleranceMs else { throw VideoTranscodeError.tooLong }
-        if source.durationMs > maxDurationMs {
-            source.cut(to: maxDurationMs)
-        }
-        try Task.checkCancellation()
-
+        let source = try await source(asset, maxDurationMs: maxDurationMs, edits: edits)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let outputURL = directory.appendingPathComponent("\(UUID().uuidString.lowercased()).mp4")
         do {
-            try await write(source, overlay: edits.overlay, from: asset, to: outputURL)
+            let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+            writer.shouldOptimizeForNetworkUse = true
+            try await write(source, overlay: edits.overlay, from: asset, to: writer)
             let output = AVURLAsset(url: outputURL)
             let duration = try await output.load(.duration)
             let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
@@ -99,6 +89,83 @@ nonisolated enum VideoTranscoder {
             try? FileManager.default.removeItem(at: outputURL)
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
             throw error as? VideoTranscodeError ?? .failed
+        }
+    }
+
+    /// Reads what the transcode needs, and refuses a source that is too long.
+    private static func source(
+        _ asset: AVURLAsset, maxDurationMs: Int, edits: VideoEdits
+    ) async throws -> SourceVideo {
+        var source: SourceVideo
+        do {
+            source = try await SourceVideo(asset, crop: edits.crop, keepsAudio: !edits.removesAudio)
+        } catch {
+            if error is CancellationError { throw error }
+            throw error as? VideoTranscodeError ?? .unreadable
+        }
+        guard source.durationMs <= maxDurationMs + durationToleranceMs else { throw VideoTranscodeError.tooLong }
+        if source.durationMs > maxDurationMs {
+            source.cut(to: maxDurationMs)
+        }
+        try Task.checkCancellation()
+        return source
+    }
+
+    /// Makes the same mp4 without writing it anywhere. `receive` gets it piece by piece, in order, on a queue of
+    /// its own. The share menu seals each piece as it comes, so no readable copy ever lies on the phone.
+    /// `joiningPieces` makes it an ordinary mp4 again.
+    @concurrent
+    static func transcode(
+        _ sourceURL: URL, maxDurationMs: Int, receive: @escaping @Sendable (Data) throws -> Void
+    ) async throws {
+        let asset = AVURLAsset(url: sourceURL)
+        let source = try await source(asset, maxDurationMs: maxDurationMs, edits: VideoEdits())
+        let writer = AVAssetWriter(contentType: .mpeg4Movie)
+        writer.outputFileTypeProfile = .mpeg4AppleHLS
+        writer.preferredOutputSegmentInterval = CMTime(value: 2, timescale: 1)
+        writer.initialSegmentStartTime = .zero
+        let pieces = Pieces(receive: receive)
+        writer.delegate = pieces
+        do {
+            try await write(source, overlay: nil, from: asset, to: writer)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            throw error as? VideoTranscodeError ?? .failed
+        }
+        try pieces.finish()
+    }
+
+    /// An ordinary mp4 from the pieces, with the picture and the sound as they are, so it also works while the
+    /// app is in the background.
+    @concurrent
+    static func joiningPieces(_ file: URL, into directory: URL) async throws -> PreparedVideo {
+        let outputURL = try await copyingTracks(of: AVURLAsset(url: file), into: directory)
+        let video = AVURLAsset(url: outputURL)
+        guard let track = try await video.loadTracks(withMediaType: .video).first else {
+            throw VideoTranscodeError.unreadable
+        }
+        let (size, duration) = (try await track.load(.naturalSize), try await video.load(.duration))
+        let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
+        return PreparedVideo(
+            fileURL: outputURL, width: Int(size.width), height: Int(size.height), durationMs: milliseconds(duration),
+            byteSize: byteSize ?? 0
+        )
+    }
+
+    private static func copyingTracks(of asset: sending AVAsset, into directory: URL) async throws -> URL {
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
+            throw VideoTranscodeError.failed
+        }
+        session.shouldOptimizeForNetworkUse = true
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let outputURL = directory.appendingPathComponent("\(UUID().uuidString.lowercased()).mp4")
+        do {
+            try await session.export(to: outputURL, as: .mp4)
+            return outputURL
+        } catch {
+            try? FileManager.default.removeItem(at: outputURL)
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            throw VideoTranscodeError.failed
         }
     }
 
@@ -121,39 +188,24 @@ nonisolated enum VideoTranscoder {
             if error is CancellationError { throw error }
             throw error as? VideoTranscodeError ?? .unreadable
         }
-        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-            throw VideoTranscodeError.failed
-        }
-        session.shouldOptimizeForNetworkUse = true
-
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let outputURL = directory.appendingPathComponent("\(UUID().uuidString.lowercased()).mp4")
-        do {
-            try await session.export(to: outputURL, as: .mp4)
-            let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
-            return PreparedVideo(
-                fileURL: outputURL,
-                width: video.width,
-                height: video.height,
-                durationMs: video.durationMs,
-                byteSize: byteSize ?? 0
-            )
-        } catch {
-            try? FileManager.default.removeItem(at: outputURL)
-            if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            throw VideoTranscodeError.failed
-        }
+        let outputURL = try await copyingTracks(of: composition, into: directory)
+        let byteSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? Int64
+        return PreparedVideo(
+            fileURL: outputURL,
+            width: video.width,
+            height: video.height,
+            durationMs: video.durationMs,
+            byteSize: byteSize ?? 0
+        )
     }
 
     private static func write(
-        _ source: SourceVideo, overlay: CGImage?, from asset: AVURLAsset, to outputURL: URL
+        _ source: SourceVideo, overlay: CGImage?, from asset: AVURLAsset, to writer: AVAssetWriter
     ) async throws {
         let reader = try AVAssetReader(asset: asset)
         if source.isCut {
             reader.timeRange = CMTimeRange(start: .zero, duration: source.duration)
         }
-        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
-        writer.shouldOptimizeForNetworkUse = true
 
         let videoOutput = AVAssetReaderVideoCompositionOutput(
             videoTracks: [source.videoTrack],
@@ -225,6 +277,33 @@ nonisolated enum VideoTranscoder {
     fileprivate static func milliseconds(_ time: CMTime) -> Int {
         guard time.isNumeric else { return 0 }
         return Int((time.seconds * 1_000).rounded())
+    }
+}
+
+/// Passes the pieces of an mp4 on as the writer makes them. The writer calls it from one queue of its own, one
+/// piece at a time.
+nonisolated private final class Pieces: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
+    private let receive: @Sendable (Data) throws -> Void
+    private let lock = NSLock()
+    private var failure: (any Error)?
+
+    init(receive: @escaping @Sendable (Data) throws -> Void) {
+        self.receive = receive
+    }
+
+    func assetWriter(
+        _ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType,
+        segmentReport: AVAssetSegmentReport?
+    ) {
+        lock.withLock {
+            guard failure == nil else { return }
+            do { try receive(segmentData) } catch { failure = error }
+        }
+    }
+
+    /// Throws the error of a piece that couldn't be kept.
+    func finish() throws {
+        try lock.withLock { if let failure { throw failure } }
     }
 }
 

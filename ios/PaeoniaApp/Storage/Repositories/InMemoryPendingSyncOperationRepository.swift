@@ -19,6 +19,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 nextRetryAt: nil,
                 lastError: nil,
                 completedAt: nil,
+                waitedForSubscription: request.waitedForSubscription,
                 coupleID: request.coupleID
             )
             for id in request.replacing { operations[id] = nil }

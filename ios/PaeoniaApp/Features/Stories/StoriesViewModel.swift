@@ -271,7 +271,7 @@ extension StoriesViewModel {
 
     /// Shows a story the queue holds, from the person's own copy.
     func didQueue(_ payload: PostStoryOperationPayload, authorID: UUID, videoGeneration: UInt64) async {
-        await cacheOwnCopy(of: payload, authorID: authorID, videoGeneration: videoGeneration)
+        await payload.cacheOwnCopy(in: imageCache, authorID: authorID, videoGeneration: videoGeneration)
         await reload()
     }
 
@@ -444,22 +444,6 @@ private extension StoriesViewModel {
             MemoryQueuedUploads.deleteFiles(of: [payload.upload])
             self.error = .postFailed
             return false
-        }
-    }
-
-    /// The person sees their own photo or video from these copies, before and after it uploads.
-    func cacheOwnCopy(of payload: PostStoryOperationPayload, authorID: UUID, videoGeneration: UInt64) async {
-        let upload = payload.upload
-        let context = MediaReadContext(.story, parentID: payload.storyID, authorID: authorID)
-        switch upload.local {
-        case let .photo(data, _, _):
-            await imageCache?.cacheImageData(data, for: upload.mediaAssetID, context: context)
-        case .video:
-            if let file = upload.videoFileURL {
-                await VideoFileCache.shared?.store(
-                    file, for: upload.mediaAssetID, context: context, privacyGeneration: videoGeneration
-                )
-            }
         }
     }
 
