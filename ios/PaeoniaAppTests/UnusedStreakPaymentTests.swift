@@ -88,6 +88,21 @@ extension PurchaseWithoutAccountTests {
         #expect(await shop.hasFinishedAll())
     }
 
+    /// The app starts without a connection, so the payment never reaches the server. Both the connection and the
+    /// subscription are back before the app is closed again.
+    @Test func aPaymentThatNeverLeftThePhoneIsSentWhenTheSubscriptionIsBack() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        shop.server.loseNextAccountToken()
+        try await shop.buyStreak()
+        shop.service.configure(userID: shop.server.account.uuidString)
+        #expect(await waitUntil { shop.server.hasLostAccountToken })
+        #expect(shop.server.asks(Self.redeem) == 0)
+
+        await shop.service.resendWaitingStreakPayment(accessReturned: true)
+        #expect(await shop.hasFinishedAll())
+    }
+
     /// The partner's payment brings the streak back while the buyer still reads that their own waits.
     @Test func aFinalAnswerStaysWhenTheBuyerClosesTheNoticeBeforeIt() async throws {
         let shop = try PurchaseShop()

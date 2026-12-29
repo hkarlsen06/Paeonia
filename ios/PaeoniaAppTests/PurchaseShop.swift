@@ -159,6 +159,7 @@ final class PurchaseServer: @unchecked Sendable {
     private var signedInAs: UUID?
     private var hasAccess = false
     private var isDown = false
+    private var losesNextAccountToken = false
 
     var uploads: [[String: Any]] {
         lock.withLock { calls.filter { $0.path == "access:verify_purchase" }.map(\.args) }
@@ -186,6 +187,15 @@ final class PurchaseServer: @unchecked Sendable {
     /// What the server says about access, and for whom.
     func answerAccess(hasAccess: Bool = false, for account: UUID? = nil, isDown: Bool = false) {
         lock.withLock { (self.hasAccess, signedInAs, self.isDown) = (hasAccess, account, isDown) }
+    }
+
+    /// The next question about the account's token gets no answer, as on a cold start without a connection.
+    func loseNextAccountToken() {
+        lock.withLock { losesNextAccountToken = true }
+    }
+
+    var hasLostAccountToken: Bool {
+        lock.withLock { !losesNextAccountToken }
     }
 
     /// Keeps the answers to `path` until `release()`.
@@ -245,6 +255,10 @@ final class PurchaseServer: @unchecked Sendable {
                 "user_id":"\((signedInAs ?? account).uuidString)","is_entitled":\(hasAccess)}}]}
                 """
             default:
+                guard !losesNextAccountToken else {
+                    losesNextAccountToken = false
+                    return #"{"status":"error","errorMessage":"down"}"#
+                }
                 return #"{"status":"success","value":"\#(token)"}"#
             }
         }

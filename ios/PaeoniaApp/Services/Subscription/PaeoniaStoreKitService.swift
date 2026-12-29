@@ -312,8 +312,9 @@ extension PaeoniaStoreKitService {
     /// Sends a payment again that can still count. `accessReturned` sends it at once. Without it, the last try
     /// must be ten minutes old, because the server counts these with the subscription purchases.
     func resendWaitingStreakPayment(accessReturned: Bool) async {
-        guard let streakPaymentWaitedAt,
-              accessReturned || streakPaymentWaitedAt < .now.addingTimeInterval(-600) else { return }
+        if !accessReturned {
+            guard let streakPaymentWaitedAt, streakPaymentWaitedAt < .now.addingTimeInterval(-600) else { return }
+        }
         await recoverPendingStreakRestores()
     }
 
@@ -375,13 +376,23 @@ extension PaeoniaStoreKitService {
             return
         }
 
+        let buyer = userID
+        let token: UUID
         do {
-            let token = try await configuredAppAccountToken()
-            // One that names no account must not go to whoever happens to be signed in when it arrives.
-            guard transaction.appAccountToken == token else {
-                return
+            token = try await configuredAppAccountToken()
+        } catch {
+            // Nothing was sent, as on a cold start without a connection, so a streak payment still waits.
+            if userID == buyer, PaeoniaConsumableProductID(rawValue: transaction.productID) != nil {
+                streakPaymentWaitedAt = .now
             }
+            return
+        }
+        // One that names no account must not go to whoever happens to be signed in when it arrives.
+        guard transaction.appAccountToken == token else {
+            return
+        }
 
+        do {
             if PaeoniaSubscriptionProductID(rawValue: transaction.productID) != nil {
                 try await confirm(
                     transaction: transaction,
