@@ -127,6 +127,10 @@ Closing whatever is open from outside is the wide fix, and it touches every shee
 
 Seen on 29 December 2026 on the DevPhone, with the card brought up by a temporary line. The card that asks "Vil du få varsel når …" lies over the top of every screen (`safeAreaInset` in `RootView.swift`), and the bars don't move down for it. Until the person answers, the back arrow in a chat, the cross in the camera's editor and the search and plus in Minner can't be reached. "Ikke nå" brings them back. It has been so since 1.0. Check it once with a card that comes by itself. It is about asking for notifications, so the developer decides how it should look.
 
+## The camera doesn't say that the phone is full
+
+Decided on 29 December 2026: it waits until after 1.2.0. When the phone has no room left, the camera says only "Kunne ikke sende. Prøv igjen." (`camera.send.failed`). Nothing is lost or sent halfway, and the picture and the ticks stay, but trying again fails every time. It should say what to do, in the words the data export already uses: "Frigjør litt plass på enheten og prøv igjen." (`privacySafety.dataExport.diskFull`). Not tried: a recording that fills the phone while it runs.
+
 ## Small leftovers on the pages
 
 Found on 29 December 2026 while going through every page. All but the first are cosmetic, and 1.1 has most of them.
