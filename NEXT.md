@@ -115,6 +115,18 @@ Found on 29 December 2026 by reading. Deleting a planned call, and throwing away
 
 Found on 29 December 2026 in iOS's log. "Vis meg som opptatt" in a Focus works only while Paeonia is running, also in the background. If the app is closed when the Focus begins or ends, iOS has nothing it can start, and the app catches up the next time it opens. An App Intents extension, a small part of the app that iOS can start by itself, would fix it (`ShowBusyFocusFilter.swift`). It would need the account and the encryption keys from the App Group.
 
+The first time 1.2.0 opens on an iPad without this Focus filter, it saves that the person is free. If their iPhone's Focus shows them as busy just then, the partner sees them as free for the rest of that Focus. It can happen once on each iPad.
+
+## A tapped notification opens behind an open sheet
+
+Seen on 29 December 2026 on a simulator. 1.0 and 1.1 do the same. Someone who has a sheet open and taps a notification sees nothing happen. The chat, or whatever the notification is about, is there once they close the sheet. Seen with letters, a new memory, the dates and the camera opened from a chat. A link closes only the screens it knows (`closeModals` in `MainTabView+DeepLinkScreen.swift`), and these four are not among them. Nothing is lost, and what the person had written stays.
+
+Closing whatever is open from outside is the wide fix, and it touches every sheet in the app. A smaller one lets each of the four close itself when a link is about to open. Letters come first, because people read them for a while.
+
+## The card about notifications covers the top buttons
+
+Seen on 29 December 2026 on the DevPhone, with the card brought up by a temporary line. The card that asks "Vil du få varsel når …" lies over the top of every screen (`safeAreaInset` in `RootView.swift`), and the bars don't move down for it. Until the person answers, the back arrow in a chat, the cross in the camera's editor and the search and plus in Minner can't be reached. "Ikke nå" brings them back. It has been so since 1.0. Check it once with a card that comes by itself. It is about asking for notifications, so the developer decides how it should look.
+
 ## Small leftovers on the pages
 
 Found on 29 December 2026 while going through every page. All but the first are cosmetic, and 1.1 has most of them.
