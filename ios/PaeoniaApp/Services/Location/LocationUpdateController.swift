@@ -167,6 +167,24 @@ final class LocationUpdateController: NSObject {
         prefersUpdatesWhileClosed && authorization == .authorizedAlways
     }
 
+    /// Runs `resume` once the choices on this phone can be read. Between a restart and the first
+    /// unlock they can't, and the controller reads them only when it is made. So it is made after the
+    /// unlock. Until then the app shares nothing, and iOS goes on watching for moves as it did.
+    static func resumeOnceReadable(
+        _ isReadable: @escaping () -> Bool = { PaeoniaLocalStore.isReadable },
+        in center: NotificationCenter = .default,
+        resume: @escaping () -> Void = { shared.resumeAfterLaunch() }
+    ) {
+        guard !isReadable() else { return resume() }
+        Task {
+            // Listening before the check, so an unlock in between isn't missed.
+            var unlocks = center.notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification)
+                .map { _ in }.makeAsyncIterator()
+            while !isReadable() { await unlocks.next() }
+            resume()
+        }
+    }
+
     /// Call at every app launch, including launches in the background. iOS
     /// relaunches a closed app for a significant move and delivers the position
     /// to the location manager that is set up here.

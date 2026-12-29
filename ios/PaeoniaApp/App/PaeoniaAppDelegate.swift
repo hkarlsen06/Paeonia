@@ -31,7 +31,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         // iOS relaunches a closed app in the background after a significant
         // move. The location manager must be ready before this returns so the
         // position reaches it.
-        LocationUpdateController.shared.resumeAfterLaunch()
+        LocationUpdateController.resumeOnceReadable()
         // iOS launches a closed app in the background to run the task, so the handler must exist
         // before this returns.
         BatteryRefreshTask.register()
@@ -108,6 +108,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         }
         // A pause on location sharing just ended. Send where the phone is now.
         if type == "location_pause_ended" {
+            guard PaeoniaLocalStore.isReadable else { return .noData }
             await LocationUpdateController.shared.shareAfterPauseEnded()
             return .newData
         }

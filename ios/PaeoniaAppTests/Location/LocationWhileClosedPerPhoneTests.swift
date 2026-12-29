@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import Testing
+import UIKit
 @testable import PaeoniaApp
 
 /// "While Paeonia is closed" is a choice for one phone. The server keeps one answer for all of them.
@@ -87,6 +88,64 @@ struct LocationWhileClosedPerPhoneTests {
         #expect(!phone.controller.prefersUpdatesWhileClosed)
     }
 
+    /// A call or a move can start the app before the first unlock after a restart.
+    @Test(arguments: [true, false])
+    func aStartBeforeTheFirstUnlockWaitsAndThenFollowsTheChoice(isOn: Bool) async {
+        let phone = Phone(serverSaysOn: false)
+        phone.open(account)
+        phone.controller.setUpdatesWhileClosed(isOn)
+
+        await phone.restart()
+        await phone.settle()
+        // Nothing that could share a position, or stop iOS from watching, exists yet.
+        #expect(phone.controller == nil)
+
+        await phone.unlock()
+        #expect(phone.controller?.prefersUpdatesWhileClosed == isOn)
+    }
+
+    /// The unlock comes before the app has begun to listen for it.
+    @Test func anUnlockRightAfterTheStartIsNotMissed() async {
+        let phone = Phone(serverSaysOn: false)
+        phone.open(account)
+        phone.controller.setUpdatesWhileClosed(true)
+        await phone.restart()
+        await phone.unlock()
+        #expect(phone.controller?.prefersUpdatesWhileClosed == true)
+    }
+
+    @Test func aPauseAfterTheFirstUnlockKeepsTheChoiceForLater() async {
+        let phone = Phone(serverSaysOn: false)
+        phone.open(account)
+        phone.controller.setUpdatesWhileClosed(true)
+        await phone.restart()
+        await phone.unlock()
+        phone.open(account, isPaused: true)
+        await phone.settle()
+
+        // `BackgroundLocationUploaderTests` holds that a pause sends nothing.
+        #expect(phone.controller.prefersUpdatesWhileClosed)
+        #expect(phone.sent.last == true)
+    }
+
+    /// The person can open the app and turn it off before iOS says that the phone is unlocked.
+    @Test(arguments: [true, false])
+    func aNoBeforeTheUnlockIsHeardWins(turnsAllSharingOff: Bool) async {
+        let phone = Phone(serverSaysOn: false)
+        phone.open(account)
+        phone.controller.setUpdatesWhileClosed(true)
+        await phone.restart()
+
+        phone.isLocked = false
+        phone.open(account, sharing: !turnsAllSharingOff)
+        if !turnsAllSharingOff { phone.controller.setUpdatesWhileClosed(false) }
+        await phone.unlock()
+        #expect(!phone.controller.prefersUpdatesWhileClosed)
+
+        phone.relaunch()
+        #expect(!phone.controller.prefersUpdatesWhileClosed)
+    }
+
     /// 1.1 and earlier wrote down the choice but not the phone.
     @Test func afterTheUpdateAlwaysDecides() {
         func keeps(_ chosenOn: String?, _ authorization: CLAuthorizationStatus) -> Bool {
@@ -107,14 +166,42 @@ private final class Phone {
     private(set) var sent: [Bool?] = []
     var sharingSince = "2026-12-01T20:00:00.000Z"
     private var serverSaysOn: Bool
-    private let defaults: UserDefaults
+    private let defaults: LockableDefaults
+    private let center = NotificationCenter()
     private var answered = 0
 
     init(serverSaysOn: Bool) {
         self.serverSaysOn = serverSaysOn
-        let suite = UUID().uuidString
-        defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults = LockableDefaults(suiteName: UUID().uuidString) ?? LockableDefaults()
         relaunch()
+    }
+
+    var isLocked: Bool {
+        get { defaults.isLocked }
+        set { defaults.isLocked = newValue }
+    }
+
+    /// The phone starts again and iOS starts the app before anyone has unlocked it.
+    func restart() async {
+        // The controller lives as long as the app, so a report under way ends before it goes.
+        await settle()
+        isLocked = true
+        controller = nil
+        LocationUpdateController.resumeOnceReadable({ [unowned self] in !isLocked }, in: center) { [unowned self] in
+            makeIfNeeded()
+            controller.resumeAfterLaunch()
+        }
+    }
+
+    func unlock() async {
+        isLocked = false
+        center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+        await settle()
+    }
+
+    /// Like `LocationUpdateController.shared`, which the first use makes.
+    private func makeIfNeeded() {
+        if controller == nil { relaunch() }
     }
 
     func relaunch(on deviceID: String = "this phone") {
@@ -128,12 +215,22 @@ private final class Phone {
         )
     }
 
-    func open(_ identity: LocationIdentity, sharing: Bool? = true) {
-        controller.update(identity: identity, sharingEnabled: sharing, isAppActive: true)
+    func open(_ identity: LocationIdentity, sharing: Bool? = true, isPaused: Bool = false) {
+        makeIfNeeded()
+        controller.update(identity: identity, sharingEnabled: sharing, isSharingPaused: isPaused, isAppActive: true)
     }
 
     /// Lets every report and its follow-up finish.
     func settle() async {
         for _ in 0 ..< 50 { await Task.yield() }
     }
+}
+
+/// Answers like a phone that hasn't been unlocked since it restarted: everything reads as missing.
+private final class LockableDefaults: UserDefaults, @unchecked Sendable {
+    var isLocked = false
+
+    override func object(forKey key: String) -> Any? { isLocked ? nil : super.object(forKey: key) }
+    override func string(forKey key: String) -> String? { isLocked ? nil : super.string(forKey: key) }
+    override func bool(forKey key: String) -> Bool { isLocked ? false : super.bool(forKey: key) }
 }
