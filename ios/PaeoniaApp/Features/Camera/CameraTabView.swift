@@ -10,6 +10,8 @@ struct CameraTabView: View {
     let people: StoryPeople
     let questions: [CameraQuestion]
     let memories: MemoriesViewModel
+    /// A live round, Search or another screen over the tabs.
+    var isUnderScreen = false
 
     /// The room above and below the camera's buttons with the tab bar up. An iPad has the bar at the top.
     @State private var barRoom: StillRoom.Room?
@@ -90,10 +92,10 @@ struct CameraTabView: View {
         }
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
-        .task(id: isUnderCoupleChat || isUnderCallScreen) {
-            let isCovered = isUnderCoupleChat || isUnderCallScreen
-            // The picture stays until the chat has slid over it.
-            if isUnderCoupleChat, !isUnderCallScreen { try? await Task.sleep(for: .milliseconds(500)) }
+        .task(id: isUnderCoupleChat || isUnderCallScreen || isUnderScreen) {
+            let isCovered = isUnderCoupleChat || isUnderCallScreen || isUnderScreen
+            // The picture stays until the chat or the screen has slid over it.
+            if isCovered, !isUnderCallScreen { try? await Task.sleep(for: .milliseconds(500)) }
             if !Task.isCancelled { model.isCovered = isCovered }
         }
         .task(id: isShowing) {

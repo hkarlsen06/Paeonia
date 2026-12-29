@@ -4,13 +4,28 @@ import SwiftUI
 extension MainTabView {
     var cameraTabModel: CameraTabModel { models.cameraTab }
 
+    /// Something opened over the tabs and hides the one in front, as a live round and Search do, while that
+    /// tab stays selected. Small sheets with the camera still in view above them are not here.
+    private var isScreenOverTabs: Bool {
+        rootCoversHome
+            || isAnswerFlowPresented
+            || partnerAnswerQuestion != nil
+            || models.topicRounds.isPresenting
+            || isSearchPresented
+            || gameChatSheet != nil
+            || isLookBackDrawingHistoryPresented
+            || models.mail.presentation != nil
+            || models.recap.presented != nil
+    }
+
     /// A photo or video on screen in the camera, which nothing may cover by itself.
     var isCameraBusy: Bool { selection.wrappedValue == .camera && cameraTabModel.holdsMedia }
 
     var cameraTab: some View {
         CameraTabView(
             model: cameraTabModel, isSelected: selection.wrappedValue == .camera,
-            people: storyPeople, questions: recentQuestions, memories: memoriesViewModel
+            people: storyPeople, questions: recentQuestions, memories: memoriesViewModel,
+            isUnderScreen: isScreenOverTabs
         )
         // Read once a picture is taken, so opening the camera costs nothing.
         .task(id: cameraTabModel.isEditing) {

@@ -32,7 +32,7 @@ final class CameraTabModel {
     @ObservationIgnored private let stories: StoriesViewModel
     @ObservationIgnored let sending: CameraSending?
     @ObservationIgnored private(set) var isShowing = false
-    /// "Just us" or the call screen lies over the tab, which is still there. The camera rests, and everything
+    /// "Just us", the call or another screen lies over the tab, which is still there. The camera rests, and everything
     /// else waits as it was. A video call would lose its camera to a camera nobody sees.
     @ObservationIgnored var isCovered = false {
         didSet { if isCovered != oldValue { composer?.updateCamera(isAppActive: isInFront) } }
