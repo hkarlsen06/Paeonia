@@ -71,7 +71,8 @@ struct CameraTabView: View {
         }
         // The words being typed make room for the keyboard themselves, and the picture stays put.
         .ignoresSafeArea(.keyboard)
-        .toolbarVisibility(model.isEditing ? .hidden : .automatic, for: .tabBar)
+        // Another tab can be in front, as when the person left it recording, and that one keeps its bar.
+        .toolbarVisibility(model.isEditing && isSelected ? .hidden : .automatic, for: .tabBar)
     }
 
     var body: some View {
