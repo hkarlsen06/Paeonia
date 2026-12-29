@@ -111,6 +111,14 @@ Found on 29 December 2026 while iOS took over the sending of files. All of them 
 - After three lost connections, one real error from the server is enough to let the next message in the chat pass. Tries without a connection count toward the three that let it pass. Counting only real answers needs a new field in the store (`goes(before:)` in `PendingSyncOperationTypes.swift`).
 - When iOS starts the app without a screen, the first screen still runs behind the scenes, with its live feeds. 1.1 does the same when a silent notification starts it.
 
+## Small leftovers in the share menu
+
+Found on 29 and 30 December 2026 while the share menu was made.
+
+- Paeonia isn't in Safari's list when a picture is open on a page of its own. Safari then sends the picture and its address as two items, and the rule in `ios/PaeoniaShare/Info.plist` doesn't match that. A wider rule means trying every way of sharing again. Until then the picture can be saved to Photos and shared from there.
+- With both a story and a chat ticked, nothing says that a link goes only to the chat.
+- If the app closes just after it has queued a share, and the queue has sent all of it before the share is noted as taken, the person is told it wasn't sent. It was, and nothing goes twice. `isQueued` in `ShareInbox.swift` must then also count sent writes, which needs a new lookup in the queue.
+
 ## Two questions that look different from the rest
 
 Found on 29 December 2026 by reading. Deleting a planned call, and throwing away a video message just recorded, ask in a menu from the bottom. Every other question of that kind is a box in the middle (`docs/ios/design.md`). The places are `CallPlanEditor.swift` and `CallVideoMessage.swift`.
