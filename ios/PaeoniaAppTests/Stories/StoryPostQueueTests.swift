@@ -95,6 +95,20 @@ struct StoryPostQueueTests {
         #expect(await gateway.posts.isEmpty)
     }
 
+    /// The partner can't have it, so the person must not hear that nobody knows.
+    @Test func aStoryWhoseFileNeverArrivedDidNotGo() async throws {
+        let model = await makeModel()
+        _ = await model.post(.photo(Self.photo), caption: "first")
+        let first = try await queued()
+        let scoped = SyncContext(
+            session: SyncSession(userID: owner, activeCoupleID: couple), reason: .startup, pendingOperationStore: store
+        )
+        #expect(await handler(RecordingStoryUploader()).recoverUnsent(first, context: scoped))
+        let kept = await cache.snapshot(ownerUserID: owner)
+        #expect(kept.refusedPost == PostStoryOperationPayload.decoded(from: first))
+        #expect(kept.unconfirmedPostID == nil)
+    }
+
     @Test func sharingAStoryQueuesItAndShowsItAtOnceAsSending() async throws {
         let model = await makeModel()
 

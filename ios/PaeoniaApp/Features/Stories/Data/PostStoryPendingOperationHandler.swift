@@ -308,14 +308,28 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
     }
 
     func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await keep(operation, context: context) {
+            await cache.keepUnconfirmedPost($0, ownerUserID: $1, ifGeneration: $2)
+        }
+    }
+
+    /// The photo or video never got there, so the person hears that the story did not go.
+    func recoverUnsent(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await keep(operation, context: context) {
+            await cache.keepRefusedPost($0, ownerUserID: $1, ifGeneration: $2)
+        }
+    }
+
+    private func keep(
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext,
+        with hold: (PostStoryOperationPayload, UUID, Int) async -> Bool
+    ) async -> Bool {
         let owner = operation.ownerUserID
         guard !Task.isCancelled, context.session.activeCoupleID != nil,
               let post = PostStoryOperationPayload.decoded(from: operation),
               post.matches(operation, session: context.session) else { return false }
         let generation = await cache.purgeGeneration
-        guard await cache.keepUnconfirmedPost(post, ownerUserID: owner, ifGeneration: generation) else {
-            return false
-        }
+        guard await hold(post, owner, generation) else { return false }
         LocalStoreChanges.post(.stories, ownerUserID: owner)
         return true
     }
