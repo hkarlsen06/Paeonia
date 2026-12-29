@@ -70,7 +70,7 @@ export const legalNo = {
         paragraphs: [
           'Paeonia har ingen gratisversjon. Ett abonnement dekker dere begge, og partneren som blir med via en invitasjon, betaler ikke.',
           'Apple håndterer all betaling. For å endre eller si opp åpner du Innstillinger på enheten din, trykker på navnet ditt og velger Abonnementer. Du kan også åpne Deg-fanen i Paeonia, trykke Abonnement og velge Administrer abonnement. Når du sier opp, stopper neste fornyelse, og tilgangen varer til den betalte perioden er over. Sletter du appen eller kontoen, avsluttes ikke Apple-abonnementet.',
-          'Be om refusjon gjennom Apple på reportaproblem.apple.com. Du har 14 dagers angrerett etter kjøpet. Sier Apple nei innen de 14 dagene, skriver du til support@paeonia.no, så betaler vi deg tilbake selv. Hvis noe i Paeonia ikke virker, gi oss beskjed så vi kan rette det.',
+          'Be om refusjon gjennom Apple på reportaproblem.apple.com. Du har 14 dagers angrerett etter kjøpet. Sier Apple nei, skriver du til support@paeonia.no, så betaler vi deg tilbake selv. Hvis noe i Paeonia ikke virker, gi oss beskjed så vi kan rette det.',
           'Har du betalt og Paeonia fortsatt er låst, trykker du Gjenopprett kjøp på abonnementsskjermen eller under Deg og så Abonnement. Hvis partneren din betaler, ber du partneren trykke Gjenopprett kjøp på sin enhet.',
         ],
       },

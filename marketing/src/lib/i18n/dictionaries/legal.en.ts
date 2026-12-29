@@ -70,7 +70,7 @@ export const legalEn = {
         paragraphs: [
           'Paeonia has no free tier. One subscription covers both partners, and the partner who joins with an invite does not pay.',
           'Apple handles all payments. To change or cancel a plan, open Settings on your device, tap your name, then tap Subscriptions. You can also open the You tab in Paeonia, tap Subscription, then tap Manage subscription. Cancelling stops the next renewal, and access continues until the paid period ends. Deleting the app or your account does not cancel an Apple subscription.',
-          'Request refunds through Apple at reportaproblem.apple.com. You have 14 days after buying to change your mind. If Apple refuses a refund within those 14 days, email support@paeonia.no and we will refund you directly. If something in Paeonia is broken, write to us so we can fix it.',
+          'Request refunds through Apple at reportaproblem.apple.com. You have 14 days after buying to change your mind. If Apple says no, email support@paeonia.no and we will refund you directly. If something in Paeonia is broken, write to us so we can fix it.',
           'If you paid and Paeonia stays locked, tap Restore purchases on the subscription screen, or open the You tab, then Subscription. If your partner pays, ask them to tap Restore purchases on their device.',
         ],
       },
