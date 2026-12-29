@@ -117,19 +117,21 @@ struct MemoryDeletedBeforeSendingTests {
 
     /// The queue starts sending the memory at the same moment. The services have a queue each over the same store,
     /// like in the app. Either the send starts and the deletion waits behind it, or neither is there any more.
+    /// The deletion is saved first, because a send starts faster than that, and then the two would never meet.
     @Test func aSendAndADeletionNeverBothWin() async throws {
         let phone = try await DeletingPhone()
         for _ in 0 ..< 40 {
             let memoryID = try await phone.phone.saveMemory()
             let create = try #require(try await phone.queued(.createMemory).first)
+            try await phone.queueDeletion(of: memoryID, hiding: true)
             let sender = SwiftDataPendingSyncOperationRepository(container: phone.phone.container)
             async let claim: Void = sender.markSending(clientOperationID: create.operation.id, at: Date())
-            async let deletion = phone.phone.service.hideMemory(
-                ownerUserID: phone.owner, memoryID: memoryID, expectedRevision: 1,
-                operation: SyncClientOperation(clientID: UUID(), clientSequence: 60)
+            async let removal = phone.records.removeUnsent(
+                ownerUserID: phone.owner, memoryID: memoryID, from: phone.phone.queue
             )
-            _ = try await deletion
+            let isRemoved = try await !removal.isEmpty
             let isSending = (try? await claim) != nil
+            #expect(isSending != isRemoved)
             #expect(try await phone.queued(.createMemory).map(\.status) == (isSending ? [.sending] : []))
             #expect(try await phone.queued(.hideMemory).count == (isSending ? 1 : 0))
             try phone.takeOutOfQueue(.createMemory)
