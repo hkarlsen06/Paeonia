@@ -17,6 +17,8 @@ const VARIANTS = {
   "runOnce-ignores-schedule-generation": { expect: "purgeExclusive", runOnceIgnoresScheduleGeneration: true },
   // Nothing listened for the end of an upload that iOS carries, so its message waited for the next run.
   "uploads-end-unheard": { expect: "noStrandedWrite", uploadsEndUnheard: true },
+  // A message whose file was there went before an earlier one whose file was still on its way.
+  "later-writes-pass": { expect: "inOrder", laterWritesPass: true },
 };
 
 /**
@@ -148,10 +150,13 @@ function sendsNow(write, reason, v) {
   return write.failedOffline && reason !== "localChange";
 }
 
-/** `scheduleRetryIfNeeded(after:)`. Every failure here is an offline one, which keeps a retry date. */
+/**
+ * `scheduleRetryIfNeeded(after:)`. Every failure here is an offline one, which keeps a retry date. What the last run
+ * held back (`UploadTransfers.waiting`) stays off the clock, because what ends its wait starts a run.
+ */
 function scheduleRetryIfNeeded(s) {
   if (s.lock !== "free" || !s.started || s.session === null) return;
-  s.retryArmed = pendingWrites(s).some((write) => write.tried);
+  s.retryArmed = pendingWrites(s).some((write) => write.tried && !write.held);
 }
 
 function mayHaveReconnected(path, previous, v) {
@@ -187,13 +192,28 @@ function successors(s, v, bounds) {
           me.lastCancelled = me.cancelled || me.pipelineCancelled;
           if (!me.lastCancelled) {
             if (t.purge === "deleting") t.violation ??= "purgeExclusive";
-            for (const write of pendingWrites(t)) {
-              // isUploading, and carry() in MediaUploader: iOS has the file until it is there.
-              if (write.file === "underway" || !sendsNow(write, me.reason, v)) continue;
-              if (t.reachable && write.file === "here") {
-                Object.assign(write, { file: "underway", tried: false, failedOffline: false, due: false });
-              } else if (t.reachable) Object.assign(write, { sent: true, tried: false, failedOffline: false, due: false });
-              else Object.assign(write, { tried: true, failedOffline: true, due: false });
+            const waiting = pendingWrites(t);
+            for (const write of waiting) write.held = false;
+            for (const write of waiting) {
+              if (!sendsNow(write, me.reason, v)) continue;
+              // `goes(before:)`: only a write with files holds up the ones after it.
+              const isBehind = bounds.files && pendingWrites(t)[0] !== write;
+              // `mustWait`: iOS has the file until it is there, and then the write waits for its turn. A file that
+              // iOS has not had yet starts at once (`startsFilesEarly`, `MediaUploader.handOver`).
+              if (write.file === "underway" || (write.file === "there" && isBehind && !v.laterWritesPass)) {
+                write.held = true;
+                continue;
+              }
+              if (!t.reachable) {
+                Object.assign(write, { tried: true, failedOffline: true, due: false });
+                break; // isNetworkDown ends the run
+              }
+              Object.assign(write, { tried: false, failedOffline: false, due: false });
+              if (write.file === "here") write.file = "underway";
+              else {
+                write.sent = true;
+                if (isBehind) t.violation ??= "inOrder";
+              }
             }
             me.ran = true;
           }
@@ -260,7 +280,8 @@ function successors(s, v, bounds) {
   if (s.used.writes < bounds.writes && s.session !== null) {
     step("save a new write", (t) => {
       t.used.writes += 1;
-      t.writes.push({ sent: false, tried: false, failedOffline: false, due: false, file: bounds.files ? "here" : null });
+      const file = bounds.files ? "here" : null;
+      t.writes.push({ sent: false, tried: false, failedOffline: false, due: false, held: false, file });
       if (t.started) scheduleSync(t, "localChange");
     });
   }
@@ -403,7 +424,9 @@ function explore(v, bounds, broken) {
     const s = states[i];
     states[i] = null;
     if (s.violation) broken[s.violation] ??= traceTo(i);
-    if (settledOnline(s) && pendingWrites(s).some((write) => write.file !== "underway")) broken.noStrandedWrite ??= traceTo(i);
+    // One behind a file on its way waits for that file.
+    const [first] = pendingWrites(s);
+    if (settledOnline(s) && first && first.file !== "underway") broken.noStrandedWrite ??= traceTo(i);
     if (s.violation) continue;
     for (const [step, t] of successors(s, v, bounds)) {
       const key = JSON.stringify(t);
@@ -431,7 +454,7 @@ for (const [name, variant] of Object.entries(VARIANTS)) {
   const names = Object.keys(broken);
   const ok = variant.expect === null ? names.length === 0 : names.includes(variant.expect);
   failed ||= !ok;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${names.length ? `breaks ${names.join(", ")}` : "keeps both promises"} (${states} states)`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${names.length ? `breaks ${names.join(", ")}` : "keeps every promise"} (${states} states)`);
   if (!ok && variant.expect) console.log(`       expected it to break ${variant.expect}`);
   for (const [promise, trace] of Object.entries(broken)) {
     if (ok && !only) continue;
