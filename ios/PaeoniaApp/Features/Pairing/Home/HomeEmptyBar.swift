@@ -56,6 +56,13 @@ private final class EmptyBarController: UIViewController {
         apply()
     }
 
+    /// Folding an iPhone Duo moves the bar from the top to the side a moment later. Now and then only a
+    /// layout tells of it here, and the screen stayed drawn up under the notification card.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        apply()
+    }
+
     private func apply() {
         guard let navigation = navigationController, let page else { return }
         navigation.navigationBar.isUserInteractionEnabled = !(isEmpty && isInFront)
