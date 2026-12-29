@@ -19,6 +19,8 @@ nonisolated protocol UploadErrand: Sendable {
     /// A failure is told once, and the next try starts over.
     func standing(of file: EncryptedMediaUploadStore.Prepared) -> UploadStanding
     func begin(_ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) throws
+    /// The server has taken the file in, so nothing is left to do for it.
+    func finalized(_ file: EncryptedMediaUploadStore.Prepared)
     /// The server doesn't have the file after all.
     func forget(_ file: EncryptedMediaUploadStore.Prepared)
 }

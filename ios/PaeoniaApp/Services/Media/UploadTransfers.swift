@@ -74,6 +74,10 @@ nonisolated final class UploadTransfers: Sendable {
             try transfers.begin(file, reservation: reservation, for: self)
         }
 
+        func finalized(_ file: EncryptedMediaUploadStore.Prepared) {
+            transfers.finalized(file, for: self)
+        }
+
         func forget(_ file: EncryptedMediaUploadStore.Prepared) {
             transfers.forget(file, for: self)
         }
@@ -87,9 +91,15 @@ nonisolated final class UploadTransfers: Sendable {
         var sent: Int64
         var endedAt: Date?
         var outcome: UploadOutcome?
+        var finalizedAt: Date?
 
         /// Three times the file, and never so little that a photo stops on a train.
         var isSpent: Bool { sent >= max(3 * size, 50_000_000) }
+
+        /// The server has the file, and no message uses it yet.
+        var waitsForItsMessage: Bool {
+            if case .stored = outcome { finalizedAt == nil } else { false }
+        }
     }
 
     private struct State {
@@ -168,6 +178,16 @@ nonisolated final class UploadTransfers: Sendable {
         Self.logger.notice("Upload started: \(file.reference.byteSize, privacy: .public) bytes")
     }
 
+    private func finalized(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
+        state.withLock { _ in
+            guard var note = read(asset: file.reference.item.id, owner: errand.owner),
+                  note.ticket.operation == errand.operation else { return }
+            note.finalizedAt = now()
+            // Without the date the file only keeps taking room.
+            try? write(note)
+        }
+    }
+
     private func forget(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
         state.withLock { state in
             state.reservations[file.reference.item.id] = nil
@@ -184,8 +204,10 @@ nonisolated final class UploadTransfers: Sendable {
     /// Whether a later message may start its files too. The server holds at most 100 files that no message has yet,
     /// and it ends an upload after 15 minutes, which long films that share a slow connection don't make.
     func hasRoom(owner: UUID) -> Bool {
-        let notes = state.withLock { _ in notes(owner: owner) }
-        return notes.count < 50 && notes.filter { $0.outcome == nil }.map(\.size).reduce(0, +) < 60_000_000
+        let (notes, live) = state.withLock { state in (notes(owner: owner), state.live) }
+        let underway = notes.filter { live[$0.ticket.asset] == $0.ticket }
+        return underway.count + notes.count(where: \.waitsForItsMessage) < 50
+            && underway.map(\.size).reduce(0, +) < 60_000_000
     }
 
     /// Grows with every element of `ends`.

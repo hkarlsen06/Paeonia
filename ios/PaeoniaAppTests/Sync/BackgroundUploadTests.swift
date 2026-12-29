@@ -266,6 +266,34 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [film])
     }
 
+    /// A film that gave up stays on the phone until the person decides about it. The next ones still start together.
+    @Test func aFilmThatGaveUpLeavesRoomForTheNextOnes() throws {
+        let phone = try Phone()
+        let (film, reservation) = try phone.file(of: 60_000_000)
+        let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: UUID())
+        try errand.begin(film, reservation: reservation)
+        #expect(!phone.transfers.hasRoom(owner: errand.owner))
+
+        phone.carrier.finish(errand.operation, .lost(URLError.Code.networkConnectionLost.rawValue), sent: 180_000_000)
+        guard case .failed = errand.standing(of: film) else {
+            Issue.record("the film did not give up")
+            return
+        }
+        #expect(phone.transfers.hasRoom(owner: errand.owner))
+    }
+
+    @Test func filesOfSentMessagesLeaveRoomForMore() async throws {
+        let phone = try Phone()
+        let photos = try await phone.sendPhotos(50)
+        try await phone.push()
+        #expect(!phone.transfers.hasRoom(owner: phone.server.ownerUserID))
+        phone.carrier.finish(photos, .stored("kg2storage-id"))
+        #expect(!phone.transfers.hasRoom(owner: phone.server.ownerUserID))
+
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [photos])
+        #expect(phone.transfers.hasRoom(owner: phone.server.ownerUserID))
+    }
     /// Sign-out waits a few seconds for what can still go.
     @Test func signingOutWaitsForAFileThatIsAlmostThere() async throws {
         let phone = try Phone()

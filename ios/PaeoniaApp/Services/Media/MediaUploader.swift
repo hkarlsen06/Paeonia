@@ -69,12 +69,17 @@ nonisolated struct MediaUploader: Sendable {
             } else {
                 try await reserve(upload, operation: reserveOperation, replacing: true)
             }
-            if reservation.isFinalized { return reservation.mediaAssetID }
+            if reservation.isFinalized {
+                errand.finalized(file)
+                return reservation.mediaAssetID
+            }
             do {
-                return try await finalize(
+                let id = try await finalize(
                     upload, reservation: reservation, storageID: storageID,
                     reference: file.reference, operation: finalizeOperation
                 )
+                errand.finalized(file)
+                return id
             } catch let error as PaeoniaConvexError where error == .storedFileMissing {
                 // The server cleared it away while the phone was off.
                 errand.forget(file)
