@@ -18,6 +18,7 @@ import UIKit
         self.model = model
         follow(.NSExtensionHostWillResignActive) { $0.otherAppWillResignActive() }
         follow(.NSExtensionHostDidEnterBackground) { $0.otherAppDidEnterBackground() }
+        follow(.NSExtensionHostWillEnterForeground) { $0.otherAppWillEnterForeground() }
         follow(.NSExtensionHostDidBecomeActive) { $0.otherAppDidBecomeActive() }
         let screen = UIHostingController(rootView: ShareScreen(model: model, actions: ShareScreen.Actions(
             close: { [weak self] in self?.close() },

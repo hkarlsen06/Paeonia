@@ -53,6 +53,6 @@ When Paeonia opens, only the parcels that are queued already are cleared before 
 
 A lapsed subscription closes the share menu, and what already waits stays. When the subscription is back, a story and a memory go by themselves however long it took, as everything else in the app does. Only a message has a limit: after a day it says "Ikke sendt" with "Prøv igjen", as in the chat (`hasMissedItsDay`).
 
-With App Lock on, the share menu asks for Face ID or the passcode every time, before it shows or reads anything, also whether there is a couple. While the other app isn't in front it covers itself, for the picture in the app switcher. When the other app has been in the background it is locked again and asks on return, whatever time is chosen in the app. What is being sealed goes on.
+With App Lock on, the share menu asks for Face ID or the passcode every time, before it shows or reads anything, also whether there is a couple. While the other app isn't in front it covers itself, for the picture in the app switcher. When the other app has been in the background it is locked again and asks on return, whatever time is chosen in the app. App Lock may also have been turned on in the meantime, so the menu covers itself in the background with App Lock off too, and looks at the setting again on the way back. What is being sealed goes on.
 
 Nothing here may need the phone's database until there is a parcel to take in. A push after a restart comes before the phone is unlocked, and opening the database then stops the app (`PaeoniaLocalStore.shared`).

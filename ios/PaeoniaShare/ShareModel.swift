@@ -20,7 +20,8 @@ final class ShareModel {
     /// App Lock is on. Nothing of the couple's shows, not even that there is one, whatever the screen is. What is
     /// being sealed goes on.
     private(set) var isLocked = false
-    /// Hides everything while the other app isn't in front and App Lock is on, for the picture in the app switcher.
+    /// Hides everything for the picture in the app switcher: while the other app is in the background, and with App
+    /// Lock on as soon as it isn't in front.
     private(set) var isCovered = false
     private(set) var content: SharedContent?
     private(set) var questions: [ShareDoor.Question] = []
@@ -39,7 +40,7 @@ final class ShareModel {
     @ObservationIgnored private var hasOpened = false
     @ObservationIgnored private var isAsking = false
     /// The other app has been in the background, so the next time it is in front the lock asks by itself.
-    @ObservationIgnored private var asksOnReturn = false
+    @ObservationIgnored private var wasAway = false
     @ObservationIgnored private var sendingChanged: ((Bool) -> Void)?
     @ObservationIgnored fileprivate var sending: Task<Void, any Error>?
 
@@ -67,7 +68,7 @@ final class ShareModel {
         isAsking = true
         let isUnlocked = await ShareAppLock.unlock()
         isAsking = false
-        guard isUnlocked, !asksOnReturn else { return }
+        guard isUnlocked, !wasAway else { return }
         isLocked = false
         if !hasOpened {
             await open()
@@ -82,18 +83,25 @@ final class ShareModel {
         if ShareAppLock.isOn { isCovered = true }
     }
 
+    /// Also with App Lock off, because the person can turn it on before they come back.
     func otherAppDidEnterBackground() {
-        guard ShareAppLock.isOn else { return }
         isCovered = true
-        isLocked = true
-        asksOnReturn = true
+        wasAway = true
+        lockAfterAway()
     }
 
+    func otherAppWillEnterForeground() { lockAfterAway() }
+
     func otherAppDidBecomeActive() {
+        lockAfterAway()
         isCovered = false
-        guard asksOnReturn else { return }
-        asksOnReturn = false
+        guard wasAway else { return }
+        wasAway = false
         Task { await unlock() }
+    }
+
+    private func lockAfterAway() {
+        if wasAway, ShareAppLock.isOn { isLocked = true }
     }
 
     private func open() async {
