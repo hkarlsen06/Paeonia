@@ -146,7 +146,7 @@ package nonisolated final class PaeoniaEncryption: Sendable {
     }
 }
 
-extension PaeoniaEncryption {
+nonisolated extension PaeoniaEncryption {
     package func forgetLatest(_ kind: String, object: String) throws {
         try retryLock.withLock { _ in
             try withKeys { try retries?.forgetLatest(kind, object: object, author: $0.identity.userID) }
