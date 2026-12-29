@@ -155,7 +155,8 @@ final class DailyVoicePlayer {
         if Self.current === self {
             Self.current = nil
         }
-        if releasingSession, wasPlaying {
+        // A recording or another clip that asked for the session after this one keeps it.
+        if releasingSession, wasPlaying, DailyVoiceAudioSession.isLatest(sessionRequest) {
             DailyVoiceAudioSession.deactivate()
         }
     }
