@@ -138,13 +138,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia uses your microphone so you can talk to your partner on calls, record voice answers and voice messages, and record sound in story videos."
+            "value" : "Paeonia uses your microphone so you can talk to your partner on calls, record voice answers and voice messages, and record sound in videos."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia bruker mikrofonen din så du kan snakke med partneren din i samtaler, spille inn lydsvar og talemeldinger, og ta opp lyd i story-videoer."
+            "value" : "Paeonia bruker mikrofonen din så du kan snakke med partneren din i samtaler, spille inn lydsvar og talemeldinger, og ta opp lyd i videoer."
           }
         }
       }
