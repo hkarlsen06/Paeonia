@@ -31,9 +31,11 @@ final class MemoriesViewModel {
 
     private(set) var currentUserID: UUID?
     private(set) var coupleID: UUID?
-    /// Bumped by every load, so a slow read that finishes after a newer one (or after
-    /// the user changed) can't put older memories back on screen.
+    /// Bumped by every load.
     private var loadGeneration = 0
+    /// The newest load on screen. A slow read that finishes after a newer one (or after the user changed)
+    /// can't put older memories back.
+    private var shownGeneration = 0
 
     private(set) var timeline: [MemoryTimelineDay] = []
     private(set) var joinedMemoryIDs: [UUID: UUID] = [:]
@@ -153,6 +155,7 @@ final class MemoriesViewModel {
         moment.finish()
         self.coupleID = coupleID
         loadGeneration &+= 1
+        shownGeneration = loadGeneration
         queuedCacheWrite = nil
         timeline = []
         joinedMemoryIDs = [:]
@@ -164,6 +167,7 @@ final class MemoriesViewModel {
 
     // MARK: - Loading
 
+    /// Returns once the timeline shows what was stored when it was called, also when another load has started since.
     func load() async {
         guard let currentUserID, let coupleID else {
             timeline = []
@@ -182,7 +186,8 @@ final class MemoriesViewModel {
                 leaving: timeline.flatMap(\.memories), for: records, ownerUserID: currentUserID
             )
             let notSent = try? await memoryService.memoriesNotSent(ownerUserID: currentUserID)
-            guard generation == loadGeneration, currentUserID == self.currentUserID else { return }
+            guard generation > shownGeneration, currentUserID == self.currentUserID else { return }
+            shownGeneration = generation
             joinedMemoryIDs.merge(joins) { $1 }
             timeline = MemoryTimeline.grouped(records)
             notSentMemoryIDs = notSent ?? notSentMemoryIDs

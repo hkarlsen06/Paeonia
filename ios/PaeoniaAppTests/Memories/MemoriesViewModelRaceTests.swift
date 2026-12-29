@@ -124,6 +124,48 @@ struct MemoriesViewModelRaceTests {
         #expect(viewModel.timeline.flatMap(\.memories).count == 1)
     }
 
+    /// The store's changes start a read of their own while a save reads. The form looks its memory up as soon as
+    /// the save ends, and without it the memory opens with no moment (`MemoryMoment`).
+    @Test func everySaveInARowEndsWithItsMemoryOnTheTimeline() async throws {
+        let service = GatedMemoryDataService(
+            base: MemoryDataService(
+                memoryStore: InMemoryMemoryRecordRepository(),
+                pendingOperationStore: InMemoryPendingSyncOperationRepository()
+            )
+        )
+        let viewModel = MemoriesViewModel(
+            memoryService: service, operationProvider: MemoryTestOperationProvider(),
+            mediaImageCache: nil, draftStore: makeIsolatedMemoryDraftStore()
+        )
+        await viewModel.configure(currentUserID: UUID(), coupleID: UUID())
+        // The server never answers here, so the read after each sync can't take a hold meant for another.
+        let (unanswered, server) = AsyncStream<Void>.makeStream()
+        viewModel.setLocalChangeSyncHandler { for await _ in unanswered {} }
+        defer { server.finish() }
+
+        for title in ["First", "Second", "Third"] {
+            let memoryID = UUID()
+            await service.holdNextLoad()
+            let save = Task {
+                let saved = await viewModel.createMemory(
+                    memoryID: memoryID, title: title, date: "2026-06-30", note: "Note", media: []
+                )
+                return saved ? viewModel.record(for: memoryID)?.snapshot.title : nil
+            }
+            await service.waitUntilHolding()
+            await service.holdNextLoad()
+            let readAfterChange = Task { await viewModel.load() }
+            await service.waitUntilHolding(2)
+
+            await service.release()
+            #expect(await save.value == title)
+
+            await service.release()
+            await readAfterChange.value
+        }
+        #expect(viewModel.timeline.flatMap(\.memories).count == 3)
+    }
+
     /// The person saves a note on their visit memory just as its create joins the partner's memory
     /// for the visit, which takes this phone's copy away.
     @Test func aNoteSavedAsTheMemoryJoinsThePartnersDoesNotSayItWasDeleted() async throws {

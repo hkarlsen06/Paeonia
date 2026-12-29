@@ -4,8 +4,8 @@ import Foundation
 // The forwarding methods mirror `MemoryDataServicing`, including its parameter counts.
 // swiftlint:disable function_parameter_count
 
-/// Forwards to a real data service, but can hold one cached read after it has read the
-/// store, so a test can let a newer read finish first.
+/// Forwards to a real data service, but can hold cached reads after they have read the
+/// store, so a test can choose which one finishes first.
 actor GatedMemoryDataService {
     private let base: MemoryDataService
     private var shouldHoldNextLoad = false
@@ -13,7 +13,8 @@ actor GatedMemoryDataService {
     private var failingRemovalCall: Int?
     private var failsNextAttach = false
     private var removalCalls = 0
-    private var heldLoad: CheckedContinuation<Void, Never>?
+    /// The oldest first.
+    private var heldLoads: [CheckedContinuation<Void, Never>] = []
     private var beforeNextNoteWrite: (@Sendable () async throws -> Void)?
 
     init(base: MemoryDataService) {
@@ -42,15 +43,16 @@ actor GatedMemoryDataService {
         shouldHoldNextLoad = true
     }
 
-    func waitUntilHolding() async {
-        while heldLoad == nil {
+    func waitUntilHolding(_ count: Int = 1) async {
+        while heldLoads.count < count {
             await Task.yield()
         }
     }
 
+    /// Lets the oldest held read go on.
     func release() {
-        heldLoad?.resume()
-        heldLoad = nil
+        guard !heldLoads.isEmpty else { return }
+        heldLoads.removeFirst().resume()
     }
 
     func repairQueuedCacheWrite(_ record: MemoryRecord) async throws {
@@ -62,7 +64,7 @@ actor GatedMemoryDataService {
         let records = try await base.loadCachedMemories(ownerUserID: ownerUserID, includeHidden: includeHidden)
         if shouldHoldNextLoad {
             shouldHoldNextLoad = false
-            await withCheckedContinuation { heldLoad = $0 }
+            await withCheckedContinuation { heldLoads.append($0) }
         }
         return records
     }
