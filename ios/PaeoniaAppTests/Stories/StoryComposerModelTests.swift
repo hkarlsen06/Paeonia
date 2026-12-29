@@ -39,6 +39,22 @@ struct StoryComposerModelTests {
         #expect(playback.player.rate == 0)
     }
 
+    /// The preview would talk over a call, and its own mute has to last through one.
+    @Test func aVideoIsSilentDuringACall() throws {
+        var isInCall = true
+        let playback = StoryLoopingPlayer { isInCall }
+        defer { playback.stop() }
+        playback.play(FileManager.default.temporaryDirectory.appending(path: "none.mp4"))
+        #expect(playback.player.isMuted)
+
+        isInCall = false
+        playback.isOnScreen = true
+        #expect(!playback.player.isMuted)
+        playback.isMuted = true
+        playback.isOnScreen = true
+        #expect(playback.player.isMuted)
+    }
+
     private func endAlarm() {
         NotificationCenter.default.post(name: AVAudioSession.resumptionRecommendationNotification, object: nil)
     }
