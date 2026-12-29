@@ -4,6 +4,8 @@ import UIKit
 extension EnvironmentValues {
     /// How far the card at the top of the app's screens has moved them down, also on the way.
     @Entry var pageCardHeight: CGFloat = 0
+    /// The card lies over the page, which had too little height to move down.
+    @Entry var pageCardCoversPage = false
 }
 
 extension View {
@@ -23,21 +25,49 @@ extension View {
 private struct PageCard<Card: View>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var height: CGFloat = 0
+    @State private var cardHeight: CGFloat = 0
+    @State private var screenHeight: CGFloat = 0
     let card: Card
+
+    /// The least a page keeps under the card: its top bar, the tab bar and some of what it shows. With less, the tabs
+    /// on a folded iPhone Duo slide off the screen.
+    private var leastPage: CGFloat { 170 }
+
+    private var room: CGFloat { cardHeight > 0 ? cardHeight + PaeoniaSpacing.space8 : 0 }
+
+    /// In the largest text the card can fill the screen. The pages then stay where they are, and it lies over them
+    /// until it is answered. Moved down, they had no height left, and their top bar turned black under the tab bar.
+    private var coversPage: Bool { room > 0 && screenHeight - room < leastPage }
 
     func body(content: Content) -> some View {
         content
             .modifier(GrowingPageRoom(height: height))
+            .background {
+                // The keyboard takes from it too, so what someone writes stays in sight between it and the card.
+                Color.clear
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
+                        screenHeight = new
+                        makeRoom()
+                    }
+                    .accessibilityHidden(true)
+            }
             .overlay(alignment: .top) {
                 card
                     // First in line for VoiceOver, before the page it stands over.
                     .accessibilityElement(children: .contain)
                     .accessibilitySortPriority(1)
+                    .environment(\.pageCardCoversPage, coversPage)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
-                        let room = new > 0 ? new + PaeoniaSpacing.space8 : 0
-                        withAnimation(reduceMotion ? nil : PaeoniaMotion.pageCard) { height = room }
+                        cardHeight = new
+                        makeRoom()
                     }
             }
+    }
+
+    private func makeRoom() {
+        let new = coversPage ? 0 : room
+        guard new != height else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.pageCard) { height = new }
     }
 }
 

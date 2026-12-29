@@ -17,6 +17,7 @@ struct PushPermissionPrimerView: View {
     let onNotNow: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.pageCardCoversPage) private var coversPage
     @AccessibilityFocusState private var readsTitle: Bool
 
     var body: some View {
@@ -29,7 +30,8 @@ struct PushPermissionPrimerView: View {
         // Container margins are left out when the card is measured, which made it a line too short.
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .background(.paeoniaBackgroundPrimary)
+        // The tabs stand beside the card on an iPhone Duo, and stay in reach while it covers the page.
+        .background(.paeoniaBackgroundPrimary, ignoresSafeAreaEdges: coversPage ? [.top, .leading, .bottom] : .all)
         // It comes by itself, over what VoiceOver was reading.
         .task { readsTitle = true }
     }
