@@ -17,6 +17,8 @@ struct CameraTabView: View {
     @State private var measuredRoom = StillRoom.Room(top: 0, bottom: 0)
     @State private var isBarMoving = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isUnderCoupleChat) private var isUnderCoupleChat
+    @Environment(\.isUnderCallScreen) private var isUnderCallScreen
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     /// Behind the app's lock the camera neither runs nor asks for access.
@@ -88,6 +90,12 @@ struct CameraTabView: View {
         }
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
+        .task(id: isUnderCoupleChat || isUnderCallScreen) {
+            let isCovered = isUnderCoupleChat || isUnderCallScreen
+            // The picture stays until the chat has slid over it.
+            if isUnderCoupleChat, !isUnderCallScreen { try? await Task.sleep(for: .milliseconds(500)) }
+            if !Task.isCancelled { model.isCovered = isCovered }
+        }
         .task(id: isShowing) {
             await model.show(isShowing, banners: bannerCenter)
         }

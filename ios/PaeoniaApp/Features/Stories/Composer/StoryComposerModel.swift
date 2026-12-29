@@ -110,7 +110,7 @@ final class StoryComposerModel {
     @ObservationIgnored private var photoTask: Task<Media?, Never>?
     /// A photo failed while the person was on another screen, so they hear of it when they are back.
     @ObservationIgnored private var hasUntoldFailure = false
-    @ObservationIgnored private var isAppActive = true
+    @ObservationIgnored private(set) var isAppActive = true
     @ObservationIgnored private(set) var isClosed = false
     @ObservationIgnored private var hasExplainedSilentVideo = false
 

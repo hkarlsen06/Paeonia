@@ -34,6 +34,7 @@ struct StoryComposerView: View {
     @State private var wordAreas: [CGRect] = []
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isUnderCallScreen) private var isUnderCallScreen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
@@ -95,12 +96,17 @@ struct StoryComposerView: View {
                 model.restoredAccessibilityText = draft.accessibilityText
                 return true
             }
-            model.updateCamera(isAppActive: scenePhase == .active)
+            model.updateCamera(isAppActive: model.isAppActive)
         }
         .onDisappear { model.close() }
         .linksWait(while: model.holdsMedia)
-        .onChange(of: scenePhase) { _, phase in model.updateCamera(isAppActive: phase == .active) }
+        .onChange(of: isInFront, initial: true) { model.updateCamera(isAppActive: isInFront) }
         .onAppear { explainer = destination.explainer(partnerName: partnerName) }
+    }
+
+    /// Behind the app's lock and the call screen the camera rests. A video call would lose its camera to it.
+    private var isInFront: Bool {
+        scenePhase == .active && !AppLockModel.shared.isCovering && !isUnderCallScreen
     }
 
     private func swipe(startsAnywhere: Bool) -> StoryComposerSwipe {

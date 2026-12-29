@@ -23,6 +23,8 @@ extension EnvironmentValues {
     /// The full call screen covers the whole app (`CallOverlayModel.coversApp`), so what animates
     /// on the app's screens can stop until it leaves.
     @Entry var callScreenCoversApp = false
+    /// The full call screen is up, also while a finger is on it. The camera under it rests until it leaves.
+    @Entry var isUnderCallScreen = false
     /// Read at the point of use, so dragging the call does not relayout the whole app.
     var callBubbleSource: CallOverlayModel? {
         get { partnerOverlayHost as? CallOverlayModel }
@@ -98,6 +100,7 @@ private struct CallOverlayHost: ViewModifier {
     func body(content: Content) -> some View {
         showingThePartnerInPictureInPicture(takingStartRequests(followingTheCall(content)))
             .environment(\.callScreenCoversApp, model.coversApp)
+            .environment(\.isUnderCallScreen, model.shownLayer == .screen)
             .environment(\.callBubbleSource, model)
             .followingPartnerCovers(model)
             .environment(\.coupleChatWindowAbove, model.chatWindowAbove(window.uiWindow))
