@@ -107,7 +107,8 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
 
     func release(_ operation: UUID) {
         let session = state.withLock { $0.sessions.removeValue(forKey: operation) }
-        session?.finishTasksAndInvalidate()
+        // A file can still be on its way here when the transfer that this one replaced got there after all.
+        session?.invalidateAndCancel()
     }
 
     private func session(for operation: UUID) -> URLSession {

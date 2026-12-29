@@ -265,6 +265,26 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [film, text])
     }
 
+    /// The server can be done with the old transfer just as the new one starts, and then it gets the file twice.
+    @Test func theFirstOfTwoTransfersToArriveIsTheOneThatCounts() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        phone.carrier.standStill(
+            try #require(phone.carrier.began.last), sent: 1_000, then: .stored("kg2first-id")
+        )
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [film])
+
+        phone.carrier.finish(film, .stored("kg2second-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [film])
+        #expect(phone.server.finalizeArgs["p_storage_id"] as? String == "kg2first-id")
+        #expect(phone.server.requestLabels == [
+            "mutation media:create_pending_media_upload", "mutation media:finalize_media_upload",
+        ])
+    }
+
     /// The address is an hour old at the most, and a new transfer doesn't make it younger.
     @Test func anAddressThatRanOutIsNobodysFailedTry() async throws {
         let phone = try Phone()
@@ -969,12 +989,14 @@ private nonisolated final class Carrier: UploadCarrying {
         state.withLock(\.ended)?(ticket, outcome, 0)
     }
 
-    /// iOS doesn't get on with this one, which had sent `sent` bytes.
-    func standStill(_ ticket: UploadTicket, sent: Int64) {
+    /// iOS doesn't get on with this one, which had sent `sent` bytes. It ends when a new one has started.
+    func standStill(
+        _ ticket: UploadTicket, sent: Int64, then outcome: UploadOutcome = .lost(URLError.Code.cancelled.rawValue)
+    ) {
         let state = state.withLock(\.self)
         guard let index = state.began.firstIndex(of: ticket) else { return }
         state.stoodStill?(ticket, state.addresses[index])
-        state.ended?(ticket, .lost(URLError.Code.cancelled.rawValue), sent)
+        state.ended?(ticket, outcome, sent)
     }
 
     func connect(

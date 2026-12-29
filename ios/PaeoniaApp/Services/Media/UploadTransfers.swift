@@ -113,6 +113,10 @@ nonisolated final class UploadTransfers: Sendable {
         var isLost: Bool {
             if case .lost = outcome { true } else { false }
         }
+
+        func isForSameFile(as other: UploadTicket) -> Bool {
+            ticket.operation == other.operation && ticket.sha256 == other.sha256
+        }
     }
 
     private struct State {
@@ -350,18 +354,21 @@ nonisolated extension UploadTransfers {
 
     private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome, sent: Int64) {
         let seconds: TimeInterval? = state.withLock { state in
-            var note = read(asset: ticket.asset, owner: ticket.owner)
-            // What a transfer from before a new one sent still counts, and nothing else about it.
-            if let latest = note?.ticket, latest != ticket, latest.operation == ticket.operation,
-               latest.sha256 == ticket.sha256 {
-                note?.sent += sent
-                if let note { try? write(note) }
+            guard var note = read(asset: ticket.asset, owner: ticket.owner), note.isForSameFile(as: ticket) else {
+                // One whose file is gone has nothing to tell.
+                if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
                 return nil
             }
-            // One whose file is gone has nothing to tell. iOS can still tell that a file arrived after `reconnect`
-            // gave it up for lost.
-            guard var note, note.ticket == ticket, note.outcome == nil || (note.isLost && outcome.isStored) else {
+            // A file that arrived has arrived, also when a new transfer had taken over or `reconnect` had given it up
+            // for lost. The first one to get there is the one the message uses.
+            let isNews = note.outcome == nil || (note.isLost && outcome.isStored)
+            guard isNews, note.ticket == ticket || outcome.isStored else {
                 if state.live[ticket.asset] == ticket { state.live[ticket.asset] = nil }
+                // What a transfer from before a new one sent still counts toward the limit.
+                if note.ticket != ticket {
+                    note.sent += sent
+                    try? write(note)
+                }
                 return nil
             }
             let end = now()
