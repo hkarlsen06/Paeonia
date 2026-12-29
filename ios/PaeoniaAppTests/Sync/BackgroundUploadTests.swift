@@ -53,6 +53,7 @@ struct BackgroundUploadTests {
         let first = try #require(phone.carrier.began.first)
         let reservation = phone.server.reserveArgs["p_client_operation_id"] as? String
 
+        phone.clock.advance(by: 40)
         let next = try phone.relaunched(arrived: nil)
         try await next.push()
 
@@ -137,6 +138,44 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [text])
     }
 
+    /// A connection that keeps breaking off makes iOS send the file over and over. That stops at a limit, so one film
+    /// can't use up the mobile data. What the person tries again starts a new count.
+    @Test func aFilmThatKeepsBreakingOffStopsAtItsDataLimit() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let text = try await phone.sendText()
+        for round in 1...3 {
+            #expect(await phone.gateway.arrived.isEmpty, "round \(round)")
+            try await phone.push(.manualRefresh)
+            phone.clock.advance(by: 600)
+            phone.carrier.finish(film, .lost(URLError.Code.networkConnectionLost.rawValue), sent: 20_000_000)
+            try await phone.push(.manualRefresh)
+        }
+
+        #expect(phone.carrier.began.count == 3)
+        #expect(try await phone.queued(film) == nil)
+        #expect(await phone.gateway.arrived == [text])
+    }
+
+    /// A photo that breaks off in every tunnel still goes. A three-minute film may start three times.
+    @Test(arguments: [(size: 1_500_000, tries: 34), (size: 59_000_000, tries: 3)])
+    func theDataLimitLeavesRoomForABadConnection(size: Int, tries: Int) throws {
+        let phone = try Phone()
+        let (file, reservation) = try phone.file(of: size)
+        let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: UUID())
+
+        for attempt in 1...tries {
+            try phone.transfers.begin(file, reservation: reservation, for: errand)
+            phone.clock.advance(by: 600)
+            phone.carrier.finish(errand.operation, .lost(URLError.Code.networkConnectionLost.rawValue), sent: Int64(size))
+            guard case let .failed(error) = phone.transfers.standing(of: file, for: errand) else {
+                Issue.record("try \(attempt) is not over")
+                return
+            }
+            #expect((error as? UploadCutShort)?.isLast == (attempt == tries ? true : nil), "try \(attempt)")
+        }
+    }
+
     /// No connection is never a failed try, however long it lasts and however often iOS gives up on it.
     @Test func timeWithoutAConnectionNeverEndsAMessage() async throws {
         let phone = try Phone()
@@ -182,7 +221,7 @@ private struct Phone {
     let server: MediaUploadStub
     let gateway: ChatTestGateway
     let outbox: SwiftDataPendingSyncOperationRepository
-    let clock: TestClock
+    let clock: UploadClock
     let carrier: Carrier
     let transfers: UploadTransfers
     let store: EncryptedMediaUploadStore
@@ -196,13 +235,13 @@ private struct Phone {
     init() throws {
         try self.init(
             server: MediaUploadStub(), gateway: ChatTestGateway(threadID: UUID(), messageID: UUID()),
-            local: PaeoniaLocalStore(inMemory: true), clock: TestClock(), carrier: Carrier(),
+            local: PaeoniaLocalStore(inMemory: true), clock: UploadClock(), carrier: Carrier(),
             directory: URL.temporaryDirectory.appending(path: UUID().uuidString)
         )
     }
 
     private init(
-        server: MediaUploadStub, gateway: ChatTestGateway, local: PaeoniaLocalStore, clock: TestClock,
+        server: MediaUploadStub, gateway: ChatTestGateway, local: PaeoniaLocalStore, clock: UploadClock,
         carrier: Carrier, directory: URL
     ) throws {
         self.server = server
@@ -282,6 +321,23 @@ private struct Phone {
         ))
     }
 
+    /// A sealed file that says it has this size, without its bytes.
+    func file(of size: Int) throws -> (EncryptedMediaUploadStore.Prepared, MediaUploadReservation) {
+        let item = MediaFileIdentity(
+            id: UUID(), ownerUserID: server.ownerUserID, parentID: UUID(), reserveOperationID: UUID(),
+            purpose: "thread_message", mediaType: "video"
+        )
+        let folder = EncryptedMediaUploadStore.folder(in: directory, owner: item.ownerUserID, id: item.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let reference = EncryptedMediaReference(
+            item: item, byteSize: size, sha256: "sealed", encryptedDescriptor: "sealed"
+        )
+        let reservation = MediaUploadReservation(
+            mediaAssetID: item.id, bucket: "", storagePath: "", uploadURL: URL(string: "https://paeonia.test/upload")
+        )
+        return (.init(reference: reference, url: folder.appending(path: "ciphertext")), reservation)
+    }
+
     func upload() async throws -> UUID {
         try await PaeoniaEncryption.$pendingIdentity.withValue(server.alice.requireOnlineIdentity()) {
             try await uploads.uploadMedia(
@@ -316,7 +372,7 @@ private struct Phone {
     }
 }
 
-private nonisolated final class TestClock: Sendable {
+private nonisolated final class UploadClock: Sendable {
     private let state = Mutex((now: Date(), sequence: Int64(0)))
     var now: Date { state.withLock(\.now) }
 
@@ -335,7 +391,7 @@ private nonisolated final class TestClock: Sendable {
 /// iOS, as far as the uploads can tell.
 private nonisolated final class Carrier: UploadCarrying {
     private struct State {
-        var ended: (@Sendable (UploadTicket, UploadOutcome) -> Void)?
+        var ended: (@Sendable (UploadTicket, UploadOutcome, Int64) -> Void)?
         var began: [UploadTicket] = []
         var files: [URL] = []
         var cancelled: Set<UUID> = []
@@ -359,13 +415,13 @@ private nonisolated final class Carrier: UploadCarrying {
     }
 
     /// Ends the newest transfer of every file of `operation`.
-    func finish(_ operation: UUID, _ outcome: UploadOutcome) {
+    func finish(_ operation: UUID, _ outcome: UploadOutcome, sent: Int64 = 0) {
         let (tickets, ended) = state.withLock { ($0.began, $0.ended) }
         let newest = Dictionary(tickets.filter { $0.operation == operation }.map { ($0.asset, $0) }) { $1 }
-        for ticket in newest.values { ended?(ticket, outcome) }
+        for ticket in newest.values { ended?(ticket, outcome, sent) }
     }
 
-    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome) -> Void) {
+    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void) {
         state.withLock { $0.ended = ended }
     }
 
@@ -378,13 +434,13 @@ private nonisolated final class Carrier: UploadCarrying {
         guard let ended else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(50))
-            ended(ticket, .stored("kg2storage-id"))
+            ended(ticket, .stored("kg2storage-id"), 0)
         }
     }
 
     func underway(for _: Set<UUID>) -> Set<UploadTicket> {
         let state = state.withLock(\.self)
-        if let outcome = state.leftOutcome { state.left.forEach { state.ended?($0, outcome) } }
+        if let outcome = state.leftOutcome { state.left.forEach { state.ended?($0, outcome, 0) } }
         return []
     }
 

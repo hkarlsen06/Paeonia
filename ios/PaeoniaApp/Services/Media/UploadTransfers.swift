@@ -9,7 +9,8 @@ nonisolated struct UploadUnderway: Error {}
 /// The server, or a time limit in front of it, ended an upload that was still sending. The next try starts over, so
 /// a few of these end the write (`PendingSyncOperationRetryPolicy.maximumTimeouts`).
 nonisolated struct UploadCutShort: Error {
-    let status: Int
+    /// The file broke off so often that another try would only use up mobile data.
+    var isLast = false
 }
 
 /// One try to upload one sealed file. iOS keeps it with the transfer, so it holds nothing private.
@@ -32,8 +33,9 @@ nonisolated enum UploadOutcome: Codable, Equatable, Sendable {
 
 /// Sends sealed files while the app is paused or closed.
 nonisolated protocol UploadCarrying: Sendable {
-    /// Tells `ended` about every transfer that ends, except the ones it was asked to cancel.
-    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome) -> Void)
+    /// Tells `ended` about every transfer that ends, except the ones it was asked to cancel, and how many bytes
+    /// it sent. iOS starts a file over by itself when the connection breaks off, so that can be more than the file.
+    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void)
     func begin(_ file: URL, to address: URL, ticket: UploadTicket)
     /// The tickets of `operations` that are still on their way, after telling about those that ended while the app
     /// was closed.
@@ -81,8 +83,14 @@ nonisolated final class UploadTransfers: Sendable {
     private struct Note: Codable {
         let ticket: UploadTicket
         let startedAt: Date
+        let size: Int64
+        /// Over every try to send this file, for its data limit.
+        var sent: Int64
         var endedAt: Date?
         var outcome: UploadOutcome?
+
+        /// Three times the file, and never so little that a photo stops on a train.
+        var isSpent: Bool { sent >= max(3 * size, 50_000_000) }
     }
 
     private struct State {
@@ -109,7 +117,7 @@ nonisolated final class UploadTransfers: Sendable {
         self.directory = directory
         self.carrier = carrier
         self.now = now
-        carrier.connect { [weak self] in self?.ended($0, $1) }
+        carrier.connect { [weak self] in self?.ended($0, $1, sent: $2) }
     }
 
     // MARK: - For a send
@@ -132,7 +140,7 @@ nonisolated final class UploadTransfers: Sendable {
                 return .stored(id: id, reservation: isFresh ? kept?.value : nil)
             }
             // The files of one message go together, so a slow connection that cuts off all of them is one failure.
-            forgetFailures(of: errand)
+            if forgetFailures(of: errand).contains(where: \.isSpent) { return .failed(UploadCutShort(isLast: true)) }
             return failure(outcome, of: note).map(Standing.failed) ?? .none
         }
     }
@@ -148,7 +156,12 @@ nonisolated final class UploadTransfers: Sendable {
         let address = try reservation.requireUploadURL()
         try state.withLock { state in
             guard state.era == errand.era, !Task.isCancelled else { throw CancellationError() }
-            try write(Note(ticket: ticket, startedAt: now()))
+            let earlier = read(asset: ticket.asset, owner: ticket.owner).flatMap { note in
+                note.ticket.sha256 == ticket.sha256 && note.ticket.operation == ticket.operation ? note.sent : nil
+            }
+            try write(Note(
+                ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: earlier ?? 0
+            ))
             state.live[ticket.asset] = ticket
             state.reservations[ticket.asset] = (reservation, now())
             carrier.begin(file.url, to: address, ticket: ticket)
@@ -250,7 +263,7 @@ nonisolated final class UploadTransfers: Sendable {
 // MARK: - Notes
 
 nonisolated extension UploadTransfers {
-    private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome) {
+    private func ended(_ ticket: UploadTicket, _ outcome: UploadOutcome, sent: Int64) {
         let seconds: TimeInterval? = state.withLock { state in
             // A transfer from before a new try, or one whose file is gone, has nothing to tell.
             guard var note = read(asset: ticket.asset, owner: ticket.owner), note.ticket == ticket,
@@ -261,6 +274,7 @@ nonisolated extension UploadTransfers {
             let end = now()
             note.endedAt = end
             note.outcome = outcome
+            note.sent += sent
             // A note that can't be saved leaves the file as never sent, and it goes again.
             if (try? write(note)) == nil { remove(asset: ticket.asset, owner: ticket.owner) }
             state.live[ticket.asset] = nil
@@ -269,7 +283,7 @@ nonisolated extension UploadTransfers {
         if let seconds {
             Self.logger.notice("""
                 Upload ended after \(seconds, format: .fixed(precision: 1), privacy: .public) s: \
-                \(outcome.logDescription, privacy: .public)
+                \(outcome.logDescription, privacy: .public), \(sent, privacy: .public) bytes sent
                 """)
         }
         announce()
@@ -288,7 +302,7 @@ nonisolated extension UploadTransfers {
             return open.map(\.ticket).filter { !found.contains($0) && !started.contains($0) }
         }
         // iOS forgets a transfer when the person swipes the app away. `ended` ignores one that already told.
-        for ticket in lost { ended(ticket, .lost(URLError.Code.cancelled.rawValue)) }
+        for ticket in lost { ended(ticket, .lost(URLError.Code.cancelled.rawValue), sent: 0) }
         Self.logger.notice("""
             Uploads from an earlier launch: \(found.count, privacy: .public) on their way, \
             \(lost.count, privacy: .public) gone
@@ -304,7 +318,7 @@ nonisolated extension UploadTransfers {
         case let .refused(status, body):
             // The address runs out while the file waits for a connection. That is nobody's failed try.
             if (400..<404).contains(status), lasted > Self.reservationLifetime { return nil }
-            if lasted >= Self.shortestCut, status == 408 || status >= 500 { return UploadCutShort(status: status) }
+            if lasted >= Self.shortestCut, status == 408 || status >= 500 { return UploadCutShort() }
             return PaeoniaConvexError.http(status: status, body: body)
         case let .lost(code):
             // The person swiped the app away, or iOS did. One that ends at once would loop.
@@ -313,12 +327,20 @@ nonisolated extension UploadTransfers {
         }
     }
 
-    private func forgetFailures(of errand: Errand) {
-        for note in notes(owner: errand.owner) where note.ticket.operation == errand.operation {
+    /// The files go again, and what they sent still counts. When the person tries a spent one again, it counts anew.
+    private func forgetFailures(of errand: Errand) -> [Note] {
+        notes(owner: errand.owner).filter { note in
+            guard note.ticket.operation == errand.operation else { return false }
             switch note.outcome {
-            case .refused, .lost: remove(asset: note.ticket.asset, owner: note.ticket.owner)
-            case .stored, nil: break
+            case .stored, nil: return false
+            case .refused, .lost: break
             }
+            var next = note
+            next.outcome = nil
+            next.endedAt = nil
+            if note.isSpent { next.sent = 0 }
+            if (try? write(next)) == nil { remove(asset: note.ticket.asset, owner: note.ticket.owner) }
+            return true
         }
     }
 

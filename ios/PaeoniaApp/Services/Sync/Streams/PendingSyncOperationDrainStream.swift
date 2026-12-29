@@ -115,7 +115,6 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     /// A write whose files are on their way (`UploadTransfers`) lets the ones behind it go first. The end
     /// of the upload starts a new run, which sends it.
     func push(context: SyncContext) async throws {
-        let ownerUserID = context.session.userID
         // Writes the server accepted still hold what was sent, and nothing reads
         // them again. A failed cleanup must not stop the sending below.
         try? await deleteFinishedWrites(context: context)
@@ -131,16 +130,11 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         }
         while !isNetworkDown {
             try Task.checkCancellation()
-            let now = Date()
-            let operations = try await context.pendingOperationStore.nextReadyBatch(
-                ownerUserID: ownerUserID, reason: context.reason, now: now, batchSize: batchSize, excluding: seen
-            )
-            guard !operations.isEmpty else {
+            guard let operations = try await nextBatch(context: context, seen: &seen) else {
                 break
             }
 
-            seen.formUnion(operations.lazy.map(\.operation.id))
-            for operation in operations where !operation.waitsForItsRetry(in: context.reason, at: now) {
+            for operation in operations {
                 try Task.checkCancellation()
 
                 guard let operationKind = operation.operationKind,
@@ -150,14 +144,13 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
                     unsupportedKind = unsupportedKind ?? operation.operationKind?.rawValue ?? "unknown"
                     continue
                 }
-                if await isUploading(operation, handler: handler, context: context) { continue }
-                if try await handler.waitsForEarlierWrite(operation, context: context) {
+                if try await mustWait(operation, handler: handler, context: context) {
                     held.insert(operation.operation.id)
                     continue
                 }
                 if endBackgroundTime == nil { endBackgroundTime = await beginBackgroundTime() }
                 isNetworkDown = try await send(operation, with: handler, context: context)
-                // One of them may have waited for this write.
+                // One of them may have waited for this write, or its files may have arrived.
                 seen.subtract(held)
                 held.removeAll()
                 if isNetworkDown {
@@ -173,6 +166,20 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
 }
 
 nonisolated extension PendingSyncOperationDrainStream {
+    /// The next writes that may go now, or nil when this run has seen them all.
+    private func nextBatch(
+        context: SyncContext, seen: inout Set<UUID>
+    ) async throws -> [PendingSyncOperationSnapshot]? {
+        let now = Date()
+        let operations = try await context.pendingOperationStore.nextReadyBatch(
+            ownerUserID: context.session.userID, reason: context.reason, now: now, batchSize: batchSize,
+            excluding: seen
+        )
+        guard !operations.isEmpty else { return nil }
+        seen.formUnion(operations.lazy.map(\.operation.id))
+        return operations.filter { !$0.waitsForItsRetry(in: context.reason, at: now) }
+    }
+
     /// Sends one write and records how it went. Returns true when it failed
     /// because the network is down.
     private func send(
@@ -220,16 +227,37 @@ nonisolated extension PendingSyncOperationDrainStream {
         }
     }
 
-    /// Nothing to do for a write until its files have arrived. One that the person took back stops them, and goes on
-    /// at once.
-    private func isUploading(
+    /// True behind an earlier write, and until the write's own files have arrived. One that the person took back
+    /// stops its files and goes on at once.
+    private func mustWait(
         _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling, context: SyncContext
-    ) async -> Bool {
+    ) async throws -> Bool {
         let id = operation.operation.id
-        guard let transfers, transfers.isUnderway(id) else { return false }
+        guard let transfers, transfers.isUnderway(id) else {
+            return try await handler.waitsForEarlierWrite(operation, context: context)
+        }
         guard await handler.isTakenBack(operation, context: context) else { return true }
         await transfers.cancel([id])
         return false
+    }
+
+    /// One try. Files that are on their way are no failure, and the write only waits for them.
+    private func attempt(
+        _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling,
+        identity: EncryptionIdentity?, context: SyncContext
+    ) async throws {
+        do {
+            let result = try await sendWithinLimit(
+                operation, with: handler, context: context,
+                within: handler.timeLimit(for: operation) ?? operationTimeout
+            )
+            try await finish(result, for: operation, handler: handler, identity: identity, context: context)
+        } catch is UploadUnderway {
+            try await context.pendingOperationStore.markRetryableFailure(
+                clientOperationID: operation.operation.id, failure: .uploading(after: operation),
+                nextRetryAt: nil, at: Date()
+            )
+        }
     }
 
     private func sendClaimed(
@@ -241,18 +269,9 @@ nonisolated extension PendingSyncOperationDrainStream {
         let store = context.pendingOperationStore
         let stint = await foregroundStint()
         do {
-            let result = try await sendWithinLimit(
-                operation, with: handler, context: context,
-                within: handler.timeLimit(for: operation) ?? operationTimeout
-            )
-            try await finish(result, for: operation, handler: handler, identity: identity, context: context)
+            try await attempt(operation, handler: handler, identity: identity, context: context)
         } catch is OperationSuperseded {
             return false
-        } catch is UploadUnderway {
-            try await store.markRetryableFailure(
-                clientOperationID: operation.operation.id, failure: .uploading(after: operation),
-                nextRetryAt: nil, at: Date()
-            )
         } catch where Task.isCancelled || error is CancellationError {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
             throw CancellationError()
@@ -349,7 +368,8 @@ nonisolated extension PendingSyncOperationDrainStream {
         }
         if try await recordedTooManyRequests(error, of: operation, handler: handler, context: context) { return }
         // iOS sent the file for as long as it could, whether the app was open or not.
-        let wasCutShort = error is UploadCutShort
+        let cut = error as? UploadCutShort
+        let wasCutShort = cut != nil
         let timedOut = error is OperationDeadlineExceeded || wasCutShort
         // The time limit's clock runs on while iOS pauses the app in the background, so a
         // try the person left the app during may have had little time to send.
@@ -370,7 +390,8 @@ nonisolated extension PendingSyncOperationDrainStream {
             // connection will not get through, so it gives up after a few tries and shows
             // as not sent.
             mayGiveUp: timedOut
-                ? timedOutInFront && retryPolicy.hasTimedOutTooOften(operation.timedOutAttempts + 1)
+                ? timedOutInFront
+                    && (cut?.isLast == true || retryPolicy.hasTimedOutTooOften(operation.timedOutAttempts + 1))
                 : failure.kind != .offline && !Self.isNetworkDown(error) && !Self.isWeakConnection(error),
             ignoresAge: timedOut,
             handler: handler,

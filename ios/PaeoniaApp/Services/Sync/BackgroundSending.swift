@@ -40,7 +40,7 @@ final class BackgroundSending {
     }
 
     /// Takes in what other processes left for the queue. Runs before the queue, here and when the app opens.
-    func takeIn(_ account: Account) async {}
+    func takeIn(_: Account) async {} // swiftlint:disable:this async_without_await
 
     private func send(because reason: StaticString) async {
         let task = BackgroundTaskToken(name: "Send while closed")

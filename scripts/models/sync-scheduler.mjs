@@ -15,6 +15,8 @@ const VARIANTS = {
   // cancelled pass it took a follow-up and started a pass the purge never waited for, and after
   // stop() and start() it freed the lock of the run start() began. Found in review of this model.
   "runOnce-ignores-schedule-generation": { expect: "purgeExclusive", runOnceIgnoresScheduleGeneration: true },
+  // Nothing listened for the end of an upload that iOS carries, so its message waited for the next run.
+  "uploads-end-unheard": { expect: "noStrandedWrite", uploadsEndUnheard: true },
 };
 
 /**
@@ -24,6 +26,8 @@ const VARIANTS = {
 const SCENARIOS = {
   network: { writes: 2, networkChanges: 3, foregrounds: 1, stops: 1, sessionChanges: 0, purges: 0, runOnces: 0 },
   purge: { writes: 1, networkChanges: 1, foregrounds: 0, stops: 1, sessionChanges: 1, purges: 1, runOnces: 1 },
+  // Every write has a file that iOS carries (UploadTransfers).
+  uploads: { writes: 2, networkChanges: 2, foregrounds: 0, stops: 1, sessionChanges: 0, purges: 0, runOnces: 0, files: true },
 };
 
 /**
@@ -43,6 +47,7 @@ function initialState() {
     reachable: true, // whether a request reaches the server now
     path: { online: true, route: 0 }, // NetworkPathSnapshot
     listening: false, // connectionTask exists
+    uploadEnded: false, // an element of UploadTransfers.ends() that the actor has not read
     pathQueue: [], // path snapshots NWPathMonitor has yielded and the actor has not read
     previousPath: null, // `previous` in start()'s loop
     purge: "idle", // where purgeRelationshipAccess is
@@ -183,8 +188,11 @@ function successors(s, v, bounds) {
           if (!me.lastCancelled) {
             if (t.purge === "deleting") t.violation ??= "purgeExclusive";
             for (const write of pendingWrites(t)) {
-              if (!sendsNow(write, me.reason, v)) continue;
-              if (t.reachable) Object.assign(write, { sent: true, tried: false, failedOffline: false, due: false });
+              // isUploading, and carry() in MediaUploader: iOS has the file until it is there.
+              if (write.file === "underway" || !sendsNow(write, me.reason, v)) continue;
+              if (t.reachable && write.file === "here") {
+                Object.assign(write, { file: "underway", tried: false, failedOffline: false, due: false });
+              } else if (t.reachable) Object.assign(write, { sent: true, tried: false, failedOffline: false, due: false });
               else Object.assign(write, { tried: true, failedOffline: true, due: false });
             }
             me.ran = true;
@@ -232,10 +240,27 @@ function successors(s, v, bounds) {
     });
   }
 
+  s.writes.forEach((write, index) => {
+    // iOS keeps the file until the phone is online again, and tells UploadTransfers when it is there.
+    if (write.file === "underway" && s.reachable) {
+      step("a file arrives", (t) => {
+        t.writes[index].file = "there";
+        if (t.listening && !v.uploadsEndUnheard) t.uploadEnded = true;
+      });
+    }
+  });
+
+  if (s.uploadEnded) {
+    step("read the end of an upload", (t) => {
+      t.uploadEnded = false;
+      scheduleSync(t, "localChange");
+    });
+  }
+
   if (s.used.writes < bounds.writes && s.session !== null) {
     step("save a new write", (t) => {
       t.used.writes += 1;
-      t.writes.push({ sent: false, tried: false, failedOffline: false, due: false });
+      t.writes.push({ sent: false, tried: false, failedOffline: false, due: false, file: bounds.files ? "here" : null });
       if (t.started) scheduleSync(t, "localChange");
     });
   }
@@ -297,6 +322,7 @@ function successors(s, v, bounds) {
       t.retryArmed = false;
       t.listening = false;
       t.pathQueue = [];
+      t.uploadEnded = false;
       t.started = false;
       t.followUp = null;
       releaseRunLock(t, v);
@@ -351,6 +377,7 @@ function settledOnline(s) {
   return (
     !s.tasks.length &&
     !s.pathQueue.length &&
+    !s.uploadEnded &&
     s.lock === "free" &&
     (s.purge === "idle" || s.purge === "reconfigured") &&
     s.started &&
@@ -376,7 +403,7 @@ function explore(v, bounds, broken) {
     const s = states[i];
     states[i] = null;
     if (s.violation) broken[s.violation] ??= traceTo(i);
-    if (settledOnline(s) && pendingWrites(s).length) broken.noStrandedWrite ??= traceTo(i);
+    if (settledOnline(s) && pendingWrites(s).some((write) => write.file !== "underway")) broken.noStrandedWrite ??= traceTo(i);
     if (s.violation) continue;
     for (const [step, t] of successors(s, v, bounds)) {
       const key = JSON.stringify(t);

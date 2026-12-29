@@ -201,17 +201,7 @@ private extension ThreadChatSendAttachments {
                 group.addTask {
                     try Task.checkCancellation()
                     let media = try uploadMedia(for: item)
-                    let assetID: UUID
-                    do {
-                        assetID = try await uploader.uploadMedia(
-                            media,
-                            answerID: attachments.messageID,
-                            coupleID: coupleID,
-                            reserveOperation: item.reserveOperation,
-                            finalizeOperation: item.finalizeOperation
-                        )
-                    } catch is UploadUnderway {
-                        // The rest of the message starts too, so all of it is with iOS when the app closes.
+                    guard let assetID = try await start(item, media: media, of: attachments, coupleID, uploader) else {
                         return (index, nil)
                     }
                     try Task.checkCancellation()
@@ -231,6 +221,24 @@ private extension ThreadChatSendAttachments {
         let arrived = assetIDs.compactMap { $0 }
         guard arrived.count == items.count else { throw UploadUnderway() }
         return arrived
+    }
+
+    /// Nil while iOS has the file. The rest of the message starts too then, so iOS has all of it when the app closes.
+    private static func start(
+        _ item: ThreadChatAttachmentsPayload.Item, media: DailyAnswerUploadMedia,
+        of attachments: ThreadChatAttachmentsPayload, _ coupleID: UUID, _ uploader: any DailyAnswerMediaUploading
+    ) async throws -> UUID? {
+        do {
+            return try await uploader.uploadMedia(
+                media,
+                answerID: attachments.messageID,
+                coupleID: coupleID,
+                reserveOperation: item.reserveOperation,
+                finalizeOperation: item.finalizeOperation
+            )
+        } catch is UploadUnderway {
+            return nil
+        }
     }
 
     nonisolated struct SentMediaCache: Sendable {

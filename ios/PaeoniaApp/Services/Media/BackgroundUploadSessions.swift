@@ -10,20 +10,21 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
     static let identifierPrefix = "no.paeonia.app.upload."
 
     private struct State {
-        var ended: (@Sendable (UploadTicket, UploadOutcome) -> Void)?
+        var ended: (@Sendable (UploadTicket, UploadOutcome, Int64) -> Void)?
         var sessions: [UUID: URLSession] = [:]
-        var replies: [String: Data] = [:]
+        var replies: [UUID: Data] = [:]
+        var sent: [UUID: Int64] = [:]
         /// Sessions that have told everything since iOS last woke the app for them.
         var delivered: Set<UUID> = []
     }
 
     /// Longer than any film needs on a slow connection. A file without a connection waits for one until then.
     private static let lifetime: TimeInterval = 24 * 60 * 60
-    private static let longestReply = 64 * 1024
+    private static let longestReply = 65_536
 
     private let state = Mutex(State())
 
-    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome) -> Void) {
+    func connect(_ ended: @escaping @Sendable (UploadTicket, UploadOutcome, Int64) -> Void) {
         state.withLock { $0.ended = ended }
     }
 
@@ -67,7 +68,8 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
 
     /// Usually a few milliseconds. The limit is for a session that iOS has nothing to tell about after all.
     func receive(_ identifier: String) async {
-        guard let operation = UUID(uuidString: String(identifier.dropFirst(Self.identifierPrefix.count))) else { return }
+        let name = identifier.dropFirst(Self.identifierPrefix.count)
+        guard let operation = UUID(uuidString: String(name)) else { return }
         _ = session(for: operation)
         let deadline = ContinuousClock.now + .seconds(3)
         while state.withLock({ $0.delivered.remove(operation) }) == nil, ContinuousClock.now < deadline {
@@ -107,19 +109,27 @@ nonisolated extension BackgroundUploadSessions: URLSessionDataDelegate {
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let ticket = Self.ticket(of: dataTask) else { return }
         state.withLock { state in
-            var reply = state.replies[ticket.attempt.uuidString] ?? Data()
+            var reply = state.replies[ticket.attempt] ?? Data()
             guard reply.count + data.count <= Self.longestReply else { return }
             reply.append(data)
-            state.replies[ticket.attempt.uuidString] = reply
+            state.replies[ticket.attempt] = reply
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let ticket = Self.ticket(of: task) else { return }
-        let (reply, ended) = state.withLock { state in
-            (state.replies.removeValue(forKey: ticket.attempt.uuidString), state.ended)
+        let (reply, sent, ended) = state.withLock { state in
+            let reply = state.replies.removeValue(forKey: ticket.attempt)
+            return (reply, state.sent.removeValue(forKey: ticket.attempt), state.ended)
         }
-        ended?(ticket, Self.outcome(of: task, reply: reply ?? Data(), error: error))
+        ended?(ticket, Self.outcome(of: task, reply: reply ?? Data(), error: error), sent ?? task.countOfBytesSent)
+    }
+
+    /// Comes before the end. There is one transaction for each time iOS started the file over.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard let ticket = Self.ticket(of: task) else { return }
+        let sent = metrics.transactionMetrics.reduce(0) { $0 + $1.countOfRequestBodyBytesSent }
+        state.withLock { $0.sent[ticket.attempt] = sent }
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -135,6 +145,6 @@ nonisolated extension BackgroundUploadSessions: URLSessionDataDelegate {
             return .lost(URLError.Code.badServerResponse.rawValue)
         }
         if (200..<300).contains(status), let id = PaeoniaConvexClient.storageID(in: reply) { return .stored(id) }
-        return .refused(status: status, body: String(decoding: reply.prefix(500), as: UTF8.self))
+        return .refused(status: status, body: String(bytes: reply.prefix(500), encoding: .utf8) ?? "")
     }
 }

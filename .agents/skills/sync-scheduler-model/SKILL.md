@@ -31,6 +31,7 @@ Each line reads `ok` when its variant behaves as its `expect` in `VARIANTS` says
 | `quiesceActiveWorkForPrivacyPurge`, `purgeRelationshipAccess` | `purge: stop sync work`, `purge: delete the couple's rows` |
 | `NetworkPathSnapshot.mayHaveReconnected` | `mayHaveReconnected` |
 | `PendingSyncOperationSnapshot.waitsForItsRetry` | `sendsNow` |
+| `isUploading` in the drain, `UploadTransfers.ends()` and `watch` | `write.file`, `a file arrives`, `read the end of an upload` |
 
 Last confirmed to describe the Swift at commit `dd304cabe`. Before you trust a pass, run `git log dd304cabe..HEAD -- ios/PaeoniaApp/Services/Sync` and read each change against the table. Move the commit forward only after you have confirmed the model still matches.
 

@@ -90,49 +90,57 @@ nonisolated enum MemoryQueuedUploads {
         guard !uploads.isEmpty else { return }
         guard let uploader else { throw MemoryQueuedUploadError.unavailable }
         var isUnderway = false
-        func start(_ upload: () async throws -> MemoryMediaUploadResult) async throws {
-            do { _ = try await upload() } catch is UploadUnderway { isUnderway = true }
-        }
         for upload in uploads {
-            guard let media = try uploadMedia(for: upload, purpose: purpose) else {
-                #if DEBUG
-                logger.error("A queued memory video is no longer on this phone")
-                #endif
-                continue
-            }
-            try await start {
-                try await uploader.uploadMedia(
-                    media,
-                    memoryMediaID: upload.memoryMediaID,
-                    coupleID: upload.coupleID,
-                    reserveOperation: upload.reserveOperation,
-                    finalizeOperation: upload.finalizeOperation
-                )
-            }
-            if let motion = upload.motion, upload.motionAssetID != nil {
-                let data = try Data(contentsOf: motion.fileURL, options: .mappedIfSafe)
-                try await start {
-                    try await uploader.uploadMedia(
-                        MemoryUploadMedia(
-                            data: data,
-                            purpose: .photo,
-                            mimeType: MediaUpload.videoMimeType,
-                            fileExtension: MediaUpload.videoFileExtension,
-                            width: motion.width,
-                            height: motion.height,
-                            durationMs: motion.durationMs,
-                            accessibilityText: "",
-                            mediaAssetID: motion.mediaAssetID
-                        ),
-                        memoryMediaID: upload.memoryMediaID,
-                        coupleID: upload.coupleID,
-                        reserveOperation: motion.reserveOperation,
-                        finalizeOperation: motion.finalizeOperation
-                    )
-                }
-            }
+            do {
+                try await send(upload, purpose: purpose, with: uploader)
+            } catch is UploadUnderway { isUnderway = true }
+            do {
+                try await sendMotion(of: upload, with: uploader)
+            } catch is UploadUnderway { isUnderway = true }
         }
         if isUnderway { throw UploadUnderway() }
+    }
+
+    private static func send(
+        _ upload: MemoryQueuedUpload, purpose: MemoryMediaPurpose, with uploader: any MemoryMediaUploading
+    ) async throws {
+        guard let media = try uploadMedia(for: upload, purpose: purpose) else {
+            #if DEBUG
+            logger.error("A queued memory video is no longer on this phone")
+            #endif
+            return
+        }
+        _ = try await uploader.uploadMedia(
+            media,
+            memoryMediaID: upload.memoryMediaID,
+            coupleID: upload.coupleID,
+            reserveOperation: upload.reserveOperation,
+            finalizeOperation: upload.finalizeOperation
+        )
+    }
+
+    private static func sendMotion(
+        of upload: MemoryQueuedUpload, with uploader: any MemoryMediaUploading
+    ) async throws {
+        guard let motion = upload.motion, upload.motionAssetID != nil else { return }
+        let data = try Data(contentsOf: motion.fileURL, options: .mappedIfSafe)
+        _ = try await uploader.uploadMedia(
+            MemoryUploadMedia(
+                data: data,
+                purpose: .photo,
+                mimeType: MediaUpload.videoMimeType,
+                fileExtension: MediaUpload.videoFileExtension,
+                width: motion.width,
+                height: motion.height,
+                durationMs: motion.durationMs,
+                accessibilityText: "",
+                mediaAssetID: motion.mediaAssetID
+            ),
+            memoryMediaID: upload.memoryMediaID,
+            coupleID: upload.coupleID,
+            reserveOperation: motion.reserveOperation,
+            finalizeOperation: motion.finalizeOperation
+        )
     }
 
     /// A send that uploads grows its time limit with the bytes, so a long video can finish on a
