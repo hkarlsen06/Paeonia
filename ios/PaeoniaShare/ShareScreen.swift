@@ -25,7 +25,9 @@ struct ShareScreen: View {
             }
         }
         .paeoniaScreenBackground()
+        .accessibilityHidden(model.isCovered)
         .overlay { if model.isCovered { cover } }
+        .onChange(of: model.isCovered) { if model.isCovered { isTitleFocused = false } }
         .preferredColorScheme(.dark)
         .tint(.paeoniaAccentPrimary)
         .task { await model.start() }
