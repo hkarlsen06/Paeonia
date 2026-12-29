@@ -78,14 +78,11 @@ final class ShareModel {
         if screen == .choosing, folder?.openDoor != door?.id { screen = .closed }
     }
 
-    /// The app switcher, Control Center or the Face ID prompt. This alone never locks.
-    func otherAppWillResignActive() {
-        if ShareAppLock.isOn { isCovered = true }
-    }
+    /// The app switcher, Control Center or the Face ID prompt. This alone never locks. It covers with App Lock off
+    /// too, because the picture iOS takes of the app now shows on the way back, and the lock may be on by then.
+    func otherAppWillResignActive() { isCovered = true }
 
-    /// Also with App Lock off, because the person can turn it on before they come back.
     func otherAppDidEnterBackground() {
-        isCovered = true
         wasAway = true
         lockAfterAway()
     }
