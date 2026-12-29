@@ -30,11 +30,17 @@ nonisolated struct MediaUploader: Sendable {
             staged = nil
         }
         if let staged, let errand = UploadErrands.current {
-            if let id = try await arrival(
-                of: staged, as: upload, reserveOperation: reserveOperation, finalizeOperation: finalizeOperation,
-                for: errand
-            ) { return id }
-            return try await handOver(staged, as: upload, operation: reserveOperation, for: errand)
+            func arrived() async throws -> UUID? {
+                try await arrival(
+                    of: staged, as: upload, reserveOperation: reserveOperation, finalizeOperation: finalizeOperation,
+                    for: errand
+                )
+            }
+            if let id = try await arrived() { return id }
+            if let id = try await handOver(staged, as: upload, operation: reserveOperation, for: errand) { return id }
+            // Another run of the queue had started it, and it got there while this one asked for an address.
+            guard let id = try await arrived() else { throw UploadUnderway() }
+            return id
         }
         let reservation = try await reserve(upload, operation: reserveOperation, replacing: staged != nil)
         if reservation.isFinalized { return reservation.mediaAssetID }
@@ -89,18 +95,19 @@ nonisolated struct MediaUploader: Sendable {
     }
 
     /// Lets iOS send the file, also while the app is closed, and throws `UploadUnderway`. The write comes back to
-    /// `arrival` when the file is there. Returns only when the server has the file already.
+    /// `arrival` when the file is there. Returns only when the server has the file already, and nil when it
+    /// still has to be finalized.
     private func handOver(
         _ file: EncryptedMediaUploadStore.Prepared, as upload: MediaUpload, operation: SyncClientOperation,
         for errand: any UploadErrand
-    ) async throws -> UUID {
+    ) async throws -> UUID? {
         let reservation = try await reserve(upload, operation: operation, replacing: true)
         if reservation.isFinalized { return reservation.mediaAssetID }
         guard let context = reservation.context, context.item == file.reference.item else {
             throw ContentProtectionError.wrongContext
         }
         try context.validate(using: client.encryption)
-        try errand.begin(file, reservation: reservation)
+        guard try errand.begin(file, reservation: reservation) else { return nil }
         throw UploadUnderway()
     }
 

@@ -219,9 +219,27 @@ struct BackgroundUploadTests {
         let message = UUID()
         for _ in 1...2 {
             let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: message)
-            try errand.begin(file, reservation: reservation)
+            #expect(try errand.begin(file, reservation: reservation))
         }
         #expect(phone.carrier.began.count == 1)
+
+        phone.carrier.finish(message, .stored("kg2storage-id"))
+        let late = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: message)
+        #expect(try !late.begin(file, reservation: reservation))
+        #expect(phone.carrier.began.count == 1)
+        guard case .stored = late.standing(of: file) else {
+            Issue.record("the file is no longer there")
+            return
+        }
+    }
+
+    /// The run that asks for an address is the only one left to finish the message.
+    @Test func aFileThatArrivesWhileItsAddressIsOnTheWayIsTakenIn() async throws {
+        let phone = try Phone()
+        _ = try await UploadErrands.$current.withValue(OvertakenErrand()) { try await phone.upload() }
+        #expect(phone.server.requestLabels == [
+            "mutation media:create_pending_media_upload", "mutation media:finalize_media_upload"
+        ])
     }
 
     /// iOS waits ever longer after each break. The phone may lose its connection and be locked right after, so iOS
@@ -455,7 +473,7 @@ struct BackgroundUploadTests {
         let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: UUID())
 
         for attempt in 1...tries {
-            try errand.begin(file, reservation: reservation)
+            _ = try errand.begin(file, reservation: reservation)
             phone.clock.advance(by: 600)
             let brokeOff = UploadOutcome.lost(URLError.Code.networkConnectionLost.rawValue)
             phone.carrier.finish(errand.operation, brokeOff, sent: Int64(size))
@@ -496,7 +514,7 @@ struct BackgroundUploadTests {
         let phone = try Phone()
         let (film, reservation) = try phone.file(of: 60_000_000)
         let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: UUID())
-        try errand.begin(film, reservation: reservation)
+        _ = try errand.begin(film, reservation: reservation)
         #expect(!phone.transfers.hasRoom(owner: errand.owner))
 
         phone.carrier.finish(errand.operation, .lost(URLError.Code.networkConnectionLost.rawValue), sent: 180_000_000)
@@ -588,6 +606,23 @@ private nonisolated final class DraftsThatWatch: DailyAnswerMediaDraftStoring {
     func stagedMediaData(instanceID _: UUID) -> Data? { nil }
     func removeStagedMedia(instanceID _: UUID) {}
     func clearAll() { seen.withLock { $0 = $0 ?? carrier.cancelled } }
+}
+
+/// Another queue's transfer of the same file gets there while this one asks for an address.
+private nonisolated final class OvertakenErrand: UploadErrand {
+    private let reservation = Mutex<MediaUploadReservation?>(nil)
+
+    func standing(of _: EncryptedMediaUploadStore.Prepared) -> UploadStanding {
+        reservation.withLock { $0.map { .stored(id: "kg2storage-id", reservation: $0) } ?? .none }
+    }
+
+    func begin(_: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) -> Bool {
+        self.reservation.withLock { $0 = reservation }
+        return false
+    }
+
+    func finalized(_: EncryptedMediaUploadStore.Prepared) {}
+    func forget(_: EncryptedMediaUploadStore.Prepared) {}
 }
 
 struct UploadPaceTests {

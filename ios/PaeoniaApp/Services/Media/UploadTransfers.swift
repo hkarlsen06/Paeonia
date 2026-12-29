@@ -79,7 +79,7 @@ nonisolated final class UploadTransfers: Sendable {
             transfers.standing(of: file, for: self)
         }
 
-        func begin(_ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) throws {
+        func begin(_ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation) throws -> Bool {
             try transfers.begin(file, reservation: reservation, for: self)
         }
 
@@ -173,29 +173,31 @@ nonisolated final class UploadTransfers: Sendable {
     /// Hands the file to iOS. The note is there first, so a transfer never runs without one.
     private func begin(
         _ file: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation, for errand: Errand
-    ) throws {
+    ) throws -> Bool {
         let ticket = UploadTicket(
             owner: errand.owner, operation: errand.operation, asset: file.reference.item.id,
             sha256: file.reference.sha256
         )
         let address = try reservation.requireUploadURL()
-        try state.withLock { state in
+        let hasStarted = try state.withLock { state -> Bool? in
             guard state.era == errand.era, !Task.isCancelled else { throw CancellationError() }
-            // A quick reply runs a queue of its own beside the app's, and both can get here with the same file.
-            if let live = state.live[ticket.asset], live.operation == ticket.operation, live.sha256 == ticket.sha256 {
-                return
-            }
             let earlier = read(asset: ticket.asset, owner: ticket.owner).flatMap { note in
-                note.ticket.sha256 == ticket.sha256 && note.ticket.operation == ticket.operation ? note.sent : nil
+                note.ticket.sha256 == ticket.sha256 && note.ticket.operation == ticket.operation ? note : nil
             }
+            // A quick reply runs a queue of its own beside the app's, and both can get here with the same file.
+            if let earlier, state.live[ticket.asset] == earlier.ticket { return true }
+            if earlier?.outcome?.isStored == true { return false }
             try write(Note(
-                ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: earlier ?? 0
+                ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: earlier?.sent ?? 0
             ))
             state.live[ticket.asset] = ticket
             state.reservations[ticket.asset] = reservation
             carrier.begin(file.url, to: address, ticket: ticket)
+            return nil
         }
+        if let hasStarted { return hasStarted }
         Self.logger.notice("Upload started: \(file.reference.byteSize, privacy: .public) bytes")
+        return true
     }
 
     private func finalized(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
