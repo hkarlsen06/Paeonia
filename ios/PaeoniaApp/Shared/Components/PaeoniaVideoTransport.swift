@@ -22,6 +22,8 @@ final class PaeoniaVideoTransport {
     @ObservationIgnored private var pauseObserver: NSKeyValueObservation?
     @ObservationIgnored private var holdsAudioSession = false
     @ObservationIgnored private var isScrubbing = false
+    /// The audio is being set up, and the video plays after it. Until then it is still paused.
+    @ObservationIgnored private var isStarting = false
     @ObservationIgnored private var resumesAfterScrubbing = false
 
     /// Shows `player`'s controls and plays it.
@@ -43,7 +45,8 @@ final class PaeoniaVideoTransport {
         // The system pauses the video for an alarm, a call or headphones that come out.
         pauseObserver = player.observe(\.timeControlStatus) { [weak self] player, _ in
             Task { @MainActor in
-                guard let self, self.player === player, player.timeControlStatus == .paused else { return }
+                guard let self, self.player === player, !self.isStarting, player.timeControlStatus == .paused
+                else { return }
                 self.isPlaying = false
             }
         }
@@ -79,6 +82,7 @@ final class PaeoniaVideoTransport {
         resumesAfterScrubbing = isPlaying
         player.pause()
         isPlaying = false
+        isStarting = false
     }
 
     func scrub(to seconds: Double) {
@@ -104,15 +108,18 @@ final class PaeoniaVideoTransport {
             player.seek(to: .zero)
         }
         holdsAudioSession = true
+        isStarting = true
         Task {
             await DailyVoiceAudioSession.configureForVideoPlayback()
             guard self.player === player, isPlaying else { return }
+            isStarting = false
             player.play()
         }
     }
 
     private func pause() {
         isPlaying = false
+        isStarting = false
         player?.pause()
     }
 
@@ -132,6 +139,7 @@ final class PaeoniaVideoTransport {
         pauseObserver = nil
         player = nil
         isScrubbing = false
+        isStarting = false
         isAvailable = false
         isPlaying = false
         position = 0
