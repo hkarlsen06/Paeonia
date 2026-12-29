@@ -1,0 +1,343 @@
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+/// Memories whose photos and films iOS sends while the app is paused or closed. The store, the queue, the encryption
+/// and the uploader are the app's own. `Carrier` stands in for iOS, and the servers are stubs.
+@MainActor
+struct MemoryBackgroundUploadTests {
+    @Test func aMemoryArrivesWholeWhenAllOfItsFilesAreThere() async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 2, video: phone.app.makeVideo())
+        try await phone.push()
+
+        #expect(phone.carrier.began.count == 3)
+        #expect(await phone.server.creates.isEmpty)
+        #expect(try await phone.queued(.createMemory).map(\.hasFailedAttempt) == [false])
+
+        phone.carrier.finish(phone.carrier.began[0], phone.stored)
+        try await phone.push()
+        #expect(await phone.server.creates.isEmpty)
+
+        let next = try phone.relaunched()
+        try await next.push()
+        #expect(await phone.server.photos[memoryID]?.count == 3)
+        #expect(next.carrier.began.isEmpty)
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// The server takes 100 files that nothing uses yet and 300 an hour, and a memory can have 500. The app may be
+    /// closed after every round.
+    @Test func aLargeMemoryGoesInRounds() async throws {
+        var phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 120)
+        for round in [50, 50, 20] {
+            try await phone.push()
+            #expect(phone.carrier.began.count == round)
+            #expect(await phone.server.creates.isEmpty)
+            #expect(try await phone.nextRun() == nil)
+            phone = try phone.relaunched()
+        }
+        try await phone.push()
+
+        #expect(await phone.server.photos[memoryID]?.count == 120)
+        #expect(await phone.server.creates.count == 1)
+        // No round asks again about the files of the ones before.
+        #expect(phone.media.finalizations.count == 120)
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// Something else is on its way and leaves no room. The memory has none of its own files to wait for.
+    @Test func aMemoryStartsWhenThereIsRoom() async throws {
+        let phone = try await SendingPhone()
+        let film = try phone.sendFilm(of: 60_000_000)
+        let memoryID = try await phone.saveMemory(photos: 2)
+        try await phone.push()
+        #expect(phone.carrier.began.map(\.operation) == [film])
+        #expect(try await phone.nextRun() == nil)
+
+        phone.carrier.finish(film, phone.stored)
+        try await phone.push()
+        #expect(phone.carrier.began.count == 3)
+        phone.finishAll()
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == 2)
+    }
+
+    /// Photos in comments on a large memory arrive before it, and take up the room while they wait for it.
+    @Test func aMemoryIsNeverStuckBehindWhatWaitsForIt() async throws {
+        let phone = try await SendingPhone()
+        for _ in 0 ..< 50 { phone.carrier.finish(try phone.sendFilm(of: 1_000), phone.stored) }
+        let memoryID = try await phone.saveMemory(photos: 2)
+        for sent in [51, 52] {
+            try await phone.push()
+            #expect(phone.carrier.began.count == sent)
+            phone.carrier.finish(phone.carrier.began[sent - 1], phone.stored)
+        }
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == 2)
+    }
+
+    enum Ending: CaseIterable { case dataLimit, cutOffThreeTimes }
+
+    /// It used to try forever. The partner gets nothing of a memory that isn't whole.
+    @Test(arguments: Ending.allCases, [false, true])
+    func aMemoryWhoseFilmDoesNotGetThroughShowsAsNotSent(ending: Ending, isAdded: Bool) async throws {
+        let phone = try await SendingPhone()
+        let video = try phone.app.makeVideo()
+        let memoryID = try await phone.saveMemory(photos: isAdded ? 0 : 1, video: isAdded ? nil : video)
+        if isAdded {
+            try await phone.push()
+            #expect(try await phone.edit(memoryID, title: "Lake", date: "2026-06-30", video: video))
+        }
+        let files = isAdded ? 1 : 2
+        for tries in 1...(ending == .dataLimit ? 1 : 3) {
+            #expect(phone.app.model.notSentMemoryIDs.isEmpty)
+            try await phone.push(.manualRefresh)
+            #expect(phone.carrier.began.count == files * tries)
+            phone.clock.advance(by: 300)
+            for operation in Set(phone.carrier.began.map(\.operation)) {
+                switch ending {
+                case .dataLimit: phone.carrier.finish(operation, phone.brokeOff, sent: 50_000_000)
+                case .cutOffThreeTimes: phone.carrier.finish(operation, .refused(status: 408, body: ""))
+                }
+            }
+            try await phone.push()
+        }
+
+        #expect(phone.app.model.notSentMemoryIDs == [memoryID])
+        #expect(await phone.server.photos[memoryID, default: []].isEmpty)
+        #expect(phone.app.model.record(for: memoryID)?.snapshot.visibleMedia.count == files)
+        #expect(FileManager.default.fileExists(atPath: video.fileURL.path))
+
+        let before = phone.carrier.began
+        try await phone.sendAgain(memoryID)
+        try await phone.push()
+        #expect(Set(phone.carrier.began.dropFirst(before.count).map(\.asset)) == Set(before.map(\.asset)))
+        phone.finishAll()
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == files)
+        #expect(phone.app.model.notSentMemoryIDs.isEmpty)
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// What ends the wait starts the next run. A retry date would start one empty run after another until then.
+    @Test func whatThePersonDoesMeanwhileGoesAfterTheFiles() async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 1)
+        try await phone.push()
+        #expect(try await phone.edit(memoryID, title: "Loch", date: "2026-07-01"))
+        #expect(try await phone.addPhoto(to: memoryID))
+        #expect(try await phone.edit(memoryID, title: "Loch Ness", date: "2026-07-01"))
+        try await phone.comment(on: memoryID)
+        try await phone.push()
+        #expect(phone.carrier.began.count == 1)
+        #expect(await phone.server.updates.isEmpty)
+        #expect(await phone.app.chat.createCallCount == 0)
+        #expect(try await phone.nextRun() == nil)
+
+        phone.finishAll()
+        try await phone.push()
+        #expect(await phone.server.updates.map(\.title) == ["Loch"])
+        #expect(await phone.app.chat.createCallCount == 1)
+        #expect(phone.carrier.began.count == 2)
+        #expect(await phone.server.attaches.isEmpty)
+        #expect(try await phone.nextRun() == nil)
+
+        phone.finishAll()
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == 2)
+        #expect(await phone.server.updates.map(\.title) == ["Loch", "Loch Ness"])
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// Nobody has seen a memory that only has files on their way. The person can also delete it at the moment its
+    /// send starts, and then both are in the queue.
+    @Test(arguments: [false, true])
+    func aMemoryDeletedOnItsWayIsNeverSent(isBothQueued: Bool) async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 1, video: phone.app.makeVideo())
+        try await phone.push()
+        if isBothQueued {
+            try await phone.queueDeletion(of: memoryID)
+        } else {
+            try await phone.delete(try #require(phone.app.model.record(for: memoryID)))
+        }
+        try await phone.push()
+
+        #expect(try await phone.app.isIdle())
+        #expect(phone.app.sealedCopies.isEmpty)
+        phone.finishAll()
+        try await phone.push()
+        #expect(await phone.server.creates.isEmpty)
+        #expect(await phone.server.hides == 0)
+    }
+
+    @Test func aPhotoRemovedOnItsWayIsNotInTheMemory() async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 2)
+        let photo = try #require(phone.app.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs.first)
+        try await phone.push()
+        try await phone.remove(photo, from: memoryID)
+        try await phone.push()
+        #expect(try await phone.nextRun() == nil)
+
+        phone.finishAll()
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == 1)
+        #expect(await !phone.server.everShown.contains(photo))
+        #expect(try await phone.app.isIdle())
+    }
+
+    /// The film of an added photo can be large, and nobody waits for it any more.
+    @Test(arguments: [false, true])
+    func anAddedPhotoStopsWhenThePersonTakesItAway(byDeletingTheMemory: Bool) async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory()
+        try await phone.push()
+        #expect(try await phone.addPhoto(to: memoryID))
+        try await phone.push()
+        let added = try #require(phone.carrier.began.first?.operation)
+        let record = try #require(phone.app.model.record(for: memoryID))
+        if byDeletingTheMemory {
+            try await phone.delete(record)
+        } else {
+            try await phone.remove(try #require(record.snapshot.visibleMemoryMediaIDs.first), from: memoryID)
+        }
+        try await phone.push()
+
+        #expect(phone.carrier.cancelled == [added])
+        #expect(phone.carrier.began.count == 1)
+        #expect(await phone.server.attaches.isEmpty)
+        #expect(await phone.server.hides == (byDeletingTheMemory ? 1 : 0))
+        #expect(try await phone.app.isIdle())
+    }
+}
+
+/// `RefusalPhone` with the app's own uploader.
+@MainActor
+private struct SendingPhone {
+    let app: RefusalPhone
+    let media: MediaUploadStub
+    let carrier: Carrier
+    let transfers: UploadTransfers
+    let clock: UploadClock
+    let stored = UploadOutcome.stored("kg2storage-id")
+    let brokeOff = UploadOutcome.lost(URLError.Code.networkConnectionLost.rawValue)
+    private let directory: URL
+    private let uploads: LiveMemoryMediaUploadService
+
+    var server: RefusingMemoryServer { app.server }
+
+    init() async throws {
+        let app = try await RefusalPhone()
+        try self.init(
+            app: app, media: MediaUploadStub(alice: app.encryption, bob: app.encryption), carrier: Carrier(),
+            clock: UploadClock(), directory: app.folder.appending(path: "uploads")
+        )
+    }
+
+    private init(
+        app: RefusalPhone, media: MediaUploadStub, carrier: Carrier, clock: UploadClock, directory: URL
+    ) throws {
+        (self.app, self.media, self.carrier, self.clock, self.directory) = (app, media, carrier, clock, directory)
+        transfers = UploadTransfers(directory: directory, carrier: carrier) { clock.now }
+        uploads = LiveMemoryMediaUploadService(
+            client: try media.makeClient(), store: EncryptedMediaUploadStore(directory: directory),
+            isSignedIn: { true }
+        )
+    }
+
+    /// The app starts again, and iOS tells that everything has arrived.
+    func relaunched() throws -> SendingPhone {
+        try SendingPhone(
+            app: app, media: media, carrier: Carrier(closedWith: carrier.began, stored), clock: clock,
+            directory: directory
+        )
+    }
+
+    /// The app's own writes carry the couple they are for, and the queue sends no others.
+    private func signedIn<Result>(_ act: () async throws -> Result) async throws -> Result {
+        try await PaeoniaEncryption.$pendingIdentity.withValue(app.encryption.requireIdentity()) { try await act() }
+    }
+
+    func push(_ reason: SyncRequestReason = .localChange) async throws {
+        try await signedIn { try await app.drain(reason, media: uploads, transfers: transfers) }
+    }
+
+    func saveMemory(photos: Int = 0, video: PreparedVideo? = nil) async throws -> UUID {
+        try await signedIn { try await app.saveMemory(photos: photos, video: video) }
+    }
+
+    func edit(_ memoryID: UUID, title: String, date: String, video: PreparedVideo? = nil) async throws -> Bool {
+        try await signedIn { await app.edit(memoryID, title: title, date: date, video: video) }
+    }
+
+    func addPhoto(to memoryID: UUID) async throws -> Bool {
+        try await signedIn { await app.addPhoto(to: memoryID) }
+    }
+
+    func comment(on memoryID: UUID) async throws {
+        try await signedIn { try await app.comment(on: memoryID) }
+    }
+
+    func remove(_ photo: UUID, from memoryID: UUID) async throws {
+        try await signedIn { try await app.remove(photo, from: memoryID) }
+    }
+
+    func delete(_ memory: MemoryRecord) async throws {
+        try await signedIn { _ = await app.model.deleteMemory(memory) }
+    }
+
+    func sendAgain(_ memoryID: UUID) async throws {
+        try await signedIn { _ = await app.model.sendAgain(memoryID) }
+    }
+
+    func finishAll() {
+        for operation in Set(carrier.began.map(\.operation)) { carrier.finish(operation, stored) }
+    }
+
+    func queued(_ kind: SyncPendingOperationKind) async throws -> [PendingSyncOperationSnapshot] {
+        try await app.queue.inFlightOperations(ownerUserID: app.owner, kind: kind)
+    }
+
+    /// When the queue would start a run by itself.
+    func nextRun() async throws -> Date? {
+        try await app.queue.nextPendingOperationDate(
+            ownerUserID: app.owner, now: Date(), besides: transfers.waiting
+        )
+    }
+
+    /// A sealed film of something else that is on its way.
+    func sendFilm(of size: Int) throws -> UUID {
+        let item = MediaFileIdentity(
+            id: UUID(), ownerUserID: app.owner, parentID: UUID(), reserveOperationID: UUID(),
+            purpose: "thread_message", mediaType: "video"
+        )
+        let folder = EncryptedMediaUploadStore.folder(in: directory, owner: app.owner, id: item.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let errand = UploadTransfers.Errand(transfers, owner: app.owner, operation: UUID())
+        _ = try errand.begin(
+            .init(
+                reference: EncryptedMediaReference(
+                    item: item, byteSize: size, sha256: "sealed", encryptedDescriptor: "sealed"
+                ),
+                url: folder.appending(path: "ciphertext")
+            ),
+            reservation: MediaUploadReservation(
+                mediaAssetID: item.id, bucket: "", storagePath: "", uploadURL: URL(string: "https://paeonia.test/upload")
+            )
+        )
+        return errand.operation
+    }
+
+    /// The deletion alone, as when the memory was sending at that moment.
+    func queueDeletion(of memoryID: UUID) async throws {
+        try await app.queue.enqueue(PendingSyncOperationRequest(
+            ownerUserID: app.owner, operation: SyncClientOperation(clientID: UUID(), clientSequence: 60),
+            operationKind: .hideMemory, idempotencyScope: "memory:\(memoryID.uuidString.lowercased())",
+            requestData: JSONEncoder().encode(HideMemoryOperationPayload(memoryID: memoryID, expectedRevision: 1)),
+            coupleID: app.couple
+        ))
+    }
+}

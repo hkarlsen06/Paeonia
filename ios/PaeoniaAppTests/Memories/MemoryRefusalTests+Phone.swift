@@ -56,12 +56,14 @@ struct RefusalPhone {
 
     /// One run of the queue, and what the screen shows after it. `partners` has a memory the partner made.
     /// With `receipts` the run checks whose each write is, like the app does, and asks them about old writes.
+    /// `transfers` sends the files that go through `media`.
     func drain(
         _ reason: SyncRequestReason = .localChange, through store: (any PendingSyncOperationPersisting)? = nil,
-        to partners: VisitJoinServer? = nil, receipts: OperationReceiptLookup? = nil
+        to partners: VisitJoinServer? = nil, receipts: OperationReceiptLookup? = nil,
+        media: (any MemoryMediaUploading)? = nil, transfers: UploadTransfers? = nil
     ) async throws {
         let server: any MemoryGateway = partners ?? self.server
-        let uploads: any MemoryMediaUploading = partners ?? self.uploads
+        let uploads: any MemoryMediaUploading = media ?? partners ?? self.uploads
         try await PendingSyncOperationDrainStream(
             handlers: [
                 CreateMemoryPendingOperationHandler(
@@ -81,8 +83,9 @@ struct RefusalPhone {
                     gateway: chat, cache: FileThreadChatCache(directoryURL: folder)
                 ),
             ],
-            access: receipts.map { _ in PendingSyncAccess { [encryption] in try encryption.requireIdentity() } },
-            receiptLookup: receipts, beginBackgroundTime: { {} }, reloadWidgets: { _ in }
+            access: receipts == nil && transfers == nil
+                ? nil : PendingSyncAccess { [encryption] in try encryption.requireIdentity() },
+            receiptLookup: receipts, transfers: transfers, beginBackgroundTime: { {} }, reloadWidgets: { _ in }
         ).push(context: context(reason, through: store))
         await model.load()
     }
@@ -181,8 +184,11 @@ struct RefusalPhone {
         let folder = MemoryDraftMedia.videoDirectoryURL()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("\(UUID().uuidString).mp4")
-        try Data([7, 7]).write(to: file)
-        return PreparedVideo(fileURL: file, width: 720, height: 1_280, durationMs: 4_000, byteSize: 2)
+        let film = Data([0, 0, 0, 16]) + Data("ftypisom0000".utf8)
+        try film.write(to: file)
+        return PreparedVideo(
+            fileURL: file, width: 720, height: 1_280, durationMs: 4_000, byteSize: Int64(film.count)
+        )
     }
 
     /// The first comment on a memory, which also starts its chat.

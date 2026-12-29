@@ -51,6 +51,8 @@ nonisolated protocol MemoryUploadHandling: PendingSyncOperationHandling {
 }
 
 nonisolated extension MemoryUploadHandling {
+    nonisolated var sendsFilesInBackground: Bool { true }
+
     /// Whether the write goes again with new uploads, in place of ones the server no longer has.
     func renewsUploads(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
         try await dataService(in: context).renewUploads(of: operation)
@@ -79,19 +81,38 @@ extension MemoryPendingOperationRefresh {
     /// Sends the photos and videos of a memory, except one the person removes before its turn. The server
     /// refuses a repeated upload whose sealed bytes are not the ones it has, such as after this phone lost
     /// its copies. That says nothing about the write that names the upload, and only new ids help.
+    ///
+    /// When iOS sends the files, as many as there is room for start before this throws `UploadUnderway`. The next
+    /// ones start when those have arrived.
     nonisolated static func send(
         _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?,
         for operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws {
+        let errand = UploadErrands.current
+        var (isFull, isUnderway) = (false, false)
         for upload in uploads {
             let removed = try await removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
             guard !removed.contains(upload.memoryMediaID) else { continue }
+            if let errand, !errand.hasArrived(upload.mediaAssetID) {
+                isFull = isFull || !errand.hasRoom
+                guard !isFull else {
+                    isUnderway = true
+                    continue
+                }
+            }
             do {
                 try await MemoryQueuedUploads.send([upload], with: uploader)
+            } catch is UploadUnderway {
+                isUnderway = true
+            } catch let cut as UploadCutShort where cut.isLast
+                || PendingSyncOperationRetryPolicy().hasTimedOutTooOften(operation.timedOutAttempts + 1) {
+                // The queue never gives up on a memory by itself, and this file doesn't get through.
+                throw MemoryRefusal.check
             } catch where isReplayOfRebasedWrite(error) {
                 throw MemoryRefusal.upload
             }
         }
+        if isUnderway { throw UploadUnderway() }
     }
 
     /// Whether the files of an earlier write of these kinds to the memory are still on their way. Until that write
