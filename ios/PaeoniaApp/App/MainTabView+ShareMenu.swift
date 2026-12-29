@@ -29,11 +29,6 @@ private struct ShareMenuFollowing: ViewModifier {
         let startsApp: Bool
     }
 
-    private struct Inbox: Equatable {
-        let account: CameraSender.Account?
-        let isActive: Bool
-    }
-
     private static var iOSStartsApp: Bool { UIApplication.shared.backgroundRefreshStatus == .available }
 
     private var account: CameraSender.Account? {
@@ -46,6 +41,7 @@ private struct ShareMenuFollowing: ViewModifier {
 
     func body(content: Content) -> some View {
         let questions = recentQuestions(earlier)
+        let inbox = ShareInbox.Chance(account: account, isActive: scenePhase == .active)
         content
             .task(id: Door(account: account, questions: questions, startsApp: startsApp)) {
                 guard let account else { return }
@@ -64,13 +60,13 @@ private struct ShareMenuFollowing: ViewModifier {
                 await history.load()
                 if !Task.isCancelled { earlier = history.questions }
             }
-            .task(id: Inbox(account: account, isActive: scenePhase == .active)) {
+            .task(id: inbox) {
                 guard scenePhase == .active, let account else { return }
                 startsApp = Self.iOSStartsApp
                 await takeIn(for: account)
                 for await _ in ShareFolder.handedOver { await takeIn(for: account) }
             }
-            .task(id: Inbox(account: account, isActive: scenePhase == .active)) {
+            .task(id: inbox) {
                 // One that the app closed in the middle of waits until now, so it never keeps Paeonia from opening.
                 guard scenePhase == .active, let account, (try? await Task.sleep(for: .seconds(10))) != nil
                 else { return }

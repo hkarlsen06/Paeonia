@@ -1,5 +1,6 @@
 #if os(iOS)
 import Foundation
+import Observation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
@@ -72,6 +73,33 @@ extension OfflineEncryptionTests {
         #expect(access.canOpen(user: member.owner, couple: member.couple))
         #expect(!keys.isConfirming)
         #expect(keys.accessGeneration == reading)
+    }
+
+    /// The tabs are on the screen all the time, so nothing but the keys makes them look for a waiting share again.
+    @Test func aWaitingShareIsLookedForAgainWhenTheServerConfirmsTheKeys() async throws {
+        let saved = try await Saved()
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineApprovalStore(in: root)
+        try await store.save(saved.approved, checkedAt: saved.when, ifCurrent: store.generation)
+        let access = EncryptionAccess(
+            encryption: .inMemory(), approvals: store,
+            coordinator: EncryptionCoordinator(vault: saved.vault, remote: saved.pair.alice)
+        )
+        let member = saved.member
+        let account = CameraSender.Account(userID: member.owner, coupleID: member.couple)
+        var opened: ShareInbox.Chance?
+        let looksAgain = Mutex(false)
+        await access.open(user: member.owner, prepareHistory: { _, _ in
+            opened = withObservationTracking {
+                ShareInbox.Chance(account: account, isActive: true, access: access)
+            } onChange: {
+                looksAgain.withLock { $0 = true }
+            }
+        }) { member }
+        #expect(opened != nil)
+        #expect(looksAgain.withLock { $0 })
+        #expect(opened != ShareInbox.Chance(account: account, isActive: true, access: access))
     }
 
     @Test func aRemovedPhoneLocksWhenTheServerAnswersAndForgetsWhatItSaved() async throws {

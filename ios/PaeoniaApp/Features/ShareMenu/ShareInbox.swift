@@ -202,6 +202,23 @@ final class ShareInbox {
     }
 }
 
+extension ShareInbox {
+    /// What the open app looks for shares again on.
+    struct Chance: Equatable {
+        let account: CameraSender.Account?
+        let isActive: Bool
+        /// The tabs open on saved keys, which only read. A share can go into the queue once the server has confirmed
+        /// them, however long that takes.
+        let hasConfirmedKeys: Bool
+
+        init(account: CameraSender.Account?, isActive: Bool, access: EncryptionAccess = .shared) {
+            self.account = account
+            self.isActive = isActive
+            hasConfirmedKeys = account.map { access.canOpen(user: $0.userID, couple: $0.coupleID) } ?? false
+        }
+    }
+}
+
 extension CameraSender {
     /// Works with no screen, when iOS starts the app for a share. Nil while the phone's database can't be read.
     static var live: CameraSender? {
