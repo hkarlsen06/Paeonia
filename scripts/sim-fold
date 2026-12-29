@@ -38,19 +38,41 @@ fi
 
 errors=${TMPDIR:-/tmp}/paeonia-sim-hinge-read.$$
 trap 'rm -f "$errors"' EXIT
-# The hinge comes to rest up to 3 degrees from the angle it was given.
+# Going to 130 degrees, the hinge rests at 123 from shut and at 133 from open.
 at_angle() {
   local status=0
   reading=$(xcrun simctl spawn "$sim" "$helper" read 2>"$errors") || status=$?
   # 3 is a simulator without a hinge, which no wait fixes.
   [[ $status != 3 ]] || { cat "$errors" >&2; exit 1; }
-  [[ -n $reading ]] && awk -v a="$reading" -v b="$angle" 'BEGIN { exit !(a - b < 5 && b - a < 5) }'
+  [[ -n $reading ]] && awk -v a="$reading" -v b="$angle" 'BEGIN { exit !(a - b < 8 && b - a < 8) }'
+}
+
+# On a busy Mac, folding a Duo shut can put it to sleep. Unfolding wakes it again.
+outer_screen_is_dark() {
+  local shot=${TMPDIR:-/tmp}/paeonia-sim-fold.$$ dark=1
+  # A JPEG has no alpha, so in the bitmap every byte after the header is black's zero.
+  xcrun simctl io "$sim" screenshot --type=jpeg --display=LCD "$shot.jpg" >/dev/null 2>&1
+  sips -s format bmp -z 8 8 "$shot.jpg" --out "$shot.bmp" >/dev/null 2>&1
+  [[ -s $shot.bmp && $(tail -c +55 "$shot.bmp" | LC_ALL=C tr -d '\000' | wc -c) -eq 0 ]] && dark=0
+  rm -f "$shot.jpg" "$shot.bmp"
+  return "$dark"
 }
 
 xcrun simctl spawn "$sim" "$helper" set "$angle"
+folds=1
 # The hinge moves over about a second, and the first fold after a boot takes longer.
 for _ in $(seq 20); do
-  at_angle && exit 0
+  if at_angle; then
+    [[ $angle == 0 ]] && outer_screen_is_dark || exit 0
+    if [[ $folds == 3 ]]; then
+      echo "$sim is folded shut, but its outer screen is still dark after $folds folds." >&2
+      exit 1
+    fi
+    xcrun simctl spawn "$sim" "$helper" set 180
+    sleep 2
+    xcrun simctl spawn "$sim" "$helper" set 0
+    folds=$((folds + 1))
+  fi
   sleep 0.5
 done
 cat "$errors" >&2
