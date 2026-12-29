@@ -149,11 +149,10 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
                     continue
                 }
                 if endBackgroundTime == nil { endBackgroundTime = await beginBackgroundTime() }
-                let result = try await send(operation, with: handler, context: context)
-                isNetworkDown = result == .networkDown
+                isNetworkDown = try await send(operation, with: handler, context: context)
                 // One of them may have waited for this write, or its files may have arrived.
                 seen.subtract(held)
-                held = result == .waiting ? [operation.operation.id] : []
+                held.removeAll()
                 if isNetworkDown {
                     break
                 }
@@ -167,13 +166,6 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
 }
 
 nonisolated extension PendingSyncOperationDrainStream {
-    private enum Try {
-        case over
-        /// Its files are there, and it waits for its turn behind an earlier write.
-        case waiting
-        case networkDown
-    }
-
     /// The next writes that may go now, or nil when this run has seen them all.
     private func nextBatch(
         context: SyncContext, seen: inout Set<UUID>
@@ -188,40 +180,41 @@ nonisolated extension PendingSyncOperationDrainStream {
         return operations.filter { !$0.waitsForItsRetry(in: context.reason, at: now) }
     }
 
-    /// Sends one write and records how it went.
+    /// Sends one write and records how it went. Returns true when it failed
+    /// because the network is down.
     private func send(
         _ operation: PendingSyncOperationSnapshot,
         with handler: any PendingSyncOperationHandling,
         context: SyncContext
-    ) async throws -> Try {
+    ) async throws -> Bool {
         let store = context.pendingOperationStore
         let operationID = operation.operation.id
-        guard operation.ownerUserID == context.session.userID else { return .over }
+        guard operation.ownerUserID == context.session.userID else { return false }
 
         let identity: EncryptionIdentity?
         do {
             identity = try access?.authorize(operation, in: context.session)
         } catch is PendingSyncOperationPayloadError {
             try await recordUnreadable(operation, handler: handler, context: context)
-            return .over
+            return false
         } catch where PendingSyncAccess.waitsForAccess(error) {
             try await store.waitForAccess(
                 operation, afterSending: operation.lastFailureKind == .interrupted, policy: retryPolicy
             )
-            return .over
+            return false
         }
         if operation.staysUntriedOffline, await isOffline() {
             try await recordRetryOrTerminalFailure(
                 operation: operation, attemptNumber: 1, failure: PendingSyncFailure(URLError(.notConnectedToInternet)),
                 nextRetryAt: nil, mayGiveUp: false, handler: handler, context: context
             )
-            return .networkDown
+            return true
         }
         try Task.checkCancellation()
         do {
             try await store.markSending(clientOperationID: operationID, at: Date())
         } catch PendingSyncOperationClaimError.notPending {
-            return .over
+            return false
         }
         let errand = handler.sendsFilesInBackground
             ? transfers.map { UploadTransfers.Errand($0, owner: operation.ownerUserID, operation: operationID) } : nil
@@ -254,21 +247,18 @@ nonisolated extension PendingSyncOperationDrainStream {
     private func attempt(
         _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling,
         identity: EncryptionIdentity?, context: SyncContext
-    ) async throws -> Try {
+    ) async throws {
         do {
             let result = try await sendWithinLimit(
                 operation, with: handler, context: context,
                 within: handler.timeLimit(for: operation) ?? operationTimeout
             )
             try await finish(result, for: operation, handler: handler, identity: identity, context: context)
-            return .over
         } catch is UploadUnderway {
             try await context.pendingOperationStore.markRetryableFailure(
                 clientOperationID: operation.operation.id, failure: .uploading(after: operation),
                 nextRetryAt: nil, at: Date()
             )
-            // The end of an upload starts the next run. Without one, only an earlier write of this run does.
-            return transfers?.isUnderway(operation.operation.id) == true ? .over : .waiting
         }
     }
 
@@ -277,13 +267,13 @@ nonisolated extension PendingSyncOperationDrainStream {
         handler: any PendingSyncOperationHandling,
         identity: EncryptionIdentity?,
         context: SyncContext
-    ) async throws -> Try {
+    ) async throws -> Bool {
         let store = context.pendingOperationStore
         let stint = await foregroundStint()
         do {
-            return try await attempt(operation, handler: handler, identity: identity, context: context)
+            try await attempt(operation, handler: handler, identity: identity, context: context)
         } catch is OperationSuperseded {
-            return .over
+            return false
         } catch where Task.isCancelled || error is CancellationError {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
             throw CancellationError()
@@ -307,11 +297,11 @@ nonisolated extension PendingSyncOperationDrainStream {
                 at: Date()
             )
         } catch {
-            guard try await store.isSending(operation) else { return .over }
+            guard try await store.isSending(operation) else { return false }
             try await recordFailedTry(error, of: operation, startedIn: stint, handler: handler, context: context)
-            return Self.isNetworkDown(error) ? .networkDown : .over
+            return Self.isNetworkDown(error)
         }
-        return .over
+        return false
     }
 
     private func finish(

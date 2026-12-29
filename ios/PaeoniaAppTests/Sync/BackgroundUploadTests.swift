@@ -53,15 +53,21 @@ struct BackgroundUploadTests {
         #expect(phone.carrier.began.count == 4)
     }
 
-    /// A photo behind a film can be there within the same run, and the film too. Neither passes the other or stays.
-    @Test func aPhotoThatArrivesAtOnceStillWaitsForTheFilm() async throws {
+    /// A check of the keys or iOS can interrupt a send right after its file has started. The file goes on, and its
+    /// message still doesn't pass an earlier one.
+    @Test func aPhotoWhoseSendWasInterruptedStillWaitsForTheFilm() async throws {
         let phone = try Phone()
         let film = try await phone.sendVoice()
-        try await phone.push()
         let photo = try await phone.sendPhotos(1)
-
-        phone.carrier.answersAtOnce = true
         try await phone.push()
+        try await phone.interrupt(photo)
+        phone.carrier.finish(photo, .stored("kg2storage-id"))
+
+        try await phone.push(.manualRefresh)
+        #expect(await phone.gateway.arrived.isEmpty)
+
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        try await phone.push(.manualRefresh)
         #expect(await phone.gateway.arrived == [film, photo])
     }
 
@@ -357,6 +363,15 @@ private struct Phone {
             .first { $0.operation.id == id }
     }
 
+    /// Leaves the write as a send that was cancelled halfway does.
+    func interrupt(_ id: UUID) async throws {
+        let write = try #require(try await queued(id))
+        try await outbox.markSending(clientOperationID: id, at: Date())
+        try await outbox.waitForAccess(
+            write, afterSending: true, policy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 0)
+        )
+    }
+
     func sendText() async throws -> UUID {
         try await send(body: "After the film")
     }
@@ -455,7 +470,6 @@ private nonisolated final class Carrier: UploadCarrying {
         var began: [UploadTicket] = []
         var files: [URL] = []
         var cancelled: Set<UUID> = []
-        /// Everything that is on its way arrives a moment after a file starts.
         var answersAtOnce = false
         var left: [UploadTicket] = []
         var leftOutcome: UploadOutcome?
@@ -487,15 +501,15 @@ private nonisolated final class Carrier: UploadCarrying {
     }
 
     func begin(_ file: URL, to _: URL, ticket: UploadTicket) {
-        let (tickets, ended) = state.withLock { state in
+        let ended = state.withLock { state in
             state.began.append(ticket)
             state.files.append(file)
-            return (state.began, state.answersAtOnce ? state.ended : nil)
+            return state.answersAtOnce ? state.ended : nil
         }
         guard let ended else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(50))
-            for ticket in tickets { ended(ticket, .stored("kg2storage-id"), 0) }
+            ended(ticket, .stored("kg2storage-id"), 0)
         }
     }
 
