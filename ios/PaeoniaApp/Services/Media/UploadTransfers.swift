@@ -282,15 +282,16 @@ nonisolated final class UploadTransfers: Sendable {
 
     /// Stops everything, also what an earlier launch started, before a purge deletes the files.
     func cancelAll() async {
-        let operations = state.withLock { state in
+        let tickets = state.withLock { state in
             state.era += 1
-            var operations = Set(state.live.values.map(\.operation))
-            operations.formUnion(notes().map(\.ticket.operation))
+            let tickets = Set(state.live.values).union(notes().map(\.ticket))
             state.live = [:]
             state.reservations = [:]
-            return operations
+            return tickets
         }
-        await carrier.cancel(operations)
+        await carrier.cancel(Set(tickets.map(\.operation)))
+        // Until iOS has stopped them, the notes tell the next launch what to stop.
+        for ticket in tickets { remove(asset: ticket.asset, owner: ticket.owner) }
         announce()
     }
 
@@ -303,21 +304,41 @@ nonisolated final class UploadTransfers: Sendable {
 
 /// Deletes every sealed file that waits to be sent.
 nonisolated protocol OutgoingFilesClearing: Sendable {
+    /// Stops what is on its way, before `removeAll`.
+    func stop() async
     func removeAll() async throws
 }
 
-extension EncryptedMediaUploadStore: OutgoingFilesClearing {}
+extension EncryptedMediaUploadStore: OutgoingFilesClearing {
+    nonisolated func stop() {}
+}
 
 /// The sealed files, and what iOS is sending of them.
 nonisolated struct OutgoingFiles: OutgoingFilesClearing {
     static let shared = OutgoingFiles(store: .shared, transfers: .shared)
+    /// Listing what it sends normally takes iOS a few milliseconds. A sign-out never waits longer than this.
+    private static let limit: Duration = .seconds(3)
 
     let store: EncryptedMediaUploadStore
     let transfers: UploadTransfers
 
+    func stop() async {
+        let (done, signal) = AsyncStream<Void>.makeStream()
+        Task {
+            await transfers.cancelAll()
+            signal.finish()
+        }
+        let deadline = Task {
+            try? await Task.sleep(for: Self.limit)
+            signal.finish()
+        }
+        for await _ in done {}
+        deadline.cancel()
+    }
+
     /// Nothing may keep sending a file that is about to be deleted.
     func removeAll() async throws {
-        await transfers.cancelAll()
+        await stop()
         try await store.removeAll()
     }
 }

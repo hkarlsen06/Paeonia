@@ -133,6 +133,8 @@ extension LiveLocalPrivateContentPurger {
         // Remove eligibility now. The retryable file purge below also verifies removal.
         try? offlineApprovals.invalidate()
         encryption.lock()
+        // iOS goes on sending while the rest is deleted, unless it is told first.
+        if scope != .relationshipAccessHidden { await mediaUploads.stop() }
         if scope == .departingUser {
             await UserDefaultsAuthSessionCache.shared.clear(ownerUserID: ownerUserID)
         }

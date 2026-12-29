@@ -184,6 +184,26 @@ struct BackgroundUploadTests {
         #expect(phone.carrier.began.count == 1)
     }
 
+    /// Deleting everything else can take seconds, and iOS would go on sending meanwhile.
+    @Test func aPurgeStopsTheFilesFirstAndNeverWaitsLongForIt() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        try await phone.push()
+        phone.carrier.cancelDelay = .seconds(20)
+        let drafts = DraftsThatWatch(phone.carrier)
+        let media = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let app = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: media, dailyDrafts: drafts,
+            mediaUploads: OutgoingFiles(store: phone.store, transfers: phone.transfers)
+        )
+
+        let started = ContinuousClock.now
+        #expect(await app.purger.purge(ownerUserID: phone.server.ownerUserID, scope: .departingUser) == .completed)
+
+        #expect(drafts.cancelledBefore == [film])
+        #expect(started.duration(to: .now) < .seconds(15))
+    }
+
     /// The server ends an upload that takes longer than it allows. Sending the same film over and over would only use
     /// up mobile data, so the third time it shows as not sent, and what waited behind it goes.
     @Test func aFilmTheServerCutsOffThreeTimesStopsAndLetsTheNextMessageGo() async throws {
@@ -343,6 +363,20 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [film])
         await service.stop()
     }
+}
+
+/// Remembers which files had been stopped when the purge came to the drafts.
+private nonisolated final class DraftsThatWatch: DailyAnswerMediaDraftStoring {
+    private let carrier: Carrier
+    private let seen = Mutex<Set<UUID>?>(nil)
+    var cancelledBefore: Set<UUID>? { seen.withLock(\.self) }
+
+    init(_ carrier: Carrier) { self.carrier = carrier }
+
+    func writeStagedMedia(_: Data, instanceID _: UUID) {}
+    func stagedMediaData(instanceID _: UUID) -> Data? { nil }
+    func removeStagedMedia(instanceID _: UUID) {}
+    func clearAll() { seen.withLock { $0 = $0 ?? carrier.cancelled } }
 }
 
 private enum Wait: CaseIterable {
@@ -552,6 +586,7 @@ private nonisolated final class Carrier: UploadCarrying {
         var files: [URL] = []
         var cancelled: Set<UUID> = []
         var answersAtOnce = false
+        var cancelDelay: Duration = .zero
         var left: [UploadTicket] = []
         var leftOutcome: UploadOutcome?
     }
@@ -568,6 +603,11 @@ private nonisolated final class Carrier: UploadCarrying {
     var answersAtOnce: Bool {
         get { state.withLock(\.answersAtOnce) }
         set { state.withLock { $0.answersAtOnce = newValue } }
+    }
+
+    var cancelDelay: Duration {
+        get { state.withLock(\.cancelDelay) }
+        set { state.withLock { $0.cancelDelay = newValue } }
     }
 
     /// Ends the newest transfer of every file of `operation`.
@@ -606,8 +646,9 @@ private nonisolated final class Carrier: UploadCarrying {
         return []
     }
 
-    func cancel(_ operations: Set<UUID>) {
+    func cancel(_ operations: Set<UUID>) async {
         state.withLock { $0.cancelled.formUnion(operations) }
+        if !operations.isEmpty { try? await Task.sleep(for: cancelDelay) }
     }
 
     func receive(_: String) {}
