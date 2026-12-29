@@ -56,6 +56,28 @@ struct PiccantePendingOperationTests {
         #expect(model.game?.version == game.version + 2)
     }
 
+    @Test func tryingAgainEndsTheDelayOfAFailedMove() async throws {
+        let environment = GamesTestEnvironment(state: nil)
+        var dependencies = environment.dependencies()
+        dependencies.piccanteCache = PiccanteCache.inMemory(state: state)
+        let bite = SyncClientOperation(clientID: UUID(), clientSequence: 1, localCreatedAt: .now)
+        try await environment.pending.enqueue(PendingSyncOperationRequest(
+            ownerUserID: state.userID, operation: bite, operationKind: .piccanteBite,
+            idempotencyScope: "bite", requestData: try JSONEncoder().encode(move(.bite))))
+        try await environment.pending.markSending(clientOperationID: bite.id, at: .now)
+        try await environment.pending.markRetryableFailure(
+            clientOperationID: bite.id, failure: PendingSyncFailure(PaeoniaConvexError.http(status: 503, body: "")),
+            nextRetryAt: .now.addingTimeInterval(3_600), at: .now)
+        let model = PiccanteViewModel(dependencies: dependencies)
+        model.configure(participants: GameParticipants(currentUserID: state.userID,
+            coupleID: state.coupleID, partnerName: "Partner"))
+
+        await model.retry()
+
+        let ready = try await environment.pending.readyOperations(ownerUserID: state.userID, limit: 10, now: .now)
+        #expect(ready.map(\.operation.id) == [bite.id])
+    }
+
     @Test func losingRematchRaceMarksThePreviousResultSeenWithoutConsumingAVersion() async throws {
         let finished = DeveloperPiccanteFixture.state(for: .piccanteResult)
         let old = try #require(finished.game)

@@ -65,7 +65,11 @@ extension PiccanteViewModel {
         deferredResult = game.gameNumber
         await reload()
     }
+    /// "Try again" when a send failed on a working connection.
     func retry() async {
+        await dependencies.pendingOperationStore.endRetryDelays(
+            ofMoves: PiccanteAction.allCases.map(\.pendingKind), for: userID
+        )
         await sync?()
         await refresh()
     }
