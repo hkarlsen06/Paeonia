@@ -21,6 +21,7 @@ TEAM = "48ZSLD4RMP"
 GROUP = "group.no.paeonia.app"
 PLUGINS = {
     "PaeoniaNotificationService": (APP + ".notification-service", "com.apple.usernotifications.service"),
+    "PaeoniaShare": (APP + ".share", "com.apple.share-services"),
     "PaeoniaSiriCalls": (APP + ".siri-calls", "com.apple.intents-service"),
     "PaeoniaWidgetExtension": (APP + ".widget", "com.apple.widgetkit-extension"),
 }
@@ -248,9 +249,14 @@ def signing(bundle, identifier):
             and rights.get("get-task-allow", False) is False and rights.get("com.apple.security.get-task-allow", False) is False
             and rights.get("com.apple.security.application-groups") == [GROUP], "invalid release entitlements")
     groups = rights.get("keychain-access-groups", [])
+    # What the app leaves for the share menu. The share menu reaches this group alone.
+    share = TEAM + "." + APP + ".share"
     if identifier in (APP, APP + ".widget"):
         require(rights.get("aps-environment") == "production"
-                and groups == [app_id, TEAM + ".no.paeonia.shared"], "invalid push or Keychain entitlements")
+                and groups == [app_id, TEAM + ".no.paeonia.shared"] + ([share] if identifier == APP else []),
+                "invalid push or Keychain entitlements")
+    elif identifier == APP + ".share":
+        require(groups == [share] and "aps-environment" not in rights, "unexpected extension entitlement")
     else:
         require(groups in ([], [app_id]) and "aps-environment" not in rights, "unexpected extension entitlement")
     if identifier == APP:

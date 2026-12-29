@@ -1,0 +1,546 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "share.close" : {
+      "comment" : "Button that closes Paeonia's screen in the share menu without sending.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukk"
+          }
+        }
+      }
+    },
+    "share.closed.button" : {
+      "comment" : "Button that opens the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia"
+          }
+        }
+      }
+    },
+    "share.closed.message" : {
+      "comment" : "Shown in the share menu when nobody is signed in, there is no couple yet, or the subscription has ended. The app itself says which.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia before you share from here."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia før du deler herfra."
+          }
+        }
+      }
+    },
+    "share.error.failed" : {
+      "comment" : "Under the button when what is shared could not be saved on the phone to send, for example because the phone is full.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke sende. Prøv igjen."
+          }
+        }
+      }
+    },
+    "share.error.unreadable" : {
+      "comment" : "Under the button when a photo or video from the other app can't be read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open what you're sharing."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke åpne det du deler."
+          }
+        }
+      }
+    },
+    "share.gif.tooBig" : {
+      "comment" : "Under Send in the share menu when an animated GIF is too big for a chat. The same words as in the chat.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This GIF is too big or too long. Pick a shorter one under 8 MB."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne GIF-en er for stor eller for lang. Velg en kortere under 8 MB."
+          }
+        }
+      }
+    },
+    "share.justUs" : {
+      "comment" : "Name of the couple's own chat, as in the app (chats.coupleChat.title).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just us"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare oss"
+          }
+        }
+      }
+    },
+    "share.justUs.detail" : {
+      "comment" : "Under Just us in the share menu. The photo, video, link or text is an ordinary message and does not go away after it is seen once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stays in the chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blir i chatten"
+          }
+        }
+      }
+    },
+    "share.locked.button" : {
+      "comment" : "Button that asks for Face ID or the passcode again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lås opp"
+          }
+        }
+      }
+    },
+    "share.locked.reason" : {
+      "comment" : "Reason line in the system Face ID prompt, as in the app (appLock.unlockReason).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock Paeonia"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lås opp Paeonia"
+          }
+        }
+      }
+    },
+    "share.locked.title" : {
+      "comment" : "Shown in the share menu before the person unlocks with Face ID, when they turned on App lock in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia is locked."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia er låst."
+          }
+        }
+      }
+    },
+    "share.memories" : {
+      "comment" : "Row that saves the photos or videos as a memory. The name of the app's tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memories"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minner"
+          }
+        }
+      }
+    },
+    "share.memories.detail" : {
+      "comment" : "Under Memories in the share menu. The couple keeps the photo or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You both keep it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere beholder det"
+          }
+        }
+      }
+    },
+    "share.memoryTitle" : {
+      "comment" : "Placeholder for the title of the new memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tittel"
+          }
+        }
+      }
+    },
+    "share.photo" : {
+      "comment" : "VoiceOver label of a small picture of a photo that is being shared.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilde"
+          }
+        }
+      }
+    },
+    "share.preparing" : {
+      "comment" : "Small line under the button while what is shared is made ready, which can take some seconds for a video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting it ready…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjør klart …"
+          }
+        }
+      }
+    },
+    "share.questions" : {
+      "comment" : "Heading over the chats of questions both partners have answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent questions"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nylige spørsmål"
+          }
+        }
+      }
+    },
+    "share.send" : {
+      "comment" : "Button that sends to the ticked places.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "share.send.justUs" : {
+      "comment" : "The same button while nothing is ticked. It sends to the couple's own chat at once. Just us is the chat's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Just us"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send til Bare oss"
+          }
+        }
+      }
+    },
+    "share.sendsByItself" : {
+      "comment" : "Under the Send button in iOS's share menu. The photo, video, link or text goes on its own, without opening Paeonia. It may take a moment or wait for a network, so never say that it is sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends by itself"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sendes av seg selv"
+          }
+        }
+      }
+    },
+    "share.story" : {
+      "comment" : "Row that shares the photos or videos to the person's story, as in the app (chat.header.yourStory).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your story"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storyen din"
+          }
+        }
+      }
+    },
+    "share.story.detail" : {
+      "comment" : "Under Your story in the share menu.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible for 24 hours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synlig i 24 timer"
+          }
+        }
+      }
+    },
+    "share.story.tooLong" : {
+      "comment" : "Under Your story in the share menu when a video is too long for a story. The row can't be picked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only videos under 1 minute"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare videoer under 1 minutt"
+          }
+        }
+      }
+    },
+    "share.text.tooLong" : {
+      "comment" : "Under the button when the shared text is longer than a message can be.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text is too long. Shorten it to 4,000 characters."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne teksten er for lang. Kort den ned til 4 000 tegn."
+          }
+        }
+      }
+    },
+    "share.title" : {
+      "comment" : "Title of Paeonia's screen in iOS's share menu, over the list of places a photo, video, link or text can go. Same words as camera.send.title in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send til"
+          }
+        }
+      }
+    },
+    "share.tooMany.message" : {
+      "comment" : "Alone on the screen in iOS's share menu, when somebody picked more than 20 photos and videos in another app. 20 is SharedContent.mostMedia.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick up to 20 photos and videos at a time."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg opptil 20 bilder og videoer om gangen."
+          }
+        }
+      }
+    },
+    "share.unsupported.message" : {
+      "comment" : "Shown in the share menu when the other app shares something else, such as a file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia can send photos, videos, links and text."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia kan sende bilder, videoer, lenker og tekst."
+          }
+        }
+      }
+    },
+    "share.video" : {
+      "comment" : "VoiceOver label of a small picture of a video that is being shared.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
+    "share.video.tooLong" : {
+      "comment" : "As media.video.tooLong.threeMinutes in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This video is too long. Pick a video under 3 minutes."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne videoen er for lang. Velg en video under 3 minutter."
+          }
+        }
+      }
+    },
+    "share.whenOpened" : {
+      "comment" : "Small line under the send button. What is shared waits on the phone until the app runs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's sent when you open Paeonia"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det sendes når du åpner Paeonia"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

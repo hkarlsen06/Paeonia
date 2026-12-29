@@ -285,7 +285,8 @@ struct LivePurgeFixture {
          partnerNameNotifications: PartnerNameNotifications = .shared,
          waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
          forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget,
-         mediaUploads: any OutgoingFilesClearing = OutgoingFiles.shared, webCache: URLCache = .own) throws {
+         mediaUploads: any OutgoingFilesClearing = OutgoingFiles.shared, webCache: URLCache = .own,
+         shareMenu: ShareMenuStore = .live) throws {
         let client = PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://privacy-purge.invalid")),
             session: URLSession(configuration: .ephemeral),
@@ -316,7 +317,8 @@ struct LivePurgeFixture {
             partnerNameNotifications: partnerNameNotifications, mediaUploads: mediaUploads,
             waitingLetters: waitingLetters,
             forgetPartnerContact: forgetPartnerContact,
-            webCache: webCache
+            webCache: webCache,
+            shareMenu: shareMenu
         )
         purger = LocalPrivacyPurgeService(
             recordStore: SwiftDataLocalPrivacyRecordStore(container: localStore.container),

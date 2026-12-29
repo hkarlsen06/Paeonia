@@ -60,6 +60,7 @@ class ReleaseRecordTests(unittest.TestCase):
         self.archive = self.repo / "build.xcarchive"
         self.app = self.archive / "Products/Applications/PaeoniaApp.app"
         self.plugin = self.app / "PlugIns/PaeoniaWidgetExtension.appex"
+        self.share = self.app / "PlugIns/PaeoniaShare.appex"
         self.recipe = self.repo / "recipe"
         self.evidence = self.repo / "test-log"
         write(self.recipe, b"recorded steps")
@@ -104,6 +105,8 @@ class ReleaseRecordTests(unittest.TestCase):
                 entitlements["keychain-access-groups"] = [
                     record.TEAM + "." + identifier, record.TEAM + ".no.paeonia.shared",
                 ]
+            if part in (self.app, self.share):
+                entitlements.setdefault("keychain-access-groups", []).append(record.TEAM + ".no.paeonia.app.share")
             self.rights[part] = entitlements
             write(part / "Info.plist", plistlib.dumps(info))
             write(part / name, binary())
@@ -169,7 +172,7 @@ class ReleaseRecordTests(unittest.TestCase):
         self.assertEqual(result["kind"], "private_distribution_candidate")
         self.assertEqual(result["source"]["head"], HEAD)
         self.assertEqual(result["evidence_sha256"], [hashlib.sha256(PRIVATE.encode()).hexdigest()])
-        self.assertEqual(len(result["components"]), 4)
+        self.assertEqual(len(result["components"]), 5)
         self.assertIn(("/usr/bin/git", "-c", "core.fsmonitor=false", "verify-commit", HEAD), self.calls)
         for folder in self.rights:
             self.assertIn(("/usr/bin/codesign", "--verify", "--deep", "--strict", str(folder)), self.calls)
@@ -259,6 +262,12 @@ class ReleaseRecordTests(unittest.TestCase):
             ("keychain-access-groups", ["unrelated"]), ("com.apple.security.application-groups", []),
         ]:
             with patch.dict(self.rights[self.plugin], {field: value}):
+                self.invoke(success=False)
+
+    def test_the_share_menu_never_reaches_the_couples_keys(self):
+        share = record.TEAM + ".no.paeonia.app.share"
+        for groups in [[], [share, record.TEAM + ".no.paeonia.app"], [record.TEAM + ".no.paeonia.shared"]]:
+            with patch.dict(self.rights[self.share], {"keychain-access-groups": groups}):
                 self.invoke(success=False)
 
     def test_rejects_tampering_during_or_after_checks(self):

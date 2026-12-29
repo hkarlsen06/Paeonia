@@ -1,0 +1,24 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Shown by iOS the first time Paeonia's share menu asks for Face ID, because the person turned on App lock in the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia uses Face ID to unlock the app when you turn on the app lock."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia bruker Face ID til å låse opp appen når du slår på applåsen."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

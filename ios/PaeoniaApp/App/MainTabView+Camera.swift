@@ -35,9 +35,11 @@ extension MainTabView {
     }
 
     /// Today's question and what the phone holds come first, and earlier days once they are read.
-    private var recentQuestions: [CameraQuestion] {
+    var recentQuestions: [CameraQuestion] { recentQuestions(with: cameraTabModel.earlierQuestions) }
+
+    func recentQuestions(with earlier: [DailyChallengeQuestion]) -> [CameraQuestion] {
         let known = dailyChallengeViewModel.snapshot.questions + Array(dailyChallengeViewModel.topicQuestions.values)
-            + cameraTabModel.earlierQuestions
+            + earlier
         return CameraQuestion.recent(in: known.filter { $0.coupleID == identity.coupleID }) { question in
             // A topic this phone doesn't know yet may be a private one.
             question.topicKey.map { topicsViewModel.topic($0)?.isPrivate != false } ?? false

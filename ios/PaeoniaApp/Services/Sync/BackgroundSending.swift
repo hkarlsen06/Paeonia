@@ -40,7 +40,14 @@ final class BackgroundSending {
     }
 
     /// Takes in what other processes left for the queue. Runs before the queue, here and when the app opens.
-    func takeIn(_: Account) async {} // swiftlint:disable:this async_without_await
+    func takeIn(_ account: Account) async {
+        await ShareInbox.shared.takeIn(for: CameraSender.Account(userID: account.userID, coupleID: account.coupleID))
+    }
+
+    /// iOS woke Paeonia for something else, which is one more chance for what the share menu left.
+    func wakeIfSharesWait(for reason: StaticString) async {
+        if ShareInbox.shared.hasWaiting { await wake(for: reason) }
+    }
 
     private func send(because reason: StaticString) async {
         let task = BackgroundTaskToken(name: "Send while closed")

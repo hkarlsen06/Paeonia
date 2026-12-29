@@ -62378,6 +62378,24 @@
         }
       }
     },
+    "shareMenu.notSent.message" : {
+      "comment" : "Error banner in the app when something the person shared to Paeonia from another app's share menu could never be sent. It stays until dismissed and doesn't say what it was.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something you shared wasn't sent. Share it again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noe du delte, ble ikke sendt. Del det på nytt."
+          }
+        }
+      }
+    },
     "siri.access.noAccess" : {
       "comment" : "What Siri says when the couple has no subscription, so Paeonia can't be used.",
       "extractionState" : "manual",

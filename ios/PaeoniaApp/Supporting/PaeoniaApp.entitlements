@@ -28,6 +28,7 @@
 	<array>
 		<string>$(AppIdentifierPrefix)no.paeonia.app</string>
 		<string>$(AppIdentifierPrefix)no.paeonia.shared</string>
+		<string>$(AppIdentifierPrefix)no.paeonia.app.share</string>
 	</array>
 </dict>
 </plist>

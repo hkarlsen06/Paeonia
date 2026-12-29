@@ -42,6 +42,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let waitingLetters: any WaitingLetterStoring
     private let forgetPartnerContact: @Sendable () async -> Void
     private let webCache: URLCache
+    private let shareMenu: ShareMenuStore
 
     init(
         widgetSync: any WidgetCanvasSyncing = WidgetCanvasSyncServiceFactory.shared,
@@ -83,7 +84,8 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         mediaUploads: any OutgoingFilesClearing = OutgoingFiles.shared,
         waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
         forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget,
-        webCache: URLCache = .shared
+        webCache: URLCache = .shared,
+        shareMenu: ShareMenuStore = .live
     ) {
         self.widgetSync = widgetSync
         self.widgetCanvas = widgetCanvas
@@ -125,6 +127,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.waitingLetters = waitingLetters
         self.forgetPartnerContact = forgetPartnerContact
         self.webCache = webCache
+        self.shareMenu = shareMenu
     }
 }
 
@@ -133,6 +136,7 @@ extension LiveLocalPrivateContentPurger {
         // Remove eligibility now. The retryable file purge below also verifies removal.
         try? offlineApprovals.invalidate()
         encryption.lock()
+        try? shareMenu.purge(for: scope)
         // iOS goes on sending while the rest is deleted, unless it is told first.
         if scope != .relationshipAccessHidden { await mediaUploads.stop() }
         if scope == .departingUser {
@@ -360,6 +364,8 @@ extension LiveLocalPrivateContentPurger {
             try letter.get()
         case .stories:
             try await removeStories(scope: scope)
+        case .shareMenu:
+            try shareMenu.purge(for: scope)
         }
     }
 

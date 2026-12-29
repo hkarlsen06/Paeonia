@@ -526,9 +526,13 @@ extension LocationUpdateController: CLLocationManagerDelegate {
 final class BackgroundTaskToken {
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
-    init(name: String) {
+    /// `whenTimeIsUp` runs just before iOS pauses the app.
+    init(name: String, whenTimeIsUp: @escaping @MainActor () -> Void = {}) {
         identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
+            MainActor.assumeIsolated {
+                whenTimeIsUp()
+                self?.end()
+            }
         }
     }
 

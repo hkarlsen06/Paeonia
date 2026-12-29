@@ -53,6 +53,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         if identifier.hasPrefix(BackgroundUploadSessions.identifierPrefix) {
             await UploadTransfers.shared.receive(identifier)
             await BackgroundSending.shared.wake(for: "upload")
+        } else if identifier.hasPrefix(ShareWake.prefix) {
+            ShareWake.end(identifier)
+            await BackgroundSending.shared.wake(for: "share")
         }
     }
 
@@ -103,6 +106,8 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         let type = userInfo["type"] as? String
+        // On its own, because it has its own time from iOS and nothing here needs it.
+        Task { await BackgroundSending.shared.wakeIfSharesWait(for: "push") }
         // Any wake is a chance to tell the partner the battery level. The policy keeps it rare.
         if identityStore.load().currentUserID != nil {
             // A push can launch a closed app before Clerk has read its saved session, or while the

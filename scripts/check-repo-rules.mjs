@@ -290,7 +290,7 @@ const isHomepageCopy = (path) => /^marketing\/src\/lib\/i18n\/dictionaries\/mark
 const lib = (name) => `backend/convex/lib/${name}`;
 const PALETTE_FILE = "ios/PaeoniaShared/PaeoniaPalette.swift";
 const COLORS_FILE = "ios/PaeoniaApp/Shared/DesignSystem/PaeoniaColors.swift";
-const isAppColorCode = (path) => /^ios\/(PaeoniaApp|PaeoniaWidget|PaeoniaShared|PaeoniaNotificationService)\/.*\.swift$/.test(path);
+const isAppColorCode = (path) => /^ios\/(PaeoniaApp|PaeoniaWidget|PaeoniaShare|PaeoniaShared|PaeoniaNotificationService)\/.*\.swift$/.test(path);
 
 // Each rule bans `line` in the tracked files `files` selects, except in `allow` (a path, or a directory ending in "/").
 // `code` ignores comment lines.

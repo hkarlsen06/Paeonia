@@ -52,6 +52,7 @@ nonisolated enum BatteryRefreshTask {
                 cancel()
             } else if accountID != nil, !Task.isCancelled {
                 await MemberStatusReporter.shared.reportBattery()
+                await BackgroundSending.shared.wakeIfSharesWait(for: "refresh")
             }
             completion.finish(success: !Task.isCancelled)
         }
