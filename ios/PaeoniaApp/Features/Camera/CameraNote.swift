@@ -38,11 +38,14 @@ enum CameraNote: Equatable {
 struct CameraNoteView: View {
     let note: CameraNote
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: note.systemImage)
             Text(note.text)
-                .lineLimit(2)
+                // With large text every place it went still shows.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
@@ -51,7 +54,7 @@ struct CameraNoteView: View {
         .padding(.vertical, PaeoniaSpacing.space8)
         // Tinted as the call's bubble is, so the words show over a bright picture.
         .paeoniaGlassEffect(
-            .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule(style: .continuous)
+            .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: .rect(cornerRadius: PaeoniaSpacing.space24)
         )
         .allowsHitTesting(false)
         .accessibilityHidden(true)

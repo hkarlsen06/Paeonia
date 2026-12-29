@@ -253,6 +253,8 @@ struct StoryTextEditingControls: View {
                         StoryTextPartPicker(editor: editor, style: item.style)
                         slider(item)
                     }
+                    // Their symbols have to fit in the row.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
             }

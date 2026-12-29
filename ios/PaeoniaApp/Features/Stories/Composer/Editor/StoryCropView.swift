@@ -30,6 +30,9 @@ struct StoryCropView<Media: View>: View {
             }
             .buttonStyle(.glass)
             .font(PaeoniaTypography.button)
+            // Larger words would break in the middle.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .lineLimit(1)
             .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space8)
         }
