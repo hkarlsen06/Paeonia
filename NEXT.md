@@ -126,6 +126,13 @@ Found on 29 December 2026 while going through every page. All but the first are 
 - VoiceOver reads the partner's weather and battery with "og" twice, and the "Ikke nå" buttons in Games don't say which game they belong to.
 - The app writes "Us → You" in some texts and "Us › You" in others.
 - "Report a problem" has no title when it opens from Games.
+- If the window changes size while someone draws on a picture, as on an iPhone Duo or in an iPad window, the drawing slides off its place and "Angre" goes grey. The next stroke or "Ferdig" puts it right, and the finished picture is correct (`StoryEditorModel.screenDidChange`).
+
+## A button too high in a sheet after the iPad is turned
+
+Found on 29 December 2026 on an iPad simulator with iOS 27.2. Use the keyboard and close it while the iPad stands upright, turn it to the side, and open a sheet with a button at the bottom. The button then sits as high as if the keyboard were still there. In "Send til" it covers "Bare oss", and in "Velg bildene" it covers half of "Ta bilde". Pulling the sheet up by its handle uncovers the row, and turning the iPad while the sheet is open puts the button right. Turning it the other way, or with the keyboard still up, does no harm.
+
+Nothing in the app sets that room, and two sheets built in different ways do the same, so iOS probably keeps the keyboard's old height. An empty test app would prove it. The code of "Velg bildene" is the same in 1.1. A sheet can ignore the keyboard while none of its fields is in use (`.ignoresSafeArea(.keyboard)`), as the chat does under its menu. It would have to cover every sheet with a button at the bottom, and be filmed on an iPhone, because the button then moves on its own when the keyboard closes.
 
 ## Spotlight forgets the couple when a locked phone starts the app
 
