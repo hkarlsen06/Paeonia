@@ -529,6 +529,36 @@ private nonisolated final class DraftsThatWatch: DailyAnswerMediaDraftStoring {
     func clearAll() { seen.withLock { $0 = $0 ?? carrier.cancelled } }
 }
 
+struct UploadPaceTests {
+    private let start = Date()
+
+    /// Asks every ten seconds from `from` to `to`.
+    private func firstStandstill(_ pace: inout UploadPace, sent: Int64, from: Int, to: Int) -> Int? {
+        stride(from: from, through: to, by: 10).first { second in
+            pace.isStill(after: sent, of: 1_000, at: start.addingTimeInterval(TimeInterval(second)))
+        }
+    }
+
+    @Test func aTransferStandsStillAfterAMinuteWithoutAByte() {
+        var pace = UploadPace()
+        #expect(firstStandstill(&pace, sent: 0, from: 0, to: 50) == nil)
+        #expect(firstStandstill(&pace, sent: 400, from: 60, to: 300) == 120)
+    }
+
+    /// A slow connection still has to take the last bytes, and starting over would never end.
+    @Test func aFileThatOnlyWaitsForItsAnswerGetsLonger() {
+        var pace = UploadPace()
+        #expect(firstStandstill(&pace, sent: 1_000, from: 0, to: 300) == 180)
+    }
+
+    /// iOS may have sent it all along.
+    @Test func timeAwayFromTheAppDoesNotCount() {
+        var pace = UploadPace()
+        #expect(firstStandstill(&pace, sent: 400, from: 0, to: 20) == nil)
+        #expect(firstStandstill(&pace, sent: 400, from: 600, to: 900) == 660)
+    }
+}
+
 private enum Stop: CaseIterable {
     case closedWhileSending, interrupted, timedOut, offline
 }

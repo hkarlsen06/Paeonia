@@ -42,6 +42,7 @@ nonisolated final class HurriedUploads: Sendable {
     }
 
     var isEmpty: Bool { state.withLock(\.running.isEmpty) }
+    var isOnScreen: Bool { !state.withLock(\.isOffScreen) }
 
     func tickets(of operations: Set<UUID>) -> Set<UploadTicket> {
         state.withLock { state in Set(state.running.keys.filter { operations.contains($0.operation) }) }
