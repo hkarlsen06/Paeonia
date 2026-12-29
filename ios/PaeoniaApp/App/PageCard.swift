@@ -11,6 +11,11 @@ extension View {
     func pageCard(_ card: some View) -> some View {
         modifier(PageCard(card: card))
     }
+
+    /// Moves a navigation that lies beside the tabs down for the card too. It goes on the first screen in it.
+    func makesRoomForPageCard() -> some View {
+        modifier(NavigationPageRoom())
+    }
 }
 
 /// The screens keep their size and get more room at the top, which the navigation bars follow. A bar in
@@ -53,8 +58,24 @@ private struct GrowingPageRoom: ViewModifier, Animatable {
     }
 }
 
+private struct NavigationPageRoom: ViewModifier {
+    @Environment(\.pageCardHeight) private var height
+
+    func body(content: Content) -> some View {
+        content.background { PageCardRoom(height: height, place: .navigation).accessibilityHidden(true) }
+    }
+}
+
 private struct PageCardRoom: UIViewRepresentable {
+    enum Place {
+        /// Beside the tabs.
+        case tabs
+        /// On a screen inside a navigation that lies beside the tabs.
+        case navigation
+    }
+
     let height: CGFloat
+    var place = Place.tabs
 
     func makeUIView(context _: Context) -> PageCardRoomView {
         let view = PageCardRoomView()
@@ -63,13 +84,17 @@ private struct PageCardRoom: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PageCardRoomView, context _: Context) {
+        view.place = place
         view.height = height
         view.makeRoom()
     }
 }
 
 private final class PageCardRoomView: UIView {
+    var place = PageCardRoom.Place.tabs
     var height: CGFloat = 0
+    /// Kept for when this view is out of the window, such as under a cover.
+    private weak var screens: UIViewController?
 
     /// The tabs can come after the card.
     override func layoutSubviews() {
@@ -77,10 +102,22 @@ private final class PageCardRoomView: UIView {
         makeRoom()
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        makeRoom()
+    }
+
     func makeRoom() {
-        guard let root = window?.rootViewController, let tabs = Self.tabs(in: root),
-              tabs.additionalSafeAreaInsets.top != height else { return }
-        tabs.additionalSafeAreaInsets.top = height
+        if window != nil { screens = found }
+        guard let screens, screens.additionalSafeAreaInsets.top != height else { return }
+        screens.additionalSafeAreaInsets.top = height
+    }
+
+    private var found: UIViewController? {
+        switch place {
+        case .tabs: window?.rootViewController.flatMap(Self.tabs)
+        case .navigation: gameNavigationController()
+        }
     }
 
     private static func tabs(in controller: UIViewController) -> UITabBarController? {

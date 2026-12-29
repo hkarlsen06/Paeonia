@@ -64,6 +64,7 @@ struct ThreadChatScreen: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) { backButton }
                     }
+                    .makesRoomForPageCard()
             }
             // It covers the tab bar's banner.
             .paeoniaBanner(bannerCenter)
