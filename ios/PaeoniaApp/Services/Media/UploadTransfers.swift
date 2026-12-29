@@ -99,8 +99,9 @@ nonisolated final class UploadTransfers: Sendable {
         }
 
         /// With nothing on its way, one more always goes. The end of something is what starts the next run.
-        var hasRoom: Bool {
-            transfers.operationsUnderway(owner: owner).isEmpty || transfers.hasRoom(owner: owner)
+        func hasRoom(afterCut: Bool) -> Bool {
+            transfers.operationsUnderway(owner: owner).isEmpty
+                || transfers.hasRoom(owner: owner, below: afterCut ? 5_000_000 : 60_000_000)
         }
     }
 
@@ -115,9 +116,14 @@ nonisolated final class UploadTransfers: Sendable {
         var endedAt: Date?
         var outcome: UploadOutcome?
         var finalizedAt: Date?
+        /// How many times the server stopped this file because it took too long.
+        var cuts: Int?
 
         /// Three times the file, and never so little that a photo stops on a train.
         var isSpent: Bool { sent >= max(3 * size, 50_000_000) }
+
+        /// It doesn't get through, and the person has to know.
+        var isHopeless: Bool { isSpent || PendingSyncOperationRetryPolicy().hasTimedOutTooOften(cuts ?? 0) }
 
         /// The server has the file, and no message uses it yet.
         var waitsForItsMessage: Bool { outcome?.isStored == true && finalizedAt == nil }
@@ -182,7 +188,9 @@ nonisolated final class UploadTransfers: Sendable {
                 return .stored(id: id, reservation: state.reservations[asset])
             }
             // The files of one message go together, so a slow connection that cuts off all of them is one failure.
-            if forgetFailures(of: errand).contains(where: \.isSpent) { return .failed(UploadCutShort(isLast: true)) }
+            if forgetFailures(of: errand).contains(where: \.isHopeless) {
+                return .failed(UploadCutShort(isLast: true))
+            }
             return failure(outcome, of: note).map(UploadStanding.failed) ?? .none
         }
     }
@@ -205,7 +213,8 @@ nonisolated final class UploadTransfers: Sendable {
             if let earlier, state.live[ticket.asset] == earlier.ticket { return true }
             if earlier?.outcome?.isStored == true { return false }
             try write(Note(
-                ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: earlier?.sent ?? 0
+                ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: earlier?.sent ?? 0,
+                cuts: earlier?.cuts
             ))
             state.live[ticket.asset] = ticket
             state.reservations[ticket.asset] = reservation
@@ -246,11 +255,11 @@ nonisolated final class UploadTransfers: Sendable {
 
     /// Whether a later message may start its files too. The server holds at most 100 files that no message has yet,
     /// and it ends an upload after 15 minutes, which long films that share a slow connection don't make.
-    func hasRoom(owner: UUID) -> Bool {
+    func hasRoom(owner: UUID, below limit: Int64 = 60_000_000) -> Bool {
         let (notes, live) = state.withLock { state in (notes(owner: owner), state.live) }
         let underway = notes.filter { live[$0.ticket.asset] == $0.ticket }
         return underway.count + notes.count(where: \.waitsForItsMessage) < 50
-            && underway.map(\.size).reduce(0, +) < 60_000_000
+            && underway.map(\.size).reduce(0, +) < limit
     }
 
     /// Grows with every element of `ends`.
@@ -465,20 +474,21 @@ nonisolated extension UploadTransfers {
         }
     }
 
-    /// The files go again, and what they sent still counts. When the person tries a spent one again, it counts anew.
+    /// The files go again, and what they sent and how often they were cut still counts. When the person tries a
+    /// hopeless one again, it counts anew. Returns the ones that failed.
     private func forgetFailures(of errand: Errand) -> [Note] {
-        notes(owner: errand.owner).filter { note in
-            guard note.ticket.operation == errand.operation else { return false }
-            switch note.outcome {
-            case .stored, nil: return false
-            case .refused, .lost: break
+        notes(owner: errand.owner).compactMap { note in
+            guard note.ticket.operation == errand.operation, let outcome = note.outcome, !outcome.isStored else {
+                return nil
             }
-            var next = note
+            var failed = note
+            if failure(outcome, of: note) is UploadCutShort { failed.cuts = (note.cuts ?? 0) + 1 }
+            var next = failed
             next.outcome = nil
             next.endedAt = nil
-            if note.isSpent { next.sent = 0 }
+            if failed.isHopeless { (next.sent, next.cuts) = (0, nil) }
             if (try? write(next)) == nil { remove(asset: note.ticket.asset, owner: note.ticket.owner) }
-            return true
+            return failed
         }
     }
 

@@ -81,6 +81,51 @@ struct MemoryBackgroundUploadTests {
 
     enum Ending: CaseIterable { case dataLimit, cutOffThreeTimes }
 
+    /// Three films that share a slow connection can all be too late, and one alone gets there. A photo is no trouble.
+    @Test func filmsGoOneByOneAfterACut() async throws {
+        let phone = try await SendingPhone()
+        let films = try (0 ..< 3).map { _ in MemoryDraftMedia(content: .video(try phone.app.makeVideo(of: 6_000_000))) }
+        let memoryID = try await phone.saveMemory(films)
+        try await phone.push()
+        #expect(phone.carrier.began.count == 3)
+        phone.clock.advance(by: 900)
+        for film in phone.carrier.began { phone.carrier.finish(film, .refused(status: 408, body: "")) }
+        try await phone.push()
+
+        for sent in 4 ... 6 {
+            try await phone.push(.manualRefresh)
+            #expect(phone.carrier.began.count == sent)
+            phone.carrier.finish(phone.carrier.began[sent - 1], phone.stored)
+        }
+        try await phone.push(.manualRefresh)
+        #expect(await phone.server.photos[memoryID]?.count == 3)
+    }
+
+    /// Three cuts end a film. One each for three films says only that the connection is slow.
+    @Test func cutsCountForEachFilm() async throws {
+        let phone = try await SendingPhone()
+        let films = try (0 ..< 3).map { _ in MemoryDraftMedia(content: .video(try phone.app.makeVideo(of: 6_000_000))) }
+        let memoryID = try await phone.saveMemory(films)
+        try await phone.push()
+        let first = phone.carrier.began
+        phone.clock.advance(by: 900)
+        for film in first { phone.carrier.finish(film, .refused(status: 408, body: "")) }
+        try await phone.push()
+        for index in 0 ..< 3 {
+            for isThere in [false, true] {
+                try await phone.push(.manualRefresh)
+                let film = try #require(phone.carrier.began.last)
+                #expect(film.asset == first[index].asset)
+                phone.clock.advance(by: 900)
+                phone.carrier.finish(film, isThere ? phone.stored : .refused(status: 408, body: ""))
+                if !isThere { try await phone.push() }
+            }
+        }
+        try await phone.push(.manualRefresh)
+        #expect(phone.app.model.notSentMemoryIDs.isEmpty)
+        #expect(await phone.server.photos[memoryID]?.count == 3)
+    }
+
     /// It used to try forever. The partner gets nothing of a memory that isn't whole.
     @Test(arguments: Ending.allCases, [false, true])
     func aMemoryWhoseFilmDoesNotGetThroughShowsAsNotSent(ending: Ending, isAdded: Bool) async throws {

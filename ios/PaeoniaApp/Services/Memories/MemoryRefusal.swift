@@ -96,7 +96,7 @@ extension MemoryPendingOperationRefresh {
             let removed = try await removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
             guard !removed.contains(upload.memoryMediaID) else { continue }
             if let errand, !errand.hasArrived(upload.mediaAssetID) {
-                isFull = isFull || !errand.hasRoom
+                isFull = isFull || !errand.hasRoom(afterCut: operation.timedOutAttempts > 0)
                 guard !isFull else {
                     isUnderway = true
                     continue
@@ -106,8 +106,7 @@ extension MemoryPendingOperationRefresh {
                 try await MemoryQueuedUploads.send([upload], with: uploader)
             } catch is UploadUnderway {
                 isUnderway = true
-            } catch let cut as UploadCutShort where cut.isLast
-                || PendingSyncOperationRetryPolicy().hasTimedOutTooOften(operation.timedOutAttempts + 1) {
+            } catch let cut as UploadCutShort where cut.isLast {
                 // The queue never gives up on a memory by itself, and this file doesn't get through.
                 throw MemoryRefusal.check
             } catch where isReplayOfRebasedWrite(error) {

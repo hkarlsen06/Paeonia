@@ -180,11 +180,12 @@ struct RefusalPhone {
         ))
     }
 
-    func makeVideo() throws -> PreparedVideo {
+    /// Only the start of it is a film, which is all that the app checks.
+    func makeVideo(of size: Int = 16) throws -> PreparedVideo {
         let folder = MemoryDraftMedia.videoDirectoryURL()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("\(UUID().uuidString).mp4")
-        let film = Data([0, 0, 0, 16]) + Data("ftypisom0000".utf8)
+        let film = Data([0, 0, 0, 16]) + Data("ftypisom0000".utf8) + Data(count: size - 16)
         try film.write(to: file)
         return PreparedVideo(
             fileURL: file, width: 720, height: 1_280, durationMs: 4_000, byteSize: Int64(film.count)

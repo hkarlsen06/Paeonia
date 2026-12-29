@@ -27,8 +27,9 @@ nonisolated protocol UploadErrand: Sendable {
     func forget(_ file: EncryptedMediaUploadStore.Prepared)
     /// Whether the last try to send this file got it there.
     func hasArrived(_ asset: UUID) -> Bool
-    /// Whether another file of the write may start. A memory can have hundreds, and they go a few at a time.
-    var hasRoom: Bool { get }
+    /// Whether another file of the write may start. A memory can have hundreds, and they go a few at a time. After a
+    /// cut, films that shared a slow connection go one by one.
+    func hasRoom(afterCut: Bool) -> Bool
 }
 
 nonisolated enum UploadErrands {
