@@ -122,8 +122,10 @@ struct ThreadChatView: View {
             async let observing: Void = viewModel.observeLiveUpdates()
             _ = await (loading, observing)
         }
-        .onChange(of: participants) { _, participants in
-            viewModel.refreshParticipants(participants)
+        // Also as it opens, because "Just us" and a game's chat are made ready before they show, and the
+        // partner's name, nickname or photo may have changed since.
+        .onChange(of: participants, initial: true) { _, participants in
+            if viewModel.participants != participants { viewModel.refreshParticipants(participants) }
         }
         .onChange(of: question) { _, question in
             if let question { viewModel.refreshQuestion(question) }
