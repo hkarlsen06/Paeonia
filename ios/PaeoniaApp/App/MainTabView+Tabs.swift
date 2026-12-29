@@ -379,6 +379,7 @@ extension MainTabView {
                 mark: gamesViewModel.ownMark.mark(of: identity.currentUserID),
                 loadEditor: { [gamesViewModel] in await gamesViewModel.makeMarkEditor() }
             ),
+            problemReports: models.problemReports.report(userID: identity.currentUserID, coupleID: identity.coupleID),
             privacySafetyService: dependencies.settingsPrivacyService,
             privacyOperationProvider: dependencies.settingsPrivacyOperationProvider
         )

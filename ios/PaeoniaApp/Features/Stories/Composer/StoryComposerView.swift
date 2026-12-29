@@ -98,6 +98,7 @@ struct StoryComposerView: View {
             model.updateCamera(isAppActive: scenePhase == .active)
         }
         .onDisappear { model.close() }
+        .linksWait(while: model.holdsMedia)
         .onChange(of: scenePhase) { _, phase in model.updateCamera(isAppActive: phase == .active) }
         .onAppear { explainer = destination.explainer(partnerName: partnerName) }
     }

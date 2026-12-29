@@ -90,6 +90,9 @@ struct ReportAndLeaveView: View {
             }
         }
         .interactiveDismissDisabled(viewModel.isSubmitting)
+        // Also once it is sent. The tabs are on their way out then, and a link that waited could still
+        // open the chat with the person just reported.
+        .linksWait(while: viewModel.note.trimmedNonEmpty != nil)
         .task {
             if reportTarget.hasContent, viewModel.evidenceState == .loading {
                 await viewModel.loadEvidence(target: reportTarget)

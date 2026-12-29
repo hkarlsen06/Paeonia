@@ -6,6 +6,7 @@
     let scenario: DeveloperScenario
     /// Privacy and safety shows the Flirt switch from the topics, here with a yes given.
     @State private var topics = DeveloperTopicsFixture.viewModel(consented: true)
+    @State private var problemReports = ProblemReportViewModel()
 
     var body: some View {
       switch scenario {
@@ -70,6 +71,7 @@
             locationViewModel: locationViewModel,
             partnerName: "Robin",
             ownAccess: partnerPays ? .nothing : .appStoreSubscription,
+            problemReports: problemReports,
             privacySafetyService: nil,
             privacyOperationProvider: DeveloperScenarioOperationProvider()
           )

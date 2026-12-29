@@ -43,6 +43,7 @@ struct SettingsView: View {
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
     /// The row for this person's mark in the board games.
     let markRow: SettingsMarkRow?
+    private let problemReports: ProblemReportViewModel
     private let privacySafetyService: (any PrivacySafetyServicing)?
     private let privacyOperationProvider: (any SyncClientOperationProviding)?
     private let adminGateway: (any AdminGateway)?
@@ -66,8 +67,6 @@ struct SettingsView: View {
     @AccessibilityFocusState(for: .voiceOver) private var readsDecoration: Bool
     @Environment(YouPage.self) private var youPage: YouPage?
     @State private var isDecorationOutlined = false
-    /// Owned here, so a draft and its screenshots stay while the person looks elsewhere.
-    @State private var problemReports = ProblemReportViewModel()
 
     @MainActor
     init(
@@ -94,6 +93,7 @@ struct SettingsView: View {
             { _, _ in false },
         onPurchasesRestored: @escaping @MainActor @Sendable () async -> Void = {},
         markRow: SettingsMarkRow? = nil,
+        problemReports: ProblemReportViewModel,
         privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
         privacyOperationProvider: (any SyncClientOperationProviding)? = nil
     ) {
@@ -119,6 +119,7 @@ struct SettingsView: View {
         self.onUpdateProfile = onUpdateProfile
         self.onPurchasesRestored = onPurchasesRestored
         self.markRow = markRow
+        self.problemReports = problemReports
         self.privacySafetyService = privacySafetyService
         _signInMethods = State(initialValue: SignInMethodsViewModelFactory.makeDefault())
         self.privacyOperationProvider = privacyOperationProvider
@@ -478,7 +479,10 @@ extension SettingsView {
 
 #Preview {
     NavigationStack {
-        SettingsView(locationViewModel: LocationMapViewModel(), partnerName: "Oda", ownAccess: .appStoreSubscription)
+        SettingsView(
+            locationViewModel: LocationMapViewModel(), partnerName: "Oda", ownAccess: .appStoreSubscription,
+            problemReports: ProblemReportViewModel()
+        )
     }
     .environment(PaeoniaBannerCenter())
     .preferredColorScheme(.dark)

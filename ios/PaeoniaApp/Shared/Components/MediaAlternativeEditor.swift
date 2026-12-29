@@ -154,6 +154,7 @@ struct MediaAlternativeEditor: View {
         }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(model.isEditable)
+        .linksWait(while: model.isEditable)
         .paeoniaBanner(bannerCenter)
         .onChange(of: model.failureCount) { _, _ in
             bannerCenter.show(.error(message: String(localized: .mediaAccessibilitySaveFailed)))

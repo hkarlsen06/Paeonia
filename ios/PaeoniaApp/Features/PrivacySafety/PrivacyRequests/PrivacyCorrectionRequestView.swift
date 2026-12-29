@@ -23,6 +23,7 @@ struct PrivacyCorrectionRequestView: View {
         .presentationDetents([.large])
         .presentationBackground(.paeoniaBackgroundPrimary)
         .interactiveDismissDisabled(isSubmitting)
+        .linksWait(while: viewModel.correctionDraft.trimmedNonEmpty != nil)
     }
 
     private var correctionContent: some View {

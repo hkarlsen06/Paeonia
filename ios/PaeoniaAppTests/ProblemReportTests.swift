@@ -92,6 +92,18 @@ struct ProblemReportTests {
         #expect(model.screenshots.isEmpty && model.previews.isEmpty)
     }
 
+    @Test func anotherAccountOrCoupleGetsAnEmptyReport() {
+        let me = UUID()
+        let couple = UUID()
+        for (user, otherCouple) in [(UUID(), couple), (me, UUID())] {
+            let keeper = ProblemReportKeeper()
+            keeper.report(userID: me, coupleID: couple).draft = "Something froze"
+            #expect(keeper.report(userID: me, coupleID: couple).draft == "Something froze")
+            #expect(keeper.report(userID: user, coupleID: otherCouple).draft.isEmpty)
+            #expect(keeper.report(userID: me, coupleID: couple).draft.isEmpty)
+        }
+    }
+
     private func verify(
         _ visible: [ProblemReportDiagnostics.Detail], against attempt: ProblemReportRecorder.Attempt
     ) throws {

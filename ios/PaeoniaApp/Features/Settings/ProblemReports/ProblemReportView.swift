@@ -58,7 +58,9 @@ struct ProblemReportView: View {
         .onChange(of: pickerItems) { _, items in
             addPicked(items)
         }
-        .onChange(of: viewModel.event) { _, event in
+        .onDisappear { viewModel.leave() }
+        // Also what happened to a send that finished while the screen was closed.
+        .onChange(of: viewModel.event, initial: true) { _, event in
             guard let event else { return }
             bannerCenter.show(banner(for: event))
             viewModel.consumeEvent()

@@ -3,7 +3,7 @@ import Observation
 import UIKit
 
 /// Report a problem: a draft with optional screenshots, and the reports this person sent with
-/// the developer's status and reply. The You tab owns it, so a draft survives leaving the screen.
+/// the developer's status and reply. `ProblemReportKeeper` owns it, so a draft stays when the You page closes.
 @Observable
 final class ProblemReportViewModel {
     static let maxScreenshots = 4
@@ -62,6 +62,14 @@ final class ProblemReportViewModel {
         let snapshot = await capture()
         guard !Task.isCancelled, report == reportID, diagnostics == nil else { return }
         diagnostics = snapshot
+    }
+
+    /// The person left the screen, so its new replies are no longer new. A draft keeps its preview,
+    /// and without one the next visit captures a fresh one.
+    func leave() {
+        newReplyIDs = []
+        let hasDraft = !trimmedDraft.isEmpty || !screenshots.isEmpty || isPreparingScreenshots
+        if !hasDraft { diagnostics = nil }
     }
 
     /// Reads the reports, and marks new replies as seen, which clears the badge on the You tab.
@@ -167,5 +175,26 @@ final class ProblemReportViewModel {
 
     func consumeEvent() {
         event = nil
+    }
+}
+
+/// Holds the report a person writes for as long as the tabs live. Another account or couple gets an
+/// empty one, so a send or a screenshot that finishes late never lands in it.
+final class ProblemReportKeeper {
+    private struct Owner: Equatable {
+        let userID: UUID?
+        let coupleID: UUID?
+    }
+
+    private var owner: Owner?
+    private var current: ProblemReportViewModel?
+
+    func report(userID: UUID?, coupleID: UUID?) -> ProblemReportViewModel {
+        let owner = Owner(userID: userID, coupleID: coupleID)
+        if let current, self.owner == owner { return current }
+        let report = ProblemReportViewModel()
+        self.owner = owner
+        current = report
+        return report
     }
 }
