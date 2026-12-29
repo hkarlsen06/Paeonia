@@ -30,6 +30,29 @@ struct BackgroundUploadTests {
         ])
     }
 
+    /// People send several films and leave. iOS has all of them then, and the partner still gets everything in the
+    /// order it was sent, whichever file is there first.
+    @Test func severalFilmsStartTogetherAndArriveInOrder() async throws {
+        let phone = try Phone()
+        let films = try await (phone.sendVoice(), phone.sendVoice())
+        let text = try await phone.sendText()
+        let photos = try await phone.sendPhotos(2)
+
+        try await phone.push()
+        #expect(phone.carrier.began.map(\.operation) == [films.0, films.1, photos, photos])
+
+        phone.carrier.finish(photos, .stored("kg2storage-id"))
+        try await phone.push()
+        phone.carrier.finish(films.1, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived.isEmpty)
+
+        phone.carrier.finish(films.0, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [films.0, films.1, text, photos])
+        #expect(phone.carrier.began.count == 4)
+    }
+
     /// iOS closed the app during the upload and starts it again when the file is there.
     @Test func aNewLaunchSendsTheMessageWithoutTheFile() async throws {
         let phone = try Phone()

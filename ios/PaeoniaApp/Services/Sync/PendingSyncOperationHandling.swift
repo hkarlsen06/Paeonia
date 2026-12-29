@@ -62,6 +62,10 @@ nonisolated protocol PendingSyncOperationHandling: Sendable {
     /// for each file.
     nonisolated var sendsFilesInBackground: Bool { get }
 
+    /// True when `operation` has files that can start while it still waits behind an earlier write, so iOS has them
+    /// before the app closes. `send` must then throw `UploadUnderway` until its turn has come. False by default.
+    nonisolated func startsFilesEarly(_ operation: PendingSyncOperationSnapshot) -> Bool
+
     /// Takes what this kind still needs from writes that are over. Runs before the drain deletes those, and an
     /// error keeps them until the next run. Does nothing by default.
     func rescueFinishedWrites(context: SyncContext) async throws
@@ -90,6 +94,8 @@ nonisolated extension PendingSyncOperationHandling {
     func waitsForEarlierWrite(_: PendingSyncOperationSnapshot, context _: SyncContext) throws -> Bool { false }
 
     nonisolated var sendsFilesInBackground: Bool { false }
+
+    nonisolated func startsFilesEarly(_: PendingSyncOperationSnapshot) -> Bool { false }
 
     // swiftlint:disable:next async_without_await
     func gaveUp(on _: PendingSyncOperationSnapshot, context _: SyncContext) async {}
