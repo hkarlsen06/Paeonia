@@ -104,7 +104,10 @@ nonisolated struct MediaUploader: Sendable {
         for errand: any UploadErrand
     ) async throws -> UUID? {
         let reservation = try await reserve(upload, operation: operation, replacing: true)
-        if reservation.isFinalized { return reservation.mediaAssetID }
+        if reservation.isFinalized {
+            errand.finalized(file)
+            return reservation.mediaAssetID
+        }
         guard let context = reservation.context, context.item == file.reference.item else {
             throw ContentProtectionError.wrongContext
         }

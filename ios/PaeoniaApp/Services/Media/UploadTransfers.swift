@@ -185,8 +185,11 @@ nonisolated final class UploadTransfers: Sendable {
                 return state.live[asset] == note.ticket ? .underway : .none
             }
             if case let .stored(id) = outcome {
-                if let date = note.finalizedAt, now().timeIntervalSince(date) < Self.finalizedLifetime {
-                    return .finalized
+                if let date = note.finalizedAt {
+                    if now().timeIntervalSince(date) < Self.finalizedLifetime { return .finalized }
+                    // The server says whether it still has the file when it is asked for a place.
+                    remove(asset: asset, owner: errand.owner)
+                    return .none
                 }
                 return .stored(id: id, reservation: state.reservations[asset])
             }
@@ -230,9 +233,16 @@ nonisolated final class UploadTransfers: Sendable {
     }
 
     private func finalized(_ file: EncryptedMediaUploadStore.Prepared, for errand: Errand) {
+        let ticket = UploadTicket(
+            owner: errand.owner, operation: errand.operation, asset: file.reference.item.id,
+            sha256: file.reference.sha256
+        )
         state.withLock { _ in
-            guard var note = read(asset: file.reference.item.id, owner: errand.owner),
-                  note.ticket.operation == errand.operation else { return }
+            // An earlier version sent it, or its note is gone.
+            var note = read(asset: ticket.asset, owner: ticket.owner)
+                ?? Note(ticket: ticket, startedAt: now(), size: Int64(file.reference.byteSize), sent: 0)
+            guard note.isForSameFile(as: ticket) else { return }
+            if note.outcome?.isStored != true { note.outcome = .stored("") }
             note.finalizedAt = now()
             // Without the date the file only keeps taking room.
             try? write(note)

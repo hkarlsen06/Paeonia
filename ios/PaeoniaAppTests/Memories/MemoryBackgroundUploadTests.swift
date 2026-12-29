@@ -48,6 +48,20 @@ struct MemoryBackgroundUploadTests {
         #expect(try await phone.app.isIdle())
     }
 
+    /// An earlier version sent them, so nothing on the phone says so. The phone asks once, not in every round.
+    @Test func theServerIsAskedOnceAboutFilesItHasAlready() async throws {
+        let phone = try await SendingPhone()
+        phone.media.reservesFinalizedAsset = true
+        let memoryID = try await phone.saveMemory(photos: 3)
+        await phone.server.loseNextAnswer()
+        try await phone.push()
+        try await phone.push(.manualRefresh)
+        #expect(phone.media.requestLabels.count { $0 == "mutation media:create_pending_media_upload" } == 3)
+        #expect(phone.carrier.began.isEmpty)
+        #expect(await phone.server.photos[memoryID]?.count == 3)
+        #expect(try await phone.app.isIdle())
+    }
+
     /// Something else is on its way and leaves no room. The memory has none of its own files to wait for.
     @Test func aMemoryStartsWhenThereIsRoom() async throws {
         let phone = try await SendingPhone()
