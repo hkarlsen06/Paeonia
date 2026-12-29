@@ -19,6 +19,7 @@ final class PaeoniaVideoTransport {
     @ObservationIgnored private var player: AVPlayer?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var pauseObserver: NSKeyValueObservation?
     @ObservationIgnored private var holdsAudioSession = false
     @ObservationIgnored private var isScrubbing = false
     @ObservationIgnored private var resumesAfterScrubbing = false
@@ -38,6 +39,13 @@ final class PaeoniaVideoTransport {
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.isPlaying = false }
+        }
+        // The system pauses the video for an alarm, a call or headphones that come out.
+        pauseObserver = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            Task { @MainActor in
+                guard let self, self.player === player, player.timeControlStatus == .paused else { return }
+                self.isPlaying = false
+            }
         }
         isAvailable = true
         refresh()
@@ -121,6 +129,7 @@ final class PaeoniaVideoTransport {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         timeObserver = nil
         endObserver = nil
+        pauseObserver = nil
         player = nil
         isScrubbing = false
         isAvailable = false

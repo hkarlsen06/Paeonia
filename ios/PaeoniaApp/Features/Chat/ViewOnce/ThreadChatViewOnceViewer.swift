@@ -28,6 +28,7 @@ struct ThreadChatViewOnceViewer: View {
     @State private var loadAttempt = 0
     @State private var player = AVQueuePlayer()
     @State private var looper: AVPlayerLooper?
+    @State private var interruptionEnd: InterruptionEnd?
     /// The viewer's own copy of the video, so a cache cleanup while it plays can't stop it.
     @State private var videoCopy: URL?
     @State private var isSaving = false
@@ -97,6 +98,7 @@ struct ThreadChatViewOnceViewer: View {
         .onChange(of: reveal.isPlaying) { _, isPlaying in
             guard case .video = picture else { return }
             if isPlaying { player.play() } else { player.pause() }
+            interruptionEnd = isPlaying ? InterruptionEnd { [player] in player.play() } : nil
         }
         .onChange(of: reveal.failure) { _, failure in
             if failure != nil { dropPicture() }

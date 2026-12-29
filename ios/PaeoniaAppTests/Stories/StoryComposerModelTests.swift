@@ -23,6 +23,26 @@ struct StoryComposerModelTests {
         #expect(composer.previewPlayer.player.rate == 0)
     }
 
+    /// The system pauses the video for an alarm and never starts it again.
+    @Test func aVideoGoesOnAfterAnAlarm() throws {
+        let playback = StoryLoopingPlayer()
+        defer { playback.stop() }
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
+        try Data(repeating: 7, count: 64).write(to: url)
+        playback.play(url)
+        playback.player.pause()
+        endAlarm()
+        #expect(playback.player.rate == 1)
+
+        playback.isOnScreen = false
+        endAlarm()
+        #expect(playback.player.rate == 0)
+    }
+
+    private func endAlarm() {
+        NotificationCenter.default.post(name: AVAudioSession.resumptionRecommendationNotification, object: nil)
+    }
+
     /// The shutter opens only once the chosen photo shows, or the press would throw it away.
     @Test func theShutterWaitsForAChosenPhoto() async throws {
         let composer = StoryComposerModel()

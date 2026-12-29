@@ -27,11 +27,13 @@ final class StoryVideoPlayback {
     @ObservationIgnored private var wantsPlaying = false
     @ObservationIgnored private var itemObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var interruptionEnd: InterruptionEnd?
 
     init() {
         // The end seeks back to the start instead (`restart()`), so the video loops.
         player.actionAtItemEnd = .none
         player.allowsExternalPlayback = false
+        interruptionEnd = InterruptionEnd { [weak self] in self?.applyPlaying() }
     }
 
     func isReady(_ story: Story) -> Bool {

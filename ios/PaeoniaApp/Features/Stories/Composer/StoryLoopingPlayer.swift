@@ -8,9 +8,11 @@ import AVFoundation
 final class StoryLoopingPlayer {
     let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
+    private var interruptionEnd: InterruptionEnd?
 
     init() {
         player.preventsDisplaySleepDuringVideoPlayback = false
+        interruptionEnd = InterruptionEnd { [weak self] in self?.applyPlaying() }
     }
 
     /// Matches the editor's sound button, so the preview sounds like the shared video.
@@ -22,10 +24,12 @@ final class StoryLoopingPlayer {
     /// Off while the person is on another screen or out of the app. The video waits without a sound, and
     /// goes on when they are back.
     var isOnScreen = true {
-        didSet {
-            guard looper != nil else { return }
-            if isOnScreen { player.play() } else { player.pause() }
-        }
+        didSet { applyPlaying() }
+    }
+
+    private func applyPlaying() {
+        guard looper != nil else { return }
+        if isOnScreen { player.play() } else { player.pause() }
     }
 
     /// A new video starts with its sound on.
@@ -33,7 +37,7 @@ final class StoryLoopingPlayer {
         stop()
         player.isMuted = false
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: fileURL))
-        if isOnScreen { player.play() }
+        applyPlaying()
     }
 
     func stop() {
