@@ -110,6 +110,9 @@ Found on 29 December 2026 while iOS took over the sending of files. All of them 
 - A view-once message can stay on "Sender" when its file is refused quickly for a whole day, or when three tries run out of time with the app open. Every failure before the message itself is sent should say "Ikke sendt" (`recoverUnsent`, `ThreadChatService+Deleting.swift`).
 - After three lost connections, one real error from the server is enough to let the next message in the chat pass. Tries without a connection count toward the three that let it pass. Counting only real answers needs a new field in the store (`goes(before:)` in `PendingSyncOperationTypes.swift`).
 - When iOS starts the app without a screen, the first screen still runs behind the scenes, with its live feeds. 1.1 does the same when a silent notification starts it.
+- A memory with more than about 300 files stops with the app closed, and goes on when the person opens it. The server gives out 300 upload addresses an hour. The hourly refresh that takes in shares (`wakeIfSharesWait` in `BackgroundSending.swift`) could run the queue for these too.
+- After a change of keys, up to 100 files start at once.
+- Photos in a memory can be sent twice when a film that started with them takes over three hours. The server clears files that nothing has used by then.
 
 ## Small leftovers in the share menu
 
