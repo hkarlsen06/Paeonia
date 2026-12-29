@@ -125,8 +125,11 @@ nonisolated final class UploadTransfers: Sendable {
         /// It doesn't get through, and the person has to know.
         var isHopeless: Bool { isSpent || PendingSyncOperationRetryPolicy().hasTimedOutTooOften(cuts ?? 0) }
 
-        /// The server has the file, and no message uses it yet.
-        var waitsForItsMessage: Bool { outcome?.isStored == true && finalizedAt == nil }
+        /// The server has the file, and no message uses it yet. After an hour the server has let go of its place.
+        func waitsForItsMessage(at now: Date) -> Bool {
+            outcome?.isStored == true && finalizedAt == nil
+                && now.timeIntervalSince(endedAt ?? startedAt) < 60 * 60
+        }
 
         func isForSameFile(as other: UploadTicket) -> Bool {
             ticket.operation == other.operation && ticket.sha256 == other.sha256
@@ -258,7 +261,8 @@ nonisolated final class UploadTransfers: Sendable {
     func hasRoom(owner: UUID, below limit: Int64 = 60_000_000) -> Bool {
         let (notes, live) = state.withLock { state in (notes(owner: owner), state.live) }
         let underway = notes.filter { live[$0.ticket.asset] == $0.ticket }
-        return underway.count + notes.count(where: \.waitsForItsMessage) < 50
+        let now = now()
+        return underway.count + notes.count(where: { $0.waitsForItsMessage(at: now) }) < 50
             && underway.map(\.size).reduce(0, +) < limit
     }
 

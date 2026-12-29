@@ -65,6 +65,16 @@ struct MemoryBackgroundUploadTests {
         #expect(await phone.server.photos[memoryID]?.count == 2)
     }
 
+    /// What waits for something that was deleted takes up no room for long. The server has let go of it after an hour.
+    @Test func filesThatNobodyComesForTakeNoRoom() async throws {
+        let phone = try await SendingPhone()
+        for _ in 0 ..< 50 { phone.carrier.finish(try phone.sendFilm(of: 1_000), phone.stored) }
+        phone.clock.advance(by: 3_601)
+        _ = try await phone.saveMemory(photos: 5)
+        try await phone.push()
+        #expect(phone.carrier.began.count == 55)
+    }
+
     /// Photos in comments on a large memory arrive before it, and take up the room while they wait for it.
     @Test func aMemoryIsNeverStuckBehindWhatWaitsForIt() async throws {
         let phone = try await SendingPhone()
