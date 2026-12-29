@@ -117,6 +117,8 @@ Found on 29 December 2026 in iOS's log. "Vis meg som opptatt" in a Focus works o
 
 The first time 1.2.0 opens on an iPad without this Focus filter, it saves that the person is free. If their iPhone's Focus shows them as busy just then, the partner sees them as free for the rest of that Focus. It can happen once on each iPad.
 
+The app also takes every error from iOS as "no Focus" (`catchUp()`). If iOS failed for another reason during a Focus, the partner would see the person as free until the app checks again. Nobody has seen it happen. The safer way is to treat only `SetFocusFilterIntentError.notFound` as free and change nothing on any other error. First check on a phone that iOS gives `notFound` when no Focus has the filter, or a busy that should end would stay.
+
 ## A tapped notification opens behind an open sheet
 
 Seen on 29 December 2026 on a simulator. 1.0 and 1.1 do the same. Someone who has a sheet open and taps a notification sees nothing happen. The chat, or whatever the notification is about, is there once they close the sheet. Seen with letters, a new memory, the dates and the camera opened from a chat. A link closes only the screens it knows (`closeModals` in `MainTabView+DeepLinkScreen.swift`), and these four are not among them. Nothing is lost, and what the person had written stays.
