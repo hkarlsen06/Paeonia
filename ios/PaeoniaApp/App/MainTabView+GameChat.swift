@@ -251,7 +251,7 @@ extension MainTabView {
             guard let messageID = summary.lastMessageID, let date = summary.lastMessageAt else { return false }
             return summary.lastMessageSenderUserID == partnerID
                 && chatSummaries.isUnread(summary.subject)
-                && previous[summary.subject]?.lastMessageID != messageID
+                && previous[summary.subject]?.lastMessageID != messageID && chatSummaries.isNews(summary)
                 && date >= messageNoticeStartedAt
                 // A call rang in the open app, which said how it ended.
                 && summary.lastMessageCall == nil

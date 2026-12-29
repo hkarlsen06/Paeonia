@@ -12,6 +12,8 @@ final class ThreadChatSummaries {
     private(set) var summaries: [ThreadChatSubject: ThreadChatSummary] = [:]
     private var readMarks: [UUID: ThreadChatMessageCursor] = [:]
     private var currentUserID: UUID?
+    /// When the partner's newest message came in each chat, also one they have since taken back.
+    @ObservationIgnored private var newestFromPartner: [UUID: Date] = [:]
     @ObservationIgnored private let service: any ThreadChatServicing
 
     init(service: any ThreadChatServicing) {
@@ -23,6 +25,7 @@ final class ThreadChatSummaries {
         guard let ownerUserID else {
             summaries = [:]
             readMarks = [:]
+            newestFromPartner = [:]
             currentUserID = nil
             return
         }
@@ -40,6 +43,10 @@ final class ThreadChatSummaries {
         let marks = await service.chatReadMarks(ownerUserID: ownerUserID)
         guard currentUserID == ownerUserID, !Task.isCancelled else { return }
         let nextSummaries = Dictionary(cached.map { ($0.subject, $0) }, uniquingKeysWith: { _, latest in latest })
+        for summary in cached where summary.lastMessageSenderUserID.map({ $0 != ownerUserID }) == true {
+            guard let date = summary.lastMessageAt else { continue }
+            newestFromPartner[summary.threadID] = max(date, newestFromPartner[summary.threadID] ?? date)
+        }
         if nextSummaries != summaries {
             summaries = nextSummaries
         }
@@ -57,6 +64,13 @@ final class ThreadChatSummaries {
     func isUnread(_ subject: ThreadChatSubject) -> Bool {
         guard let summary = summaries[subject], let currentUserID else { return false }
         return summary.isUnread(by: currentUserID, readThrough: readMarks[summary.threadID])
+    }
+
+    /// False for a message that is back as a chat's newest because the partner took back the one after it.
+    /// It was news when it came.
+    func isNews(_ summary: ThreadChatSummary) -> Bool {
+        guard let date = summary.lastMessageAt else { return false }
+        return date >= newestFromPartner[summary.threadID] ?? date
     }
 
     /// The memories and stories that someone has written about, each with its chat. A memory's

@@ -134,6 +134,24 @@ struct FormerCoupleChatTests {
         #expect(held.map(\.body) == ["Never sent"])
     }
 
+    /// The chat's card goes back to the first message. No banner tells about it a second time.
+    @Test func aMessageThatIsNewestAgainAfterTheNextWasTakenBackIsNotNews() async {
+        let first = summary(.couple, in: thread, of: couple, "First", at: 10)
+        let second = summary(.couple, in: thread, of: couple, "Second", at: 20)
+        let chats = await ThreadChatSummaries(service: service())
+        let following = Task { await chats.observe(ownerUserID: me, coupleID: couple) }
+        defer { following.cancel() }
+
+        for (newest, isNews) in [(first, true), (second, true), (first, false)] {
+            await cache.saveSummaries([newest], ownerUserID: me)
+            #expect(await waitUntil {
+                LocalStoreChanges.post(.threadChat, ownerUserID: me)
+                return chats.summary(for: .couple)?.lastMessageID == newest.lastMessageID
+            })
+            #expect(chats.isNews(newest) == isNews)
+        }
+    }
+
     /// The new couple has not written in "Just us", so this phone knows no thread of theirs.
     @Test func theFormerChatIsNotInTheNewCouplesJustUs() async {
         await holdFormerChat()
