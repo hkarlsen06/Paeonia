@@ -247,6 +247,8 @@ struct StoryTextEditingControls: View {
                 Spacer(minLength: PaeoniaSpacing.space12)
                 // Outside the side margins, so it wraps where the words do (`StoryTextLines`).
                 field(item)
+                    .frame(maxWidth: .infinity)
+                    .ignoresSafeArea(.container, edges: editor.hasRoomBesidePicture ? .horizontal : [])
                 Spacer(minLength: PaeoniaSpacing.space12)
             }
             Group {

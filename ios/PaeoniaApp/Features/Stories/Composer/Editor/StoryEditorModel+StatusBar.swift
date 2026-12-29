@@ -13,6 +13,10 @@ extension StoryEditorModel {
     /// False while words are typed, which dims the picture, and while it is cropped on black.
     var showsPictureBehindStatusBar: Bool { mode == .idle || mode == .drawing }
 
+    /// True on an unfolded iPhone Duo. Its clock stands beside the picture, and the words being typed belong on
+    /// the picture. A picture as wide as the screen lies under the clock, so there the words keep clear of it.
+    var hasRoomBesidePicture: Bool { layout.frame.width < screen.width }
+
     var statusBarMeasurement: StatusBarMeasurement {
         StatusBarMeasurement(edits: edits, screen: screen, isShown: mode == .idle)
     }
