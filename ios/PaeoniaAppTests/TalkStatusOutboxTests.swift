@@ -55,4 +55,10 @@ struct TalkStatusOutboxTests {
             #expect(outbox.pending(for: "user_a") == nil)
         }
     }
+
+    /// iOS runs the Focus filter with its defaults when a Focus ends and once after a restart, so a filter
+    /// nobody set must not say busy.
+    @Test func aFocusFilterNobodySetDoesNotSayBusy() {
+        #expect(ShowBusyFocusFilter().showsBusy == nil)
+    }
 }

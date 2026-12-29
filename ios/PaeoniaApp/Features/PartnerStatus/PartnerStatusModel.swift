@@ -38,6 +38,8 @@ final class PartnerStatusModel {
     private var lastFreshStatusRequest: Date?
     private let outbox: TalkStatusOutbox
     private let accountID: @MainActor () -> String?
+    /// Saves what a Focus says now (`ShowBusyFocusFilter.catchUp`).
+    private let catchUpWithFocus: @Sendable () async -> Void
 
     /// The app asks for a fresh status at most this often. The server waits longer between wakes.
     static let freshStatusRequestSpacing: TimeInterval = 5 * 60
@@ -60,7 +62,8 @@ final class PartnerStatusModel {
         saveWeatherMark: Bool = true,
         outbox: TalkStatusOutbox = .appGroup,
         accountID: @escaping @MainActor () -> String? = { PaeoniaClerk.currentAccountID() },
-        weatherMemory: PartnerWeatherMemory = .none
+        weatherMemory: PartnerWeatherMemory = .none,
+        catchUpWithFocus: @escaping @Sendable () async -> Void = {}
     ) {
         self.gateway = gateway
         self.sendBattery = sendBattery
@@ -69,10 +72,14 @@ final class PartnerStatusModel {
         self.outbox = outbox
         self.accountID = accountID
         self.weatherMemory = weatherMemory
+        self.catchUpWithFocus = catchUpWithFocus
     }
 
     static func live() -> PartnerStatusModel {
-        PartnerStatusModel(gateway: LiveMemberStatusGateway.make(), weatherMemory: .phone)
+        PartnerStatusModel(
+            gateway: LiveMemberStatusGateway.make(), weatherMemory: .phone,
+            catchUpWithFocus: { await ShowBusyFocusFilter.catchUp() }
+        )
     }
 
     /// Follows the partner's status until the task is cancelled. A new couple starts from nothing.
@@ -82,10 +89,7 @@ final class PartnerStatusModel {
         cancelWeatherLookup()
         defer { finishRun(id) }
         if self.coupleID != coupleID { await startOver(coupleID: coupleID) }
-        // A Focus that changed while the app was closed may not have reached the server.
-        if let accountID = accountID() {
-            await outbox.flush(using: gateway, accountID: accountID)
-        }
+        await sendWaitingTalkStatus()
         guard !Task.isCancelled, subscriptionID == id else { return }
         let freshStatus = Task { await askForFreshStatus() }
         defer { freshStatus.cancel() }
@@ -111,6 +115,14 @@ final class PartnerStatusModel {
                 partnerInAppChanged()
             }
         }
+    }
+
+    /// A Focus that changed while the app was closed may not have reached the server.
+    private func sendWaitingTalkStatus() async {
+        guard let accountID = accountID() else { return }
+        await outbox.flush(using: gateway, accountID: accountID)
+        // The Focus must not replace a change that still waits.
+        if outbox.pending(for: accountID) == nil { await catchUpWithFocus() }
     }
 
     private func startOver(coupleID: UUID) async {

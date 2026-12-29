@@ -2,7 +2,9 @@ import AppIntents
 import Foundation
 
 /// "Show me as busy" in a Focus's filters. While the Focus runs, the partner sees the person as
-/// busy, and when it ends, iOS runs `perform()` again with the setting nil, which shows them free.
+/// busy, and when it ends, iOS runs `perform()` again with the parameter's default, which shows them
+/// free. iOS also runs it with the default when its Focus service starts, as after a restart, for people
+/// who never set it up too.
 /// It needs no permission and says only what the person picked. It runs in the background with
 /// little time, so it saves the change before it sends it (`TalkStatusOutbox`).
 struct ShowBusyFocusFilter: SetFocusFilterIntent {
@@ -17,16 +19,22 @@ struct ShowBusyFocusFilter: SetFocusFilterIntent {
         comment: "Description of Paeonia's Focus filter."
     ))
 
-    /// Optional, so a Focus that ends runs `perform()` with nil.
+    /// Never give it a default. A Focus that ended would show the person as busy for 12 more hours.
     @Parameter(
         title: LocalizedStringResource(
             "calls.focusFilter.parameter",
             table: "Localizable",
             comment: "Switch in Paeonia's Focus filter. On, the partner sees the person as busy while the Focus runs."
-        ),
-        default: true
+        )
     )
     var showsBusy: Bool?
+
+    /// Adding the filter offers it switched on.
+    static func suggestedFocusFilters(for context: FocusFilterSuggestionContext) -> [Self] {
+        let filter = Self()
+        filter.showsBusy = true
+        return [filter]
+    }
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: Self.title)
@@ -47,7 +55,21 @@ struct ShowBusyFocusFilter: SetFocusFilterIntent {
         guard let accountID = await PaeoniaClerk.loadedAccountID(timeout: .seconds(5)) else { return .result() }
         let outbox = TalkStatusOutbox.appGroup
         outbox.save(change, for: accountID)
+        UserDefaults.standard.set(isBusy, forKey: Self.saidBusyKey)
         await outbox.flush(using: LiveMemberStatusGateway.make(), accountID: accountID)
         return .result()
+    }
+
+    /// Whether the last `perform()` on this phone said busy. Nothing before 1.2.0.
+    private static let saidBusyKey = "talk-status.focus-said-busy"
+
+    /// iOS can't run the filter while Paeonia is closed, so the app asks as it opens what a Focus says now, and
+    /// saves it if this phone last said something else. The first time it always saves: the default was
+    /// busy before 1.2.0, so a restart showed people as busy for 12 hours. A busy the person set by hand
+    /// stays (`StoredTalkStatus.keepsStatus`).
+    static func catchUp() async {
+        let filter = (try? await current) ?? Self()
+        guard UserDefaults.standard.object(forKey: saidBusyKey) as? Bool != (filter.showsBusy == true) else { return }
+        _ = try? await filter.perform()
     }
 }
