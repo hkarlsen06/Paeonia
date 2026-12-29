@@ -7,8 +7,6 @@ import Observation
 final class ShareModel {
     enum Screen: Equatable {
         case waiting
-        /// App Lock is on. Nothing of the couple's shows, and nothing is read, before it is unlocked.
-        case locked
         /// Nobody is signed in, there is no couple, or the subscription has lapsed. The app says which.
         case closed
         case choosing
@@ -19,6 +17,11 @@ final class ShareModel {
     }
 
     private(set) var screen = Screen.waiting
+    /// App Lock is on. Nothing of the couple's shows, not even that there is one, whatever the screen is. What is
+    /// being sealed goes on.
+    private(set) var isLocked = false
+    /// Hides everything while the other app isn't in front and App Lock is on, for the picture in the app switcher.
+    private(set) var isCovered = false
     private(set) var content: SharedContent?
     private(set) var questions: [ShareDoor.Question] = []
     private(set) var places: Set<SharedParcel.Place> = []
@@ -33,6 +36,10 @@ final class ShareModel {
     @ObservationIgnored private let items: [NSExtensionItem]
     @ObservationIgnored private let folder: ShareFolder?
     @ObservationIgnored private var door: ShareDoor?
+    @ObservationIgnored private var hasOpened = false
+    @ObservationIgnored private var isAsking = false
+    /// The other app has been in the background, so the next time it is in front the lock asks by itself.
+    @ObservationIgnored private var asksOnReturn = false
     @ObservationIgnored private var sendingChanged: ((Bool) -> Void)?
     @ObservationIgnored fileprivate var sending: Task<Void, any Error>?
 
@@ -46,10 +53,9 @@ final class ShareModel {
     // MARK: - Opening
 
     func start() async {
-        guard screen == .waiting else { return }
-        guard folder?.openDoor != nil else { return screen = .closed }
+        guard !hasOpened, !isLocked else { return }
         if ShareAppLock.isOn {
-            screen = .locked
+            isLocked = true
             await unlock()
         } else {
             await open()
@@ -57,11 +63,41 @@ final class ShareModel {
     }
 
     func unlock() async {
-        guard screen == .locked, await ShareAppLock.unlock() else { return }
-        await open()
+        guard isLocked, !isAsking else { return }
+        isAsking = true
+        let isUnlocked = await ShareAppLock.unlock()
+        isAsking = false
+        guard isUnlocked, !asksOnReturn else { return }
+        isLocked = false
+        if !hasOpened {
+            await open()
+        } else if screen == .choosing, folder?.openDoor != door?.id {
+            // The person signed out, or the couple ended, while they were away.
+            screen = .closed
+        }
+    }
+
+    /// The app switcher, Control Center or the Face ID prompt. This alone never locks.
+    func otherAppWillResignActive() {
+        if ShareAppLock.isOn { isCovered = true }
+    }
+
+    func otherAppDidEnterBackground() {
+        guard ShareAppLock.isOn else { return }
+        isCovered = true
+        isLocked = true
+        asksOnReturn = true
+    }
+
+    func otherAppDidBecomeActive() {
+        isCovered = false
+        guard asksOnReturn else { return }
+        asksOnReturn = false
+        Task { await unlock() }
     }
 
     private func open() async {
+        hasOpened = true
         // The keychain survives when the app is deleted. The file in the app group doesn't.
         guard let door = try? ShareKeychainItem.door.read().map({ try JSONDecoder().decode(ShareDoor.self, from: $0) }),
               door.id == folder?.openDoor
@@ -105,7 +141,7 @@ final class ShareModel {
     }
 
     var canSend: Bool {
-        screen == .choosing && !isSending && !media.contains { $0.state != .ready || !$0.fits(.chat) }
+        screen == .choosing && !isLocked && !isSending && !media.contains { $0.state != .ready || !$0.fits(.chat) }
             && (problem == nil || hasFailed)
     }
 
@@ -156,13 +192,15 @@ extension ShareModel {
 
 /// The app's own lock, as the person set it in Paeonia.
 enum ShareAppLock {
-    /// On when the setting can't be read, so nothing shows by mistake.
+    /// Off when nobody has turned it on, which is when there is no value. On when the value is something else than
+    /// yes or no, so nothing shows by mistake.
     static var isOn: Bool {
         guard let defaults = UserDefaults(suiteName: ShareFolder.appGroup) else { return true }
-        return defaults.bool(forKey: "paeonia.appLock.enabled")
+        guard let value = defaults.object(forKey: "paeonia.appLock.enabled") else { return false }
+        return value as? Bool ?? true
     }
 
-    /// Face ID, Touch ID or the phone's passcode, every time the share menu opens.
+    /// Face ID, Touch ID or the phone's passcode, every time the share menu opens or comes back.
     static func unlock() async -> Bool {
         (try? await LAContext().evaluatePolicy(
             .deviceOwnerAuthentication, localizedReason: String(localized: .shareLockedReason))) == true

@@ -18,20 +18,35 @@ struct ShareScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             bar
-            switch model.screen {
-            case .waiting: Spacer()
-            case .locked:
+            if model.isLocked {
                 message(.shareLockedTitle, button: .shareLockedButton) { Task { await model.unlock() } }
-            case .closed: message(.shareClosedMessage, button: .shareClosedButton, action: actions.openApp)
-            case .unsupported: message(.shareUnsupportedMessage, button: .shareClose, action: actions.close)
-            case .tooMany: message(.shareTooManyMessage, button: .shareClose, action: actions.close)
-            case .choosing: list
+            } else {
+                content
             }
         }
         .paeoniaScreenBackground()
+        .overlay { if model.isCovered { cover } }
         .preferredColorScheme(.dark)
         .tint(.paeoniaAccentPrimary)
         .task { await model.start() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.screen {
+        case .waiting: Spacer()
+        case .closed: message(.shareClosedMessage, button: .shareClosedButton, action: actions.openApp)
+        case .unsupported: message(.shareUnsupportedMessage, button: .shareClose, action: actions.close)
+        case .tooMany: message(.shareTooManyMessage, button: .shareClose, action: actions.close)
+        case .choosing: list
+        }
+    }
+
+    private var cover: some View {
+        PaeoniaMarkView()
+            .frame(height: 72)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .paeoniaScreenBackground()
     }
 
     private var bar: some View {
@@ -56,7 +71,7 @@ struct ShareScreen: View {
             Spacer()
         }
         .overlay {
-            if model.screen == .choosing {
+            if model.screen == .choosing, !model.isLocked {
                 Text(.shareTitle)
                     .font(PaeoniaTypography.collectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)

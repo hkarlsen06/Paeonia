@@ -5,6 +5,7 @@ import UIKit
 @objc(ShareController) final class ShareController: UIViewController {
     private var model: ShareModel?
     private var isDone = false
+    private var observers: [any NSObjectProtocol] = []
     /// How many are open now. iOS can show two from the same process.
     private static var open = 0
 
@@ -15,6 +16,9 @@ import UIKit
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         let model = ShareModel(items: items)
         self.model = model
+        follow(.NSExtensionHostWillResignActive) { $0.otherAppWillResignActive() }
+        follow(.NSExtensionHostDidEnterBackground) { $0.otherAppDidEnterBackground() }
+        follow(.NSExtensionHostDidBecomeActive) { $0.otherAppDidBecomeActive() }
         let screen = UIHostingController(rootView: ShareScreen(model: model, actions: ShareScreen.Actions(
             close: { [weak self] in self?.close() },
             finish: { [weak self] in self?.finish() },
@@ -33,7 +37,18 @@ import UIKit
         model?.whenSendingChanges { [weak self] in self?.isModalInPresentation = $0 }
     }
 
-    isolated deinit { Self.open -= 1 }
+    isolated deinit {
+        Self.open -= 1
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    /// What happens to the app the menu is open in. Done in the same turn, so it shows in the app switcher's picture.
+    private func follow(_ name: Notification.Name, _ change: @escaping @MainActor (ShareModel) -> Void) {
+        observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated { if let model = self?.model { change(model) } }
+        })
+    }
 
     /// Nothing was handed over.
     private func close() {
