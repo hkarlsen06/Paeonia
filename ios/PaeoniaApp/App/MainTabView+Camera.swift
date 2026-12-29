@@ -5,10 +5,10 @@ extension MainTabView {
     var cameraTabModel: CameraTabModel { models.cameraTab }
 
     /// Something opened over the tabs and hides the one in front, as a live round and Search do, while that
-    /// tab stays selected. Small sheets with the camera still in view above them are not here.
+    /// tab stays selected. Small sheets with the camera still in view above them are not here. Nor is
+    /// `rootCoversHome`: it is also true for the notification offer, a card that leaves the camera in view.
     private var isScreenOverTabs: Bool {
-        rootCoversHome
-            || isAnswerFlowPresented
+        isAnswerFlowPresented
             || partnerAnswerQuestion != nil
             || models.topicRounds.isPresenting
             || isSearchPresented
