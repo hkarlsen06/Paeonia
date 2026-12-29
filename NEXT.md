@@ -142,6 +142,7 @@ Found on 29 December 2026 while going through every page. All but the first are 
 - VoiceOver reads the partner's weather and battery with "og" twice, and the "Ikke nå" buttons in Games don't say which game they belong to.
 - The app writes "Us → You" in some texts and "Us › You" in others.
 - "Report a problem" has no title when it opens from Games.
+- The description of your own drawing is written from the right edge, and the title of the form is cut off ("Beskrivelse av tegnin…"). It takes the alignment from the row it opened from (`MediaAlternativeEditor.swift`). It shows only with extra controls on.
 - If the window changes size while someone draws on a picture, as on an iPhone Duo or in an iPad window, the drawing slides off its place and "Angre" goes grey. The next stroke or "Ferdig" puts it right, and the finished picture is correct (`StoryEditorModel.screenDidChange`).
 
 ## A button too high in a sheet after the iPad is turned
