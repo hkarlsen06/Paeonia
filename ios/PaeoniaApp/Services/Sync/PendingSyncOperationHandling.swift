@@ -53,9 +53,9 @@ nonisolated protocol PendingSyncOperationHandling: Sendable {
     /// without starting anything new. False by default.
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
 
-    /// True when nobody wants the files that iOS is sending for `operation` any more. They stop, and the write goes
-    /// on at once. The same as `isTakenBack` by default.
-    func needsNoFiles(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
+    /// The asset IDs of the files that `operation` still has to send. iOS stops sending its other ones, and the
+    /// write goes on when none of these is on its way. Nil, the default, when it needs all of them.
+    func neededFiles(of operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Set<UUID>?
 
     /// True when all that `send` can still do is delete what an earlier try may have left on the server. That needs
     /// no receipt, however old the write is. Throws when the phone can't tell right now. False by default.
@@ -101,9 +101,8 @@ nonisolated extension PendingSyncOperationHandling {
     // swiftlint:disable:next async_without_await
     func isTakenBack(_: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool { false }
 
-    func needsNoFiles(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
-        await isTakenBack(operation, context: context)
-    }
+    // swiftlint:disable:next async_without_await discouraged_optional_collection
+    func neededFiles(of _: PendingSyncOperationSnapshot, context _: SyncContext) async -> Set<UUID>? { nil }
 
     func onlyDeletes(_: PendingSyncOperationSnapshot, context _: SyncContext) throws -> Bool { false }
 

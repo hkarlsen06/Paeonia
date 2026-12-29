@@ -377,7 +377,7 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: MemoryChangeHandlin
         var payload = try JSONDecoder()
             .decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData).without()
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
-        guard try await !isDeleted(payload.memoryID, owner: owner) else {
+        guard try await !isDeleted(payload.memoryID, owner: owner, context: context) else {
             return .terminalFailure("Memory no longer exists")
         }
         do {

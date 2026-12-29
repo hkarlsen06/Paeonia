@@ -82,9 +82,9 @@ nonisolated final class HurriedUploads: Sendable {
         }
     }
 
-    func cancel(_ operations: Set<UUID>) {
+    func cancel(where isMeant: (UploadTicket) -> Bool) {
         state.withLock { state in
-            for ticket in state.running.keys where operations.contains(ticket.operation) {
+            for ticket in state.running.keys where isMeant(ticket) {
                 state.running.removeValue(forKey: ticket)?.cancel()
             }
         }

@@ -81,8 +81,20 @@ nonisolated final class BackgroundUploadSessions: NSObject, UploadCarrying {
         return found
     }
 
+    func stop(_ tickets: Set<UploadTicket>) async {
+        hurried.cancel(where: tickets.contains)
+        for operation in Set(tickets.map(\.operation)) {
+            for task in await session(for: operation).allTasks {
+                guard let ticket = Self.ticket(of: task), tickets.contains(ticket) else { continue }
+                _ = state.withLock { $0.open.remove(ticket.attempt) }
+                task.taskDescription = nil
+                task.cancel()
+            }
+        }
+    }
+
     func cancel(_ operations: Set<UUID>) async {
-        hurried.cancel(operations)
+        hurried.cancel { operations.contains($0.operation) }
         for operation in operations {
             let session = session(for: operation)
             state.withLock { $0.sessions[operation] = nil }

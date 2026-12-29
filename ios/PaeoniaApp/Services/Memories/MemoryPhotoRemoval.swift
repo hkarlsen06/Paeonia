@@ -170,21 +170,24 @@ nonisolated extension RemoveMemoryMediaPendingOperationHandler {
     }
 }
 
-nonisolated extension AttachMemoryMediaPendingOperationHandler {
-    /// The person removed every photo of it or deleted the memory. A try that is running goes to its end all the
-    /// same, because its answer says whether the partner can have seen the photos.
-    func needsNoFiles(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
-        guard let payload = operation.requestData.flatMap({
-            try? JSONDecoder().decode(AttachMemoryMediaOperationPayload.self, from: $0)
-        }) else { return false }
-        let owner = operation.ownerUserID
-        if (try? await isDeleted(payload.memoryID, owner: owner)) == true { return true }
-        let removed = try? await MemoryPendingOperationRefresh
-            .removedPhotoIDs(owner, in: context.pendingOperationStore)
-        return payload.without(removed ?? []).optimisticMedia.isEmpty
+nonisolated extension MemoryUploadHandling {
+    /// Without the photos and films that the person removed. A try that is running goes to its end all the same,
+    /// because its answer says whether the partner can have seen them.
+    func neededFiles( // swiftlint:disable:next discouraged_optional_collection
+        of operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async -> Set<UUID>? {
+        let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
+        guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
+              let removed = try? await refresh.removedPhotoIDs(owner, in: context.pendingOperationStore) else {
+            return nil
+        }
+        if (try? await isDeleted(memoryID, owner: owner, context: context)) == true { return [] }
+        return Set(MemoryQueuedUploads.uploads(in: operation, without: removed).flatMap(\.assetIDs))
     }
+}
 
-    func isDeleted(_ memoryID: UUID, owner: UUID) async throws -> Bool {
+nonisolated extension AttachMemoryMediaPendingOperationHandler {
+    func isDeleted(_ memoryID: UUID, owner: UUID, context _: SyncContext) async throws -> Bool {
         try await memoryStore.load(ownerUserID: owner, memoryID: memoryID)?.snapshot.deletedAt != nil
     }
 }

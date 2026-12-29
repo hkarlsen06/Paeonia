@@ -48,10 +48,15 @@ nonisolated protocol MemoryUploadHandling: PendingSyncOperationHandling {
     var memoryStore: any MemoryRecordPersisting { get }
     var imageCache: any MemoryMediaImageCacheWriting { get }
     var encryption: PaeoniaEncryption { get }
+    /// The person deleted the memory, and this write has not gone.
+    func isDeleted(_ memoryID: UUID, owner: UUID, context: SyncContext) async throws -> Bool
 }
 
 nonisolated extension MemoryUploadHandling {
     nonisolated var sendsFilesInBackground: Bool { true }
+
+    // swiftlint:disable:next async_without_await
+    func isDeleted(_: UUID, owner _: UUID, context _: SyncContext) async throws -> Bool { false }
 
     /// Whether the write goes again with new uploads, in place of ones the server no longer has.
     func renewsUploads(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {

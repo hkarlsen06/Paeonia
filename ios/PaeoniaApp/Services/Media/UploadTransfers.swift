@@ -49,6 +49,8 @@ nonisolated protocol UploadCarrying: Sendable {
     /// closed.
     func underway(of tickets: Set<UploadTicket>) async -> Set<UploadTicket>
     func cancel(_ operations: Set<UUID>) async
+    /// Only these, and more of the same write may come.
+    func stop(_ tickets: Set<UploadTicket>) async
     func receive(_ session: String) async
     /// Nothing more comes for this write.
     func release(_ operation: UUID)
@@ -318,6 +320,22 @@ nonisolated final class UploadTransfers: Sendable {
         if stopped > 0 { Self.logger.notice("Uploads stopped: \(stopped, privacy: .public)") }
         await carrier.cancel(operations)
         announce()
+    }
+
+    /// Stops the files of a write that it doesn't need any more. The others go on.
+    func stop(_ operation: UUID, besides needed: Set<UUID>) async {
+        let tickets = state.withLock { state in
+            let tickets = state.live.values.filter { $0.operation == operation && !needed.contains($0.asset) }
+            for ticket in tickets {
+                state.live[ticket.asset] = nil
+                state.reservations[ticket.asset] = nil
+                remove(asset: ticket.asset, owner: ticket.owner)
+            }
+            return Set(tickets)
+        }
+        guard !tickets.isEmpty else { return }
+        Self.logger.notice("Uploads not needed any more: \(tickets.count, privacy: .public)")
+        await carrier.stop(tickets)
     }
 
     /// Stops everything, also what an earlier launch started, before a purge deletes the files.

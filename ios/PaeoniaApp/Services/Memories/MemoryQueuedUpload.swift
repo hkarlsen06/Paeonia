@@ -57,6 +57,8 @@ nonisolated struct MemoryQueuedUpload: Codable, Equatable, Sendable {
         return motion.mediaAssetID
     }
 
+    var assetIDs: [UUID] { [mediaAssetID, motion?.mediaAssetID].compactMap(\.self) }
+
     /// Every file of this upload waiting on the phone, the video's or the Live Photo clip's.
     var fileURLs: [URL] {
         [videoFileURL, motion?.fileURL].compactMap(\.self)
@@ -160,6 +162,21 @@ nonisolated enum MemoryQueuedUploads {
     /// The queued uploads of a memory create or attach, or of a story post, for the handlers.
     static func uploads(in operation: PendingSyncOperationSnapshot) -> [MemoryQueuedUpload] {
         (try? readUploads(in: operation)) ?? []
+    }
+
+    /// The ones of a memory's write that the person has not removed, before or after they were in `removed`.
+    static func uploads(
+        in operation: PendingSyncOperationSnapshot, without removed: Set<UUID>
+    ) -> [MemoryQueuedUpload] {
+        guard let data = operation.requestData else { return [] }
+        return switch operation.operationKind {
+        case .createMemory:
+            (try? JSONDecoder().decode(CreateMemoryOperationPayload.self, from: data).without(removed).uploads) ?? []
+        case .attachMemoryMedia:
+            (try? JSONDecoder().decode(AttachMemoryMediaOperationPayload.self, from: data).without(removed).uploads)
+                ?? []
+        default: []
+        }
     }
 
     /// `uploads(in:)`, for the outgoing media sweep. Throws when the write can't be read, since it

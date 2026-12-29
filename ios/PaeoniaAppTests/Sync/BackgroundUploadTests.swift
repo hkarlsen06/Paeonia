@@ -983,6 +983,7 @@ nonisolated final class Carrier: UploadCarrying {
         var files: [URL] = []
         var addresses: [URL] = []
         var cancelled: Set<UUID> = []
+        var stopped: Set<UUID> = []
         var answersAtOnce = false
         var whenBegun: (@Sendable () -> Void)?
         var cancelDelay: Duration = .zero
@@ -1000,6 +1001,8 @@ nonisolated final class Carrier: UploadCarrying {
     var files: [URL] { state.withLock(\.files) }
     var addresses: [URL] { state.withLock(\.addresses) }
     var cancelled: Set<UUID> { state.withLock(\.cancelled) }
+    /// The files that stopped while the rest of their write went on.
+    var stopped: Set<UUID> { state.withLock(\.stopped) }
     var answersAtOnce: Bool {
         get { state.withLock(\.answersAtOnce) }
         set { state.withLock { $0.answersAtOnce = newValue } }
@@ -1071,6 +1074,10 @@ nonisolated final class Carrier: UploadCarrying {
     func cancel(_ operations: Set<UUID>) async {
         state.withLock { $0.cancelled.formUnion(operations) }
         if !operations.isEmpty { try? await Task.sleep(for: cancelDelay) }
+    }
+
+    func stop(_ tickets: Set<UploadTicket>) {
+        state.withLock { $0.stopped.formUnion(tickets.map(\.asset)) }
     }
 
     func receive(_: String) {}

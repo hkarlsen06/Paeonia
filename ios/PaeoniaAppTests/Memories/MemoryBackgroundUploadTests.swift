@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import PaeoniaApp
 
 /// Memories whose photos and films iOS sends while the app is paused or closed. The store, the queue, the encryption
@@ -189,6 +190,38 @@ struct MemoryBackgroundUploadTests {
         #expect(try await phone.app.isIdle())
     }
 
+    /// The person changed their mind about the film that takes so long. What is there already goes without it.
+    @Test(arguments: [false, true], [false, true])
+    func aRemovedFilmHoldsNothingUp(isAdded: Bool, isPhotoThere: Bool) async throws {
+        let phone = try await SendingPhone()
+        let media = MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)])
+            + [MemoryDraftMedia(content: .video(try phone.app.makeVideo()))]
+        let memoryID = try await phone.saveMemory(isAdded ? [] : media)
+        if isAdded {
+            try await phone.push()
+            #expect(try await phone.add(media, to: memoryID))
+        }
+        try await phone.push()
+        #expect(phone.carrier.began.count == 2)
+        let shown = try #require(phone.app.model.record(for: memoryID)?.snapshot.visibleMedia)
+        let film = try #require(shown.first { $0.kind == .video })
+        let photo = try #require(phone.carrier.began.first { $0.asset != film.mediaAssetID })
+        if isPhotoThere { phone.carrier.finish(photo, phone.stored) }
+        try await phone.remove(film.memoryMediaID, from: memoryID)
+        try await phone.push()
+
+        #expect(phone.carrier.stopped == [film.mediaAssetID])
+        if !isPhotoThere {
+            #expect(await phone.server.photos[memoryID, default: []].isEmpty)
+            phone.carrier.finish(photo, phone.stored)
+            try await phone.push()
+        }
+        #expect(await phone.server.photos[memoryID] == [photo.asset])
+        #expect(await !phone.server.everShown.contains(film.memoryMediaID))
+        #expect(phone.carrier.began.count == 2)
+        #expect(try await phone.app.isIdle())
+    }
+
     /// The film of an added photo can be large, and nobody waits for it any more.
     @Test(arguments: [false, true])
     func anAddedPhotoStopsWhenThePersonTakesItAway(byDeletingTheMemory: Bool) async throws {
@@ -197,7 +230,7 @@ struct MemoryBackgroundUploadTests {
         try await phone.push()
         #expect(try await phone.addPhoto(to: memoryID))
         try await phone.push()
-        let added = try #require(phone.carrier.began.first?.operation)
+        let added = try #require(phone.carrier.began.first?.asset)
         let record = try #require(phone.app.model.record(for: memoryID))
         if byDeletingTheMemory {
             try await phone.delete(record)
@@ -206,7 +239,7 @@ struct MemoryBackgroundUploadTests {
         }
         try await phone.push()
 
-        #expect(phone.carrier.cancelled == [added])
+        #expect(phone.carrier.stopped == [added])
         #expect(phone.carrier.began.count == 1)
         #expect(await phone.server.attaches.isEmpty)
         #expect(await phone.server.hides == (byDeletingTheMemory ? 1 : 0))
@@ -267,6 +300,20 @@ private struct SendingPhone {
 
     func saveMemory(photos: Int = 0, video: PreparedVideo? = nil) async throws -> UUID {
         try await signedIn { try await app.saveMemory(photos: photos, video: video) }
+    }
+
+    func saveMemory(_ media: [MemoryDraftMedia]) async throws -> UUID {
+        let memoryID = UUID()
+        try #require(await signedIn {
+            await app.model.createMemory(
+                memoryID: memoryID, title: "Lake", date: "2026-06-30", note: "Cold water", media: media
+            )
+        })
+        return memoryID
+    }
+
+    func add(_ media: [MemoryDraftMedia], to memoryID: UUID) async throws -> Bool {
+        try await signedIn { await app.add(media, to: memoryID) }
     }
 
     func edit(_ memoryID: UUID, title: String, date: String, video: PreparedVideo? = nil) async throws -> Bool {
