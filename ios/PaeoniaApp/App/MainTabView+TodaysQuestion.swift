@@ -141,8 +141,9 @@ extension MainTabView {
                     launchScreenGaveWay = false
                 }
             }
-            // A push, widget, link, Siri or Spotlight brought the person somewhere.
-            .onChange(of: deepLink.wrappedValue, initial: true) { _, link in
+            // A push, widget, link, Siri or Spotlight brought the person somewhere. A link that waits for
+            // a form over the question leaves the question open too.
+            .onChange(of: linkToOpen, initial: true) { _, link in
                 if let link { destinationArrived(opensTodaysQuestion: link.opensTodaysQuestion) }
             }
             .onChange(of: widgetDrawingPresented.wrappedValue, initial: true) { _, isPresented in
