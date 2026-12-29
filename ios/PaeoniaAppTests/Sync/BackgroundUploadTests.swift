@@ -192,6 +192,18 @@ struct BackgroundUploadTests {
         #expect(await next.gateway.arrived == [film])
     }
 
+    /// A reply from a notification runs a queue of its own beside the app's.
+    @Test func twoQueuesStartAFileOnlyOnce() throws {
+        let phone = try Phone()
+        let (file, reservation) = try phone.file(of: 1_000)
+        let message = UUID()
+        for _ in 1...2 {
+            let errand = UploadTransfers.Errand(phone.transfers, owner: phone.server.ownerUserID, operation: message)
+            try errand.begin(file, reservation: reservation)
+        }
+        #expect(phone.carrier.began.count == 1)
+    }
+
     /// The server counts the hour from the first reservation, also when the file started again later.
     @Test func aFileThatArrivedAfterItsReservationRanOutIsStillTakenIn() async throws {
         let phone = try Phone()

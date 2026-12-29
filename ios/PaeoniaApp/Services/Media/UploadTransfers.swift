@@ -164,6 +164,10 @@ nonisolated final class UploadTransfers: Sendable {
         let address = try reservation.requireUploadURL()
         try state.withLock { state in
             guard state.era == errand.era, !Task.isCancelled else { throw CancellationError() }
+            // A quick reply runs a queue of its own beside the app's, and both can get here with the same file.
+            if let live = state.live[ticket.asset], live.operation == ticket.operation, live.sha256 == ticket.sha256 {
+                return
+            }
             let earlier = read(asset: ticket.asset, owner: ticket.owner).flatMap { note in
                 note.ticket.sha256 == ticket.sha256 && note.ticket.operation == ticket.operation ? note.sent : nil
             }
