@@ -46,6 +46,9 @@ enum PaeoniaAnalytics {
     /// hold events from before, so nothing goes out again until a relaunch has
     /// deleted them.
     private static var isHeldUntilRelaunch = false
+    /// The screen that opened while the app was in the background, for when someone sees it.
+    private static var unseenScreen: String?
+    private static var frontObserver: (any NSObjectProtocol)?
 
     /// Deletes what PostHog still held when sharing stopped in an earlier run, before
     /// the SDK starts.
@@ -88,6 +91,11 @@ enum PaeoniaAnalytics {
     }
 
     static func screen(_ name: String) {
+        guard UIApplication.shared.applicationState != .background else {
+            unseenScreen = name
+            waitForFront()
+            return
+        }
         guard isActive, AnalyticsPolicy.screens.contains(name) else {
             return
         }
@@ -122,6 +130,10 @@ enum PaeoniaAnalytics {
         }
         let startsNow = !isRunning
         if startsNow {
+            guard UIApplication.shared.applicationState != .background else {
+                waitForFront()
+                return
+            }
             isRunning = true
             PaeoniaConvexClient.setCallObserver(record)
         }
@@ -133,6 +145,23 @@ enum PaeoniaAnalytics {
             sendReplacedLocalStore()
         }
         AnalyticsUploadGate.isOpen.withLock { $0 = true }
+    }
+
+    /// iOS also starts the app, screens included, for work nobody sees, such as a film that has arrived
+    /// (`BackgroundSending`). That is no visit, but PostHog would count a session, so it starts and
+    /// screens count once the app is in front.
+    private static func waitForFront() {
+        guard frontObserver == nil else {
+            return
+        }
+        frontObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                if !isRunning { apply() }
+                if let name = unseenScreen.take() { screen(name) }
+            }
+        }
     }
 
     /// Counts a write as feature use, and sends a failed call to error tracking.
