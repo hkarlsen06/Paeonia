@@ -48,6 +48,23 @@ struct StoryPostQueueTests {
         SyncContext(session: SyncSession(userID: owner), reason: .localChange, pendingOperationStore: store)
     }
 
+    @Test func aStoryWaitsForTheOneBeforeIt() async throws {
+        let model = await makeModel()
+        _ = await model.post(.photo(Self.photo), caption: "first")
+        let first = try await queued()
+        _ = await model.post(.photo(Self.photo), caption: "second")
+        let second = try #require(try await store.inFlightOperations(ownerUserID: owner, kind: .postStory).last)
+        try await store.markSending(clientOperationID: first.operation.id, at: Date())
+        try await store.markRetryableFailure(
+            clientOperationID: first.operation.id, failure: PendingSyncFailure(URLError(.notConnectedToInternet)),
+            nextRetryAt: .distantFuture, at: Date()
+        )
+
+        let sender = handler(RecordingStoryUploader())
+        #expect(try await sender.waitsForEarlierWrite(second, context: context()))
+        #expect(try await !sender.waitsForEarlierWrite(first, context: context()))
+    }
+
     @Test func anExpiredConfirmationKeepsTheOnlyCopyAndNeverOverwritesAnotherDraft() async throws {
         let model = await makeModel()
         _ = await model.post(.photo(Self.photo), caption: "first")

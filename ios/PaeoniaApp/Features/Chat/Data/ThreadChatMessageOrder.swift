@@ -13,9 +13,11 @@ nonisolated extension PendingSyncOperationSnapshot {
         var hasFiles: Bool { voice != nil || attachments != nil }
     }
 
-    /// Files that iOS has not had yet, for `startsFilesEarly`. A film that ran out of time still counts as sending. It
-    /// may have shared a slow connection with the others, so it waits for its turn and goes alone.
-    var hasNewFiles: Bool { !isSendingFiles && place?.hasFiles == true }
+    /// Files that iOS has not had yet, for `startsFilesEarly`. A film that ran out of time may have shared a slow
+    /// connection with the others, so it waits for its turn and goes alone.
+    var hasNewFiles: Bool {
+        lastFailureKind != .uploading && lastFailureKind != .cutShort && place?.hasFiles == true
+    }
 
     private var place: Place? { requestData.flatMap { try? JSONDecoder().decode(Place.self, from: $0) } }
 
@@ -23,31 +25,38 @@ nonisolated extension PendingSyncOperationSnapshot {
     /// is on its way, and one after a media answer waits for the answer, which the server wants first.
     func waitsForFilesSentBefore(in context: SyncContext) async throws -> Bool {
         let store = context.pendingOperationStore
-        var earlier: [PendingSyncOperationSnapshot] = []
+        lazy var place = place
         for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage, .submitDailyAnswer] {
-            earlier += try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind).filter {
-                ($0.isSendingFiles || $0.lastFailureKind == .offline) && $0.wasMade(before: self)
+            for write in try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
+            where write.goes(before: self) {
+                guard let place, write.belongs(to: place) else { continue }
+                try await store.hurry(write)
+                return true
             }
         }
-        guard !earlier.isEmpty, let place else { return false }
-        var waits = false
-        for write in earlier {
-            if write.operationKind == .submitDailyAnswer {
-                guard case let .question(id) = place.subject, write.answersQuestion(id) else { continue }
-            } else {
-                guard let sent = write.place, sent.hasFiles, sent.subject == place.subject,
-                      sent.coupleID == place.coupleID else { continue }
-            }
-            waits = true
-            // The connection may be back, so its turn is now. One that has just failed keeps its delay.
-            if write.lastFailureKind == .offline, (write.lastAttemptAt ?? .distantPast).timeIntervalSinceNow < -5 {
-                try await store.endRetryDelay(clientOperationID: write.operation.id)
-            }
+        return false
+    }
+
+    /// Whether this message has files and goes to `place`, or is the answer that the chat there is about.
+    private func belongs(to place: Place) -> Bool {
+        if operationKind == .submitDailyAnswer {
+            guard case let .question(id) = place.subject else { return false }
+            return answersQuestion(id)
         }
-        return waits
+        guard let own = self.place, own.hasFiles else { return false }
+        return own.subject == place.subject && own.coupleID == place.coupleID
     }
 
     private func answersQuestion(_ id: UUID) -> Bool {
         idempotencyScope == "daily-answer:\(id.uuidString.lowercased())"
+    }
+}
+
+extension PendingSyncOperationPersisting {
+    /// Something waits for `write`, and the connection may be back, so its turn is now. One that has just failed keeps
+    /// its delay.
+    func hurry(_ write: PendingSyncOperationSnapshot) async throws {
+        guard (write.lastAttemptAt ?? .distantPast).timeIntervalSinceNow < -5 else { return }
+        try await endRetryDelay(clientOperationID: write.operation.id)
     }
 }

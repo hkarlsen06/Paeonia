@@ -71,6 +71,69 @@ struct BackgroundUploadTests {
         #expect(await phone.gateway.arrived == [film, photo])
     }
 
+    /// A check of the keys, a slow line or iOS can stop a send halfway. What the person sent after it still waits.
+    @Test(arguments: Stop.allCases)
+    fileprivate func aTextNeverPassesAFilmWhoseSendWasStopped(_ stop: Stop) async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let text = try await phone.sendText()
+        try await phone.push()
+        switch stop {
+        case .closedWhileSending:
+            try await phone.outbox.markSending(clientOperationID: film, at: Date())
+            try await phone.outbox.resetInFlight(ownerUserID: phone.server.ownerUserID)
+        case .interrupted:
+            try await phone.interrupt(film)
+        case .timedOut:
+            phone.carrier.finish(film, .stored("kg2storage-id"))
+            try await phone.fail(film, URLError(.timedOut), retryAt: .distantFuture)
+        case .offline:
+            phone.carrier.finish(film, .stored("kg2storage-id"))
+            try await phone.fail(film, URLError(.notConnectedToInternet), retryAt: .distantFuture)
+        }
+
+        try await phone.push()
+        #expect(await phone.gateway.arrived.isEmpty)
+
+        phone.carrier.finish(film, .stored("kg2storage-id"))
+        try await phone.push(.manualRefresh)
+        #expect(await phone.gateway.arrived == [film, text])
+        #expect(phone.carrier.began.count == 1)
+    }
+
+    /// The server may never take it, and then nothing else in the chat would go either.
+    @Test func aFilmTheServerKeepsRefusingLetsTheNextMessageGo() async throws {
+        let phone = try Phone()
+        let film = try await phone.sendVoice()
+        let text = try await phone.sendText()
+        for attempt in 1...3 {
+            #expect(await phone.gateway.arrived.isEmpty, "try \(attempt)")
+            try await phone.fail(film, URLError(.badServerResponse), retryAt: .distantFuture)
+            try await phone.push()
+        }
+        #expect(await phone.gateway.arrived == [text])
+    }
+
+    /// The first film may take an hour, and the app can be closed when it is there.
+    @Test func aMessageThatWasInterruptedStartsTheRestOfItsFilesAtOnce() async throws {
+        let phone = try Phone()
+        let photos = try await phone.sendPhotos(3)
+        let text = try await phone.sendText()
+        let queue = Task { try await phone.push() }
+        phone.carrier.whenBegun = { queue.cancel() }
+        await #expect(throws: CancellationError.self) { try await queue.value }
+        phone.carrier.whenBegun = nil
+        #expect(phone.carrier.began.count == 1)
+
+        try await phone.push()
+        #expect(Set(phone.carrier.began.map(\.asset)).count == 3)
+        #expect(phone.carrier.began.count == 3)
+
+        phone.carrier.finish(photos, .stored("kg2storage-id"))
+        try await phone.push()
+        #expect(await phone.gateway.arrived == [photos, text])
+    }
+
     /// Films that share a slow connection can all run out of time, where each alone would arrive.
     @Test func filmsThatRanOutOfTimeTogetherGoOneByOne() async throws {
         let phone = try Phone()
@@ -379,6 +442,10 @@ private nonisolated final class DraftsThatWatch: DailyAnswerMediaDraftStoring {
     func clearAll() { seen.withLock { $0 = $0 ?? carrier.cancelled } }
 }
 
+private enum Stop: CaseIterable {
+    case closedWhileSending, interrupted, timedOut, offline
+}
+
 private enum Wait: CaseIterable {
     case neverTried, failedBefore, behindAnOfflineFilm, behindItsOwnPhoto
 }
@@ -586,6 +653,7 @@ private nonisolated final class Carrier: UploadCarrying {
         var files: [URL] = []
         var cancelled: Set<UUID> = []
         var answersAtOnce = false
+        var whenBegun: (@Sendable () -> Void)?
         var cancelDelay: Duration = .zero
         var left: [UploadTicket] = []
         var leftOutcome: UploadOutcome?
@@ -603,6 +671,12 @@ private nonisolated final class Carrier: UploadCarrying {
     var answersAtOnce: Bool {
         get { state.withLock(\.answersAtOnce) }
         set { state.withLock { $0.answersAtOnce = newValue } }
+    }
+
+    /// Runs before the next file can start.
+    var whenBegun: (@Sendable () -> Void)? {
+        get { state.withLock(\.whenBegun) }
+        set { state.withLock { $0.whenBegun = newValue } }
     }
 
     var cancelDelay: Duration {
@@ -626,11 +700,12 @@ private nonisolated final class Carrier: UploadCarrying {
     }
 
     func begin(_ file: URL, to _: URL, ticket: UploadTicket) {
-        let ended = state.withLock { state in
+        let (ended, whenBegun) = state.withLock { state in
             state.began.append(ticket)
             state.files.append(file)
-            return state.answersAtOnce ? state.ended : nil
+            return (state.answersAtOnce ? state.ended : nil, state.whenBegun)
         }
+        whenBegun?()
         guard let ended else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(50))

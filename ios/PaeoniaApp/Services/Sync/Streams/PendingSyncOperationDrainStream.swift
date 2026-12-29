@@ -235,9 +235,11 @@ nonisolated extension PendingSyncOperationDrainStream {
     ) async throws -> Bool {
         let id = operation.operation.id
         if let transfers, transfers.isUnderway(id) {
-            guard await handler.isTakenBack(operation, context: context) else { return true }
-            await transfers.cancel([id])
-            return false
+            if await handler.isTakenBack(operation, context: context) {
+                await transfers.cancel([id])
+                return false
+            }
+            if !operation.wasInterrupted { return true }
         }
         guard try await handler.waitsForEarlierWrite(operation, context: context) else { return false }
         // Its files may start while it waits, so iOS has them before the app closes.

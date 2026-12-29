@@ -290,9 +290,11 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
 
     /// The server puts stories in the order they arrive.
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
-        try await context.pendingOperationStore
-            .inFlightOperations(ownerUserID: operation.ownerUserID, kind: .postStory)
-            .contains { $0.isSendingFiles && $0.wasMade(before: operation) }
+        let store = context.pendingOperationStore
+        let stories = try await store.inFlightOperations(ownerUserID: operation.ownerUserID, kind: .postStory)
+        guard let earlier = stories.first(where: { $0.goes(before: operation) }) else { return false }
+        try await store.hurry(earlier)
+        return true
     }
 
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool {

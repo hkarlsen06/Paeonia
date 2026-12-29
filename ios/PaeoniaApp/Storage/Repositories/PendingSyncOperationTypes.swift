@@ -194,13 +194,23 @@ extension PendingSyncOperationSnapshot {
         lastFailureKind == .other || lastFailureKind == .cutShort
     }
 
-    /// The write's files are on their way, or start over in a moment. What the person sent after it waits, so
-    /// everything arrives in the order it was sent, until the write gives up.
-    nonisolated var isSendingFiles: Bool {
-        status == .failedRetryable && (lastFailureKind == .uploading || lastFailureKind == .cutShort)
+    /// What the person sent after this write waits for it, so everything arrives in the order it was sent. That ends
+    /// when the write is through, and when the server has refused it a few times and may never take it.
+    nonisolated func goes(before other: PendingSyncOperationSnapshot) -> Bool {
+        guard wasMade(before: other) else { return false }
+        return switch lastFailureKind {
+        case .other: attemptCount < 3
+        // That can take hours.
+        case .tooManyRequests: false
+        // Nil is a write that is new, is sending now, or was sending when the app closed.
+        case .uploading, .cutShort, .offline, .waiting, .awaitingAccess, .interrupted, nil: true
+        }
     }
 
-    nonisolated func wasMade(before other: PendingSyncOperationSnapshot) -> Bool {
+    /// The last try was stopped halfway, so it may not have started all of its files.
+    nonisolated var wasInterrupted: Bool { status == .retrying || lastFailureKind == .interrupted }
+
+    private nonisolated func wasMade(before other: PendingSyncOperationSnapshot) -> Bool {
         (operation.localCreatedAt, operation.clientSequence)
             < (other.operation.localCreatedAt, other.operation.clientSequence)
     }
