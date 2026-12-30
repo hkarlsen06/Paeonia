@@ -398,6 +398,37 @@ struct MemoryBackgroundUploadTests {
         #expect(try await phone.app.isIdle())
     }
 
+    enum Answer: CaseIterable {
+        case removedOnAnotherDevice, sealedWithEarlierKeys, sealedAgain
+
+        var refusal: (code: String, message: String) {
+            switch self {
+            case .removedOnAnotherDevice: ("42501", "media upload reservation is not available")
+            case .sealedWithEarlierKeys: ("42501", "media upload requires rotation from \(UUID())")
+            case .sealedAgain: ("23505", "client operation replay hash mismatch")
+            }
+        }
+    }
+
+    /// The server has the memory, and what it says about the files doesn't show that.
+    @Test(arguments: Answer.allCases)
+    func aDeletionGoesWhenTheFilesSayNothing(answer: Answer) async throws {
+        let phone = try await SendingPhone()
+        let memoryID = try await phone.saveMemory(photos: 2)
+        try await phone.push()
+        phone.finishAll()
+        await phone.server.loseNextAnswer()
+        try await phone.push()
+        #expect(await phone.server.photos[memoryID]?.count == 2)
+
+        phone.media.refuseReservations(code: answer.refusal.code, message: answer.refusal.message)
+        try await phone.delete(try #require(phone.app.model.record(for: memoryID)))
+        for _ in 0 ..< 2 { try await phone.push(.manualRefresh) }
+        #expect(await phone.server.hides == 1)
+        #expect(await phone.server.memories[memoryID]?.deletedAt != nil)
+        #expect(try await phone.app.isIdle())
+    }
+
     /// The film of an added photo can be large, and nobody waits for it any more.
     @Test(arguments: [false, true])
     func anAddedPhotoStopsWhenThePersonTakesItAway(byDeletingTheMemory: Bool) async throws {

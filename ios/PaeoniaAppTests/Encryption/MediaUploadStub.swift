@@ -27,6 +27,7 @@ final class MediaUploadStub: @unchecked Sendable {
     private var finalizedReservation = false
     private var finalizedAssets: Set<String>?
     private var nextRefusal: (code: String, message: String)?
+    private var reservationRefusal: (code: String, message: String)?
     private var transferPage = #"{"items":[],"cursor":null}"#
     private var grant: [String: Any] = [:]
     private var uploadGate: (@Sendable () -> Void)?
@@ -44,6 +45,10 @@ final class MediaUploadStub: @unchecked Sendable {
 
     func refuseNextFinalization(code: String, message: String) {
         lock.withLock { nextRefusal = (code, message) }
+    }
+
+    func refuseReservations(code: String, message: String) {
+        lock.withLock { reservationRefusal = (code, message) }
     }
 
     var finalizations: [Data] { lock.withLock { finalizationAttempts } }
@@ -175,7 +180,10 @@ final class MediaUploadStub: @unchecked Sendable {
             return widgetResponse(path, args)
         }
 
-        if failsReservations, path == "media:create_pending_media_upload" { return nil }
+        if path == "media:create_pending_media_upload" {
+            if failsReservations { return nil }
+            if let refusal = lock.withLock({ reservationRefusal }) { return Self.refused(refusal) }
+        }
         return reply(for: path, args: args)
     }
 
@@ -197,10 +205,7 @@ final class MediaUploadStub: @unchecked Sendable {
         case "media:finalize_media_upload":
             guard confirmFinalization(args) else { return nil }
             if let refusal = lock.withLock({ defer { nextRefusal = nil }; return nextRefusal }) {
-                return Data("""
-                {"status":"error","errorMessage":"Server Error",\
-                "errorData":{"code":"\(refusal.code)","message":"\(refusal.message)"}}
-                """.utf8)
+                return Self.refused(refusal)
             }
             lock.withLock { _ = finalizedAssets?.insert(asset) }
             value = #"[{"media_asset_id":"\#(asset)","upload_status":"finalized"}]"#
@@ -215,6 +220,13 @@ final class MediaUploadStub: @unchecked Sendable {
             value = signedURLResponse()
         }
         return Data(#"{"status":"success","value":\#(value)}"#.utf8)
+    }
+
+    private static func refused(_ refusal: (code: String, message: String)) -> Data {
+        Data("""
+        {"status":"error","errorMessage":"Server Error",\
+        "errorData":{"code":"\(refusal.code)","message":"\(refusal.message)"}}
+        """.utf8)
     }
 
     private func signedURLResponse() -> String {
