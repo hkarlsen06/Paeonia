@@ -88,35 +88,59 @@ extension MemoryPendingOperationRefresh {
     /// its copies. That says nothing about the write that names the upload, and only new ids help.
     ///
     /// When iOS sends the files, as many as there is room for start before this throws `UploadUnderway`. The next
-    /// ones start when those have arrived.
+    /// ones start when those have arrived. The app starts and finishes photos three at a time, because iOS wakes it
+    /// for seconds. A film waits for the ones before it, so the room it takes is counted before the next one.
     nonisolated static func send(
         _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?,
         for operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws {
         let errand = UploadErrands.current
-        var (isFull, isUnderway) = (false, false)
-        for upload in uploads {
-            let removed = try await removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
-            guard !removed.contains(upload.memoryMediaID) else { continue }
-            if let errand, !errand.hasArrived(upload.mediaAssetID) {
-                isFull = isFull || !errand.hasRoom(afterCut: operation.timedOutAttempts > 0)
-                guard !isFull else {
-                    isUnderway = true
-                    continue
+        let hasBeenCut = operation.timedOutAttempts > 0
+        let isUnderway = try await withThrowingTaskGroup(of: Bool.self) { group in
+            var (isFull, isUnderway, starting) = (false, false, 0)
+            func wait(until count: Int) async throws {
+                while starting > count, let started = try await group.next() {
+                    isUnderway = isUnderway || started
+                    starting -= 1
                 }
             }
-            do {
-                try await MemoryQueuedUploads.send([upload], with: uploader)
-            } catch is UploadUnderway {
-                isUnderway = true
-            } catch let cut as UploadCutShort where cut.isLast {
-                // The queue never gives up on a memory by itself, and this file doesn't get through.
-                throw MemoryFileDidNotArrive()
-            } catch where isReplayOfRebasedWrite(error) {
-                throw MemoryRefusal.upload
+            for upload in uploads {
+                try await wait(until: errand == nil || upload.videoFileURL != nil ? 0 : 2)
+                let removed = try await removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
+                guard !removed.contains(upload.memoryMediaID) else { continue }
+                if let errand, !errand.hasArrived(upload.mediaAssetID) {
+                    if !isFull, !errand.hasRoom(afterCut: hasBeenCut, besides: starting) {
+                        try await wait(until: 0)
+                        isFull = !errand.hasRoom(afterCut: hasBeenCut, besides: 0)
+                    }
+                    guard !isFull else {
+                        isUnderway = true
+                        continue
+                    }
+                }
+                group.addTask { try await isUnderwayAfterSending(upload, with: uploader) }
+                starting += 1
             }
+            try await wait(until: 0)
+            return isUnderway
         }
         if isUnderway { throw UploadUnderway() }
+    }
+
+    private nonisolated static func isUnderwayAfterSending(
+        _ upload: MemoryQueuedUpload, with uploader: (any MemoryMediaUploading)?
+    ) async throws -> Bool {
+        do {
+            try await MemoryQueuedUploads.send([upload], with: uploader)
+            return false
+        } catch is UploadUnderway {
+            return true
+        } catch let cut as UploadCutShort where cut.isLast {
+            // The queue never gives up on a memory by itself, and this file doesn't get through.
+            throw MemoryFileDidNotArrive()
+        } catch where isReplayOfRebasedWrite(error) {
+            throw MemoryRefusal.upload
+        }
     }
 
     /// Whether the files of an earlier write of these kinds to the memory are still on their way. Until that write

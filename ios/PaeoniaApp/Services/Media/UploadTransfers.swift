@@ -99,9 +99,9 @@ nonisolated final class UploadTransfers: Sendable {
         }
 
         /// With nothing on its way, one more always goes. The end of something is what starts the next run.
-        func hasRoom(afterCut: Bool) -> Bool {
-            transfers.operationsUnderway(owner: owner).isEmpty
-                || transfers.hasRoom(owner: owner, below: afterCut ? 5_000_000 : 60_000_000)
+        func hasRoom(afterCut: Bool, besides starting: Int) -> Bool {
+            starting == 0 && transfers.operationsUnderway(owner: owner).isEmpty
+                || transfers.hasRoom(owner: owner, below: afterCut ? 5_000_000 : 60_000_000, besides: starting)
         }
     }
 
@@ -268,11 +268,11 @@ nonisolated final class UploadTransfers: Sendable {
 
     /// Whether a later message may start its files too. The server holds at most 100 files that no message has yet,
     /// and it ends an upload after 15 minutes, which long films that share a slow connection don't make.
-    func hasRoom(owner: UUID, below limit: Int64 = 60_000_000) -> Bool {
+    func hasRoom(owner: UUID, below limit: Int64 = 60_000_000, besides starting: Int = 0) -> Bool {
         let (notes, live) = state.withLock { state in (notes(owner: owner), state.live) }
         let underway = notes.filter { live[$0.ticket.asset] == $0.ticket }
         let now = now()
-        return underway.count + notes.count(where: { $0.waitsForItsMessage(at: now) }) < 50
+        return starting + underway.count + notes.count(where: { $0.waitsForItsMessage(at: now) }) < 50
             && underway.map(\.size).reduce(0, +) < limit
     }
 

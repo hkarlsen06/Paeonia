@@ -677,7 +677,7 @@ private nonisolated final class OvertakenErrand: UploadErrand {
     func finalized(_: EncryptedMediaUploadStore.Prepared) {}
     func forget(_: EncryptedMediaUploadStore.Prepared) {}
     func hasArrived(_: UUID) -> Bool { true }
-    func hasRoom(afterCut _: Bool) -> Bool { true }
+    func hasRoom(afterCut _: Bool, besides _: Int) -> Bool { true }
 }
 
 struct UploadPaceTests {

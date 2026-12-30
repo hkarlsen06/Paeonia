@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import UIKit
 @testable import PaeoniaApp
@@ -46,6 +47,30 @@ struct MemoryBackgroundUploadTests {
         // No round asks again about the files of the ones before.
         #expect(phone.media.finalizations.count == 120)
         #expect(try await phone.app.isIdle())
+    }
+
+    /// iOS wakes the app for seconds. Films wait for each other, so that the room each one takes is counted.
+    @Test func photosGoToTheServerThreeAtATimeAndFilmsAlone() async throws {
+        var phone = try await SendingPhone()
+        _ = try await phone.saveMemory(photos: 9)
+        let photos = Crowd(phone.uploads)
+        phone.uploads = photos
+        try await phone.push()
+        #expect(photos.most == 3)
+        #expect(phone.carrier.began.count == 9)
+
+        phone.finishAll()
+        photos.most = 0
+        try await phone.push()
+        #expect(photos.most == 3)
+        #expect(await phone.server.creates.count == 1)
+
+        let films = try (0 ..< 3).map { _ in MemoryDraftMedia(content: .video(try phone.app.makeVideo())) }
+        _ = try await phone.saveMemory(films)
+        photos.most = 0
+        try await phone.push()
+        #expect(photos.most == 1)
+        #expect(phone.carrier.began.count == 12)
     }
 
     /// An earlier version sent them, so nothing on the phone says so. The phone asks once, not in every round.
@@ -398,6 +423,32 @@ struct MemoryBackgroundUploadTests {
     }
 }
 
+/// Counts how many files the uploader has at a time.
+private final class Crowd: MemoryMediaUploading {
+    private let uploader: any MemoryMediaUploading
+    private let count = Mutex((now: 0, most: 0))
+
+    var most: Int {
+        get { count.withLock(\.most) }
+        set { count.withLock { $0.most = newValue } }
+    }
+
+    init(_ uploader: any MemoryMediaUploading) { self.uploader = uploader }
+
+    func uploadMedia(
+        _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID: UUID, reserveOperation: SyncClientOperation,
+        finalizeOperation: SyncClientOperation
+    ) async throws -> MemoryMediaUploadResult {
+        count.withLock { $0 = ($0.now + 1, max($0.most, $0.now + 1)) }
+        defer { count.withLock { $0.now -= 1 } }
+        try await Task.sleep(for: .milliseconds(20))
+        return try await uploader.uploadMedia(
+            media, memoryMediaID: memoryMediaID, coupleID: coupleID, reserveOperation: reserveOperation,
+            finalizeOperation: finalizeOperation
+        )
+    }
+}
+
 /// `RefusalPhone` with the app's own uploader.
 @MainActor
 private struct SendingPhone {
@@ -409,7 +460,7 @@ private struct SendingPhone {
     let stored = UploadOutcome.stored("kg2storage-id")
     let brokeOff = UploadOutcome.lost(URLError.Code.networkConnectionLost.rawValue)
     private let directory: URL
-    private let uploads: LiveMemoryMediaUploadService
+    var uploads: any MemoryMediaUploading
 
     var server: RefusingMemoryServer { app.server }
 
