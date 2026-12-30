@@ -16,6 +16,9 @@ actor LapsingChatServer: ThreadChatGateway {
     private var onTheirWay: [@Sendable (isolated LapsingChatServer) throws -> Void] = []
     /// The message each deletion named, by its operation ID.
     private var deletions: [UUID: UUID] = [:]
+    private var deletionFailure: (any Error)?
+    /// Every request to delete a message, also a refused one.
+    private(set) var deletionTries = 0
     /// Every send with what the person wrote or picked that left the phone, whatever became of it.
     private(set) var tries: [UUID] = []
     private var deletesWithoutSubscription = true
@@ -36,6 +39,7 @@ actor LapsingChatServer: ThreadChatGateway {
     func delete(_ subject: ThreadChatSubject) { deleted.insert(subject) }
     func answersAboutAccess(_ answers: Bool) { answersAboutAccess = answers }
     func fail(_ error: (any Error)?) { failure = error }
+    func failDeletions(_ error: (any Error)?) { deletionFailure = error }
     func losesAnswers(_ loses: Bool) { losesAnswers = loses }
 
     /// The phone hears nothing about a send, and it gets here with `deliverLateTries`.
@@ -144,7 +148,8 @@ actor LapsingChatServer: ThreadChatGateway {
 
     /// Asks in the order that `delete_thread_message` does.
     func deleteMessage(messageID: UUID, operation: SyncClientOperation) throws {
-        if let failure { throw failure }
+        deletionTries += 1
+        if let failure = failure ?? deletionFailure { throw failure }
         try requireFree(operation, besides: messageID)
         try remove(messageID)
         deletions[operation.id] = messageID

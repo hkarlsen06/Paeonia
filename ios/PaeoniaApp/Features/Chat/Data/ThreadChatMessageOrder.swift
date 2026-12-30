@@ -30,6 +30,8 @@ nonisolated extension PendingSyncOperationSnapshot {
             for write in try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
             where write.goes(before: self) {
                 guard let place, write.belongs(to: place) else { continue }
+                // The person took it back, so nothing of it will be in the chat.
+                guard try await store.deletions(of: write).isEmpty else { continue }
                 try await store.hurry(write)
                 return true
             }

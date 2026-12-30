@@ -129,6 +129,41 @@ struct ChatTakenBackAfterTryTests {
         #expect(try await phone.isIdle())
     }
 
+    /// Nothing says that the server ever refuses the last word about a message. If it does, the message asks again with
+    /// the queue's own delay, which grows to two minutes, and what the person writes after it goes out at once.
+    @Test(arguments: Writing.allCases, [Place.ongoing, .newQuestion])
+    func oneThatTheServerKeepsRefusingHoldsNothingBack(writing: Writing, place: Place) async throws {
+        let phone = try LapsePhone()
+        defer { phone.cleanUp() }
+        let (subject, isFirst) = (place.subject, place != .ongoing)
+        let first = try await phone.writeAndTry(writing, in: subject, isFirst: isFirst, fate: .arrived)
+        _ = try await phone.takeBack(try #require(await phone.shown(in: subject).first))
+        let photo = try await phone.write(.photo, in: subject, hoursAgo: 0)
+        let text = try await phone.write(.text, in: subject, hoursAgo: 0)
+        let kind = isFirst ? SyncPendingOperationKind.createChatThreadWithMessage : .sendThreadMessage
+
+        await phone.server.failDeletions(PaeoniaConvexError.http(status: 503, body: ""))
+        try await phone.drain()
+        #expect(await phone.server.arrived.contains(photo.id))
+        for _ in 0 ..< 7 { try await phone.drain() }
+        #expect(await phone.server.arrived == [first.id, photo.id, text.id])
+        let waiting = try await phone.queue.inFlightOperations(ownerUserID: phone.owner, kind: kind)
+        #expect(waiting.map(\.operation.id) == [first.id])
+        let delay = try #require(waiting.first.flatMap { write in
+            write.lastAttemptAt.flatMap { write.nextRetryAt?.timeIntervalSince($0) }
+        })
+        #expect((60 ... 120).contains(delay.rounded()))
+        let tries = await phone.server.deletionTries
+        try await phone.drain(reason: .localChange)
+        #expect(await phone.server.deletionTries == tries)
+
+        await phone.server.failDeletions(nil)
+        try await phone.drain()
+        #expect(await phone.server.messages.count == 2)
+        #expect(await phone.server.tries == [first.id, photo.id, text.id])
+        #expect(try await phone.isIdle())
+    }
+
     /// The first message of a chat would have made it. One the person wrote after it makes the chat instead, or
     /// joins it when the first one arrived after all.
     @Test(arguments: [Place.newQuestion, .newMemory, .newStory], [false, true])
