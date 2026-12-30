@@ -115,6 +115,55 @@ struct MemoryDeletedBeforeSendingTests {
         #expect(try await phone.queued(.createMemory).allSatisfy { $0.status == .unconfirmed })
     }
 
+    enum Place: CaseIterable { case ordinary, inThePartnersOfTheSameVisit, ofACall }
+
+    /// The first try got through and its answer was lost. Then the person took a photo out on their iPad, and the
+    /// server deleted its file. The memory is there all the same.
+    @Test(arguments: Place.allCases)
+    func aFileThatIsGoneDoesNotMeanThatTheMemoryNeverArrived(place: Place) async throws {
+        let phone = try await DeletingPhone()
+        let (visitID, callID, partnersPhoto) = (UUID(), UUID(), UUID())
+        let partners = await phone.server.addPartnersMemory(of: visitID, photo: partnersPhoto)
+        let memoryID: UUID
+        if place == .ofACall {
+            memoryID = MemoriesViewModel.callMemoryID(callID)
+            try await phone.saveCallPhoto(callID, in: memoryID)
+        } else {
+            memoryID = try await phone.phone.saveMemory(photos: 2, of: place == .ordinary ? nil : visitID)
+        }
+        try await phone.first(.thatArrived)
+        let photo = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMedia.first)
+        await phone.server.change(place == .inThePartnersOfTheSameVisit ? partners : memoryID) {
+            #expect($0.photos.removeValue(forKey: photo.memoryMediaID) != nil)
+        }
+        await phone.server.clear([photo.mediaAssetID])
+
+        let deleted = try await phone.delete(.memory, of: memoryID)
+        for _ in 0 ..< 2 { try await phone.drain() }
+        #expect(await !phone.server.has(deleted))
+        #expect(await phone.server.memories[partners]?.photos == [partnersPhoto: partnersPhoto])
+        #expect(await phone.server.memories[partners]?.isDeleted == false)
+        #expect(try await phone.shows(deleted) == false)
+        #expect(try await phone.isIdle())
+        #expect(phone.phone.sealedCopies.isEmpty)
+    }
+
+    /// The memory itself never got there, and after a week the server deleted its files.
+    @Test func aMemoryWhoseFilesTheServerClearedEndsWithItsDeletion() async throws {
+        let phone = try await DeletingPhone()
+        let memoryID = try await phone.phone.saveMemory(photos: 2)
+        try await phone.first(.inVain)
+        await phone.server.clear(phone.model.record(for: memoryID)?.snapshot.visibleMedia.map(\.mediaAssetID) ?? [])
+
+        let deleted = try await phone.delete(.memory, of: memoryID)
+        for _ in 0 ..< 2 { try await phone.drain() }
+        #expect(await phone.server.everShown.isEmpty)
+        #expect(try await phone.shows(deleted) == false)
+        #expect(try await phone.records.load(ownerUserID: phone.owner, memoryID: memoryID) == nil)
+        #expect(try await phone.isIdle())
+        #expect(phone.phone.sealedCopies.isEmpty)
+    }
+
     /// The queue starts sending the memory at the same moment. The services have a queue each over the same store,
     /// like in the app. Either the send starts and the deletion waits behind it, or neither is there any more.
     /// The deletion is saved first, because a send starts faster than that, and then the two would never meet.

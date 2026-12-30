@@ -135,7 +135,7 @@ nonisolated enum MemoryQueuedUploads {
     }
 
     /// Whether the server has taken in all of a memory's files. The first one missing says enough. They go in order,
-    /// so that is most likely one of the last.
+    /// so that is most likely one of the last. Passes on the server's refusal for one that it had and deleted.
     static func haveArrived(
         _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?
     ) async throws -> Bool {
@@ -148,15 +148,9 @@ nonisolated enum MemoryQueuedUploads {
                 files.append((motionMedia(for: motion, data: Data()), motion.reserveOperation))
             }
             for case let (media?, operation) in files {
-                do {
-                    guard try await uploader.hasArrived(
-                        media, memoryMediaID: upload.memoryMediaID, coupleID: upload.coupleID,
-                        reserveOperation: operation
-                    ) else { return false }
-                } catch where MemoryRefusal(error) == .upload {
-                    // The server had it, and has cleared it away.
-                    return false
-                }
+                guard try await uploader.hasArrived(
+                    media, memoryMediaID: upload.memoryMediaID, coupleID: upload.coupleID, reserveOperation: operation
+                ) else { return false }
             }
         }
         return true

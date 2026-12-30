@@ -40,6 +40,8 @@ actor MemoryKeepingServer: MemoryGateway {
     private var isPaid = true
     private var takesNotes = true
     private var crashesAtNextPhoto = false
+    /// The assets whose file it had and deleted.
+    private var cleared: Set<UUID> = []
 
     init(owner: UUID, couple: UUID) { (self.owner, self.couple) = (owner, couple) }
 
@@ -49,6 +51,9 @@ actor MemoryKeepingServer: MemoryGateway {
     func takeNotes(_ takes: Bool) { takesNotes = takes }
     /// Convex answers without a code when a function fails by itself.
     func crashAtNextPhoto() { crashesAtNextPhoto = true }
+
+    /// What it does with the file of a removed photo, and with files that nothing has used for a week.
+    func clear(_ assets: [UUID]) { cleared.formUnion(assets) }
 
     func pass(days: Int) {
         let time = Double(days) * 86_400
@@ -276,8 +281,17 @@ extension MemoryKeepingServer: MemoryMediaUploading {
         requests += 1
         if let failure { throw failure }
         guard isPaid else { throw Self.refusal("active entitled couple access is required") }
-        return MemoryMediaUploadResult(
-            memoryMediaID: memoryMediaID, mediaAssetID: media.mediaAssetID ?? reserveOperation.id
-        )
+        let asset = media.mediaAssetID ?? reserveOperation.id
+        guard !cleared.contains(asset) else { throw MemoryRefusalTests.uploadGone }
+        return MemoryMediaUploadResult(memoryMediaID: memoryMediaID, mediaAssetID: asset)
+    }
+
+    func hasArrived(
+        _ media: MemoryUploadMedia, memoryMediaID _: UUID, coupleID _: UUID, reserveOperation: SyncClientOperation
+    ) throws -> Bool {
+        requests += 1
+        if let failure { throw failure }
+        guard !cleared.contains(media.mediaAssetID ?? reserveOperation.id) else { throw MemoryRefusalTests.uploadGone }
+        return true
     }
 }

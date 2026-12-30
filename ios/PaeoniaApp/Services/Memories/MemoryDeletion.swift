@@ -68,12 +68,18 @@ nonisolated extension CreateMemoryPendingOperationHandler {
 
     /// Whether the deleted memory is gone after a try that went wrong. A memory goes to the server when all of its
     /// files are there, in every version of the app. So while one is missing, the server can't have the memory.
+    /// A file that the server had and deleted says nothing: the person can have taken the photo out of the memory on
+    /// their iPad, or nothing used it for a week. Then the deletion goes to the server, which knows.
     func discardsDeleted(
         _ memoryID: UUID, needing uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?,
         _ operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> Bool {
-        guard try await isDeleted(memoryID, owner: operation.ownerUserID, context: context),
-              try await !MemoryQueuedUploads.haveArrived(uploads, with: uploader) else { return false }
+        guard try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else { return false }
+        do {
+            guard try await !MemoryQueuedUploads.haveArrived(uploads, with: uploader) else { return false }
+        } catch where MemoryRefusal(error) == .upload {
+            throw DeliveryUnconfirmed()
+        }
         return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
     }
 
