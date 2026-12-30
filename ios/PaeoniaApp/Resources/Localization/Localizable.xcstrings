@@ -64203,19 +64203,19 @@
       }
     },
     "stories.composer.silentInCall" : {
-      "comment" : "Banner in the camera when the person starts to record a video while they are in a call in Paeonia, which keeps the microphone. The video records without sound.",
+      "comment" : "Banner in the camera when the person starts to record a video while a call in Paeonia rings or runs. The call keeps the microphone, so the video records without sound. Keep it short: at the largest text size only four lines fit, and the banner goes away after four seconds.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This video has no sound because you're on a call."
+            "value" : "No sound in videos during a call."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denne videoen får ikke lyd fordi dere er i en samtale."
+            "value" : "Videoer får ikke lyd under en samtale."
           }
         }
       }
