@@ -15,6 +15,21 @@ struct ThreadChatTakeBackTests {
         body: String,
         attachments: ThreadChatAttachmentsPayload? = nil
     ) async throws -> (send: SyncClientOperation, message: ThreadChatMessage) {
+        let tried = try await writeATriedMessage(fixture, service: service, body: body, attachments: attachments)
+        try await service.deleteMessage(
+            ownerUserID: fixture.ownerUserID,
+            message: tried.message,
+            operation: fixture.operationProvider.makeOperation()
+        )
+        return tried
+    }
+
+    private func writeATriedMessage(
+        _ fixture: ChatTestFixture,
+        service: ThreadChatService,
+        body: String,
+        attachments: ThreadChatAttachmentsPayload? = nil
+    ) async throws -> (send: SyncClientOperation, message: ThreadChatMessage) {
         let send = fixture.operationProvider.makeOperation()
         let message = try await service.queueMessage(
             ownerUserID: fixture.ownerUserID,
@@ -34,11 +49,6 @@ struct ThreadChatTakeBackTests {
             nextRetryAt: nil,
             at: Date()
         )
-        try await service.deleteMessage(
-            ownerUserID: fixture.ownerUserID,
-            message: message,
-            operation: fixture.operationProvider.makeOperation()
-        )
         return (send, message)
     }
 
@@ -48,7 +58,7 @@ struct ThreadChatTakeBackTests {
 
         let (send, _) = try await takeBackATriedMessage(fixture, service: service, body: "Maybe sent")
 
-        // The server may already have it, so the send must run and the delete follow it.
+        // The server may already have it, so the queue settles that first and the delete follows.
         #expect(try await fixture.queuedOperations(.sendThreadMessage).map(\.operation.id) == [send.id])
         let deletes = try await fixture.queuedOperations(.deleteThreadMessage)
         let data = try #require(deletes.first?.requestData)
@@ -282,7 +292,8 @@ struct ThreadChatTakeBackTests {
 }
 
 extension ThreadChatTakeBackTests {
-    /// The delete can wait for a while after the send, and the chat's card shows what the phone keeps.
+    /// The person took it back just as the server's answer came. The delete can wait for a while after that, and the
+    /// chat's card shows what the phone keeps.
     @Test(arguments: [true, false])
     func aTakenBackMessageThatStillWentOutIsKeptAsDeletedUntilItsDeleteRuns(chatIsKnown: Bool) async throws {
         let fixture = ChatTestFixture()
@@ -294,8 +305,14 @@ extension ThreadChatTakeBackTests {
             lastMessageBody: "Earlier"
         )
         await fixture.cache.saveSummaries(chatIsKnown ? [earlier] : [], ownerUserID: fixture.ownerUserID)
-        _ = try await takeBackATriedMessage(fixture, service: service, body: "Taken back")
+        let (_, message) = try await writeATriedMessage(fixture, service: service, body: "Taken back")
         let send = try #require(try await fixture.queuedOperations(.sendThreadMessage).first)
+        await fixture.gateway.beforeNextSendReply {
+            try await service.deleteMessage(
+                ownerUserID: fixture.ownerUserID, message: message,
+                operation: fixture.operationProvider.makeOperation()
+            )
+        }
 
         let result = try await fixture.sendHandler().send(
             send, context: chatSyncContext(ownerUserID: fixture.ownerUserID, pendingStore: fixture.pendingStore)

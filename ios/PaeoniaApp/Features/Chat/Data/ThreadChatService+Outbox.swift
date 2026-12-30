@@ -2,7 +2,7 @@ import Foundation
 
 extension ThreadChatService {
     /// The messages the chat shows as sending. A message the user took back while its send was
-    /// being retried is left out, though its send stays in the queue until the delete follows it.
+    /// being retried is left out, though it stays in the queue until the server refuses its earlier tries.
     func pendingMessages(ownerUserID: UUID, coupleID: UUID, subjectID: UUID) async -> [ThreadChatMessage] {
         let takenBack = await pendingDeletions(ownerUserID: ownerUserID).bySendOperationID
         return await loadPendingMessages(ownerUserID: ownerUserID, coupleID: coupleID, subjectID: subjectID)

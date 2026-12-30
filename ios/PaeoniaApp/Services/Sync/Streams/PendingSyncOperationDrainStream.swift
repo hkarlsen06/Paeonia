@@ -533,11 +533,12 @@ nonisolated extension PendingSyncOperationDrainStream {
         context: SyncContext
     ) async throws {
         let now = Date()
+        // Nobody sees a write that the person took back, so there is nothing to show when it gives up.
         if mayGiveUp, handler.showsGivenUpWrites, ignoresAge || retryPolicy.shouldMarkTerminal(
             attemptNumber: attemptNumber,
             createdAt: operation.operation.localCreatedAt,
             now: now
-        ) {
+        ), try await !handler.onlyDeletes(operation, context: context) {
             if access != nil {
                 return try await recoverUnconfirmed(
                     operation, handler: handler, context: context, message: failure.description,

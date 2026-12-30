@@ -458,6 +458,11 @@ package nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConve
         code: "22023", message: "reserved storage object was not found"
     )
 
+    /// The server took this operation ID earlier, with another request (`runClientOperation` in the backend).
+    package static let operationTaken = PaeoniaConvexError.server(
+        code: "23505", message: "client operation replay hash mismatch"
+    )
+
     package var description: String {
         switch self {
         case .notAuthenticated:

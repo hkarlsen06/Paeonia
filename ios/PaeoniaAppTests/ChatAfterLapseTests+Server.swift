@@ -14,6 +14,8 @@ actor LapsingChatServer: ThreadChatGateway {
     private var losesRequests = false
     /// Tries that the phone gave up on and the network still has.
     private var onTheirWay: [@Sendable (isolated LapsingChatServer) throws -> Void] = []
+    /// The message each deletion named, by its operation ID.
+    private var deletions: [UUID: UUID] = [:]
     /// Every send with what the person wrote or picked that left the phone, whatever became of it.
     private(set) var tries: [UUID] = []
     private var deletesWithoutSubscription = true
@@ -45,6 +47,14 @@ actor LapsingChatServer: ThreadChatGateway {
         let late = onTheirWay
         onTheirWay = []
         for attempt in late { try? attempt(self) }
+    }
+
+    /// An operation ID is taken once, whatever the kind (`runClientOperation`). The server remembers it for 30 days.
+    private func requireFree(_ operation: SyncClientOperation, besides messageID: UUID? = nil) throws {
+        guard !operation.outsideReceiptWindow else { return }
+        let isTaken = messageID == nil ? deletions[operation.id] != nil
+            : receipts[operation.id] != nil || deletions[operation.id].map { $0 != messageID } == true
+        if isTaken { throw PaeoniaConvexError.operationTaken }
     }
 
     /// The server keeps a receipt for 30 days, and says when it has none.
@@ -115,6 +125,7 @@ actor LapsingChatServer: ThreadChatGateway {
         threadID: UUID, asking access: String
     ) throws -> ThreadChatMessageResponse {
         guard isPaid, !deleted.contains(payload.subject) else { throw refusal(access) }
+        try requireFree(operation)
         let messageID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.id
         if let answer = receipts[operation.id], let threadID = answer.threadID {
             return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
@@ -132,9 +143,11 @@ actor LapsingChatServer: ThreadChatGateway {
     }
 
     /// Asks in the order that `delete_thread_message` does.
-    func deleteMessage(messageID: UUID, operation _: SyncClientOperation) throws {
+    func deleteMessage(messageID: UUID, operation: SyncClientOperation) throws {
         if let failure { throw failure }
+        try requireFree(operation, besides: messageID)
         try remove(messageID)
+        deletions[operation.id] = messageID
         if losesAnswers { throw URLError(.networkConnectionLost) }
     }
 

@@ -20,34 +20,18 @@ enum ThreadChatSendAttachments {
         case ready(mediaAssetIDs: [UUID])
         /// An attachment's file is gone from this phone, so the message shows as not sent.
         case missingFile
-        /// The person took the message back, and an upload never finished, so the server
-        /// cannot have it. Its files and the cached copies of its finished uploads are gone.
-        case takenBack
     }
 
-    /// Returns the uploaded asset ids in the order picked. A taken-back message
-    /// only replays its reservations, which send no bytes, so a big video that never got
-    /// through does not start again. The fixed operations make a retry pick up the same
-    /// uploads. Upload errors throw, so the operation retries later. A message that stops
-    /// here drops the cached copies of its finished uploads, which nothing shows any more.
+    /// Returns the uploaded asset ids in the order picked. The fixed operations make a retry
+    /// pick up the same uploads. Upload errors throw, so the operation retries later. A message
+    /// that stops here drops the cached copies of its finished uploads, which nothing shows any more.
     static func upload(
         _ operation: PendingSyncOperationSnapshot,
         of payload: some ChatMessagePayload,
         with uploader: (any DailyAnswerMediaUploading)?,
-        imageCache: (any DailyAnswerMediaImageCacheWriting)?,
-        context: SyncContext
+        imageCache: (any DailyAnswerMediaImageCacheWriting)?
     ) async throws -> Outcome {
         try Task.checkCancellation()
-        if await isTakenBack(operation, context: context) {
-            let finished = try await finishedUploads(of: payload, with: uploader)
-            // When every upload finished, the send goes and its delete follows it.
-            let ids = finished.compactMap { $0 }
-            await imageCache?.evict(mediaAssetIDs: ids)
-            try Task.checkCancellation()
-            if ids.count == finished.count { return .ready(mediaAssetIDs: ids) }
-            ThreadChatMediaFiles.delete(payload.attachments?.pendingAttachments ?? [])
-            return .takenBack
-        }
         do {
             return .ready(mediaAssetIDs: try await uploadAll(
                 of: payload, with: uploader, imageCache: imageCache, ownerID: operation.ownerUserID
@@ -74,27 +58,14 @@ enum ThreadChatSendAttachments {
         await evictFinishedUploads(of: payload, with: uploader, from: imageCache)
     }
 
-    private static func evictFinishedUploads(
+    /// Only replays the reservations, which send no bytes.
+    static func evictFinishedUploads(
         of payload: some ChatMessagePayload,
         with uploader: (any DailyAnswerMediaUploading)?,
         from imageCache: (any DailyAnswerMediaImageCacheWriting)?
     ) async {
         guard let imageCache, let finished = try? await finishedUploads(of: payload, with: uploader) else { return }
         await imageCache.evict(mediaAssetIDs: finished.compactMap { $0 })
-    }
-
-    /// The person deleted the message after its send was tried (`DeleteChatMessagePayload.Target.sentBy`).
-    static func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
-        let deletes = (try? await context.pendingOperationStore.inFlightOperations(
-            ownerUserID: operation.ownerUserID,
-            kind: .deleteThreadMessage
-        )) ?? []
-        return deletes.contains { delete in
-            guard let data = delete.requestData,
-                  let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data)
-            else { return false }
-            return payload.target == .sentBy(operationID: operation.operation.id)
-        }
     }
 
     /// A send's time grows with the bytes it uploads, so a long video can finish on a slow

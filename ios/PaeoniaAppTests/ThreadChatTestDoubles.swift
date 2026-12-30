@@ -156,6 +156,7 @@ actor ChatTestGateway: ThreadChatGateway {
     private(set) var lastEditRevision: UUID?
     private var editError: (any Error)?
     private var beforeEditReply: (@MainActor @Sendable () -> Void)?
+    private var beforeSendReply: (@MainActor @Sendable () async throws -> Void)?
     private(set) var deletedMessageIDs: [UUID] = []
     private var deleteError: (any Error)?
     private var roundsRow: DailyQuestionChatRoundsRow?
@@ -249,6 +250,11 @@ actor ChatTestGateway: ThreadChatGateway {
         if answerSeenFails { throw ThreadChatServiceError.unavailable }
     }
 
+    /// Runs while the next send waits for its answer, whatever the answer is.
+    func beforeNextSendReply(_ action: @escaping @MainActor @Sendable () async throws -> Void) {
+        beforeSendReply = action
+    }
+
     /// Makes only the send calls fail, with the error a real server would produce.
     func setSendError(_ error: (any Error)?) {
         sendError = error
@@ -339,10 +345,13 @@ actor ChatTestGateway: ThreadChatGateway {
         payload: SendChatMessagePayload,
         mediaAssetIDs: [UUID],
         operation: SyncClientOperation
-    ) throws -> ThreadChatMessageResponse {
+    ) async throws -> ThreadChatMessageResponse {
         sendCallCount += 1
         lastMediaAssetIDs = mediaAssetIDs
         lastReplyTo = payload.replyTo
+        let action = beforeSendReply
+        beforeSendReply = nil
+        try await action?()
         if let sendError { throw sendError }
         if shouldFail { throw ChatTestError.requested }
         arrived.append(operation.id)

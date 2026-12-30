@@ -9,7 +9,8 @@ nonisolated enum ThreadChatDeletionResult: Equatable {
 // Taking back a message. A message the server has is shown as deleted at once, and the
 // delete waits in the send queue like a send does. A message that was never tried is pulled
 // out of the queue, so it never reaches the partner. A message that was tried may already be
-// on the server, so its delete waits in the queue behind the send.
+// on the server, or on its way there. It is never sent again (`withdraw`), and its delete waits
+// in the queue until that has ended.
 extension ThreadChatService {
     /// This only chooses the action label. The send may start while the alert is open.
     func canCancelSend(ownerUserID: UUID, operationID: UUID) async -> Bool {
@@ -108,10 +109,10 @@ extension ThreadChatService {
     /// Takes back a message the server has not confirmed. One that was never tried is
     /// removed from the queue and the chat, so it never goes out. One that was tried, or is
     /// sending now, may be on the server already, because its answer can get lost. Its send
-    /// stops, and its next try only asks the server whether every upload finished, which
-    /// sends no bytes (`ThreadChatSendAttachments.isTakenBack`). The delete waits in the queue behind it. A
-    /// failed one is no longer in the queue, so only the chat copy goes. A GIF's or a video's
-    /// file goes with the message in every case.
+    /// stops, and its next turn only makes sure that no earlier try can arrive after the
+    /// delete, which waits in the queue behind it (`withdraw`). A failed one is no longer in
+    /// the queue, so only the chat copy goes. A GIF's or a video's file goes with the message
+    /// in every case.
     private func dropUnsentMessage(
         _ message: ThreadChatMessage,
         ownerUserID: UUID,

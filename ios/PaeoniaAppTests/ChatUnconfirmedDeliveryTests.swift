@@ -292,18 +292,20 @@ extension ChatUnconfirmedDeliveryTests {
         }
     }
 
+    /// The person deletes it while the server is saying no.
     @Test func aRefusalNeverBringsBackAMessageThePersonDeleted() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = FileThreadChatCache(directoryURL: directory)
         let (handler, pending) = try cases(in: cache)[1]
-        let deletion = DeleteChatMessagePayload(
-            subjectID: question, target: .sentBy(operationID: pending.operation.id)
-        )
-        try await fixture.pendingStore.enqueue(.init(
+        let deletion = PendingSyncOperationRequest(
             ownerUserID: owner, operation: fixture.operationProvider.makeOperation(),
             operationKind: .deleteThreadMessage, idempotencyScope: "delete:\(pending.operation.id)",
-            requestData: try JSONEncoder().encode(deletion), coupleID: couple
-        ))
+            requestData: try JSONEncoder().encode(DeleteChatMessagePayload(
+                subjectID: question, target: .sentBy(operationID: pending.operation.id)
+            )), coupleID: couple
+        )
+        let store = fixture.pendingStore
+        await fixture.gateway.beforeNextSendReply { try await store.enqueue(deletion) }
         await fixture.gateway.setSendError(
             PaeoniaConvexError.server(code: "23514", message: "reply target is not available")
         )

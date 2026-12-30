@@ -547,7 +547,8 @@ nonisolated struct DeleteChatMessagePayload: Codable, Equatable, Sendable {
     enum Target: Codable, Equatable, Sendable {
         /// A message the phone knows the server has.
         case message(UUID)
-        /// A message whose send was tried and may have reached the server. The delete waits for that send.
+        /// A message whose send was tried and may have reached the server. The delete waits until that send can't
+        /// arrive any more.
         case sentBy(operationID: UUID)
     }
 

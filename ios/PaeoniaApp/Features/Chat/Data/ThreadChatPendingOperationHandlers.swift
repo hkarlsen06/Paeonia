@@ -3,9 +3,9 @@ import Foundation
 struct CreateChatThreadOperationHandler: ChatSendHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .createChatThreadWithMessage
 
-    private let gateway: any ThreadChatGateway
+    fileprivate let gateway: any ThreadChatGateway
     fileprivate let cache: any ThreadChatCaching
-    private let mediaUploadService: (any DailyAnswerMediaUploading)?
+    fileprivate let mediaUploadService: (any DailyAnswerMediaUploading)?
     fileprivate let imageCache: (any DailyAnswerMediaImageCacheWriting)?
 
     func reconcile(
@@ -33,14 +33,12 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
         guard let data = operation.requestData else {
             return .terminalFailure("Missing daily question thread payload")
         }
-        let payload = try JSONDecoder().decodeQueuedPayload(
-            CreateChatThreadPayload.self,
-            from: data
-        )
+        let payload = try JSONDecoder().decodeQueuedPayload(CreateChatThreadPayload.self, from: data)
         guard isInCurrentCouple(payload.coupleID, context: context) else {
             await markChatMessageFailed(operation, cache: cache)
             return .terminalFailure("The chat belongs to an earlier relationship")
         }
+        if let ended = try await withdrawIfTakenBack(operation, of: payload, context: context) { return ended }
         if operation.hasMissedItsDay() {
             try await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
             return try await refuseChatMessage(operation, Self.missedItsDay, context: context, in: cache)
@@ -48,7 +46,7 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
         let uploads = try await upload(operation, of: payload, context: context)
         guard case let .ready(mediaAssetIDs) = uploads else {
             try await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
-            return try await stopSend(operation, after: uploads, context: context, in: cache)
+            return try await refuseChatMessage(operation, Self.missingFile, context: context, in: cache)
         }
         let response: ThreadChatMessageResponse
         do {
@@ -77,7 +75,7 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
     ) async throws -> ThreadChatSendAttachments.Outcome {
         let outcome = try await waitingOutALapse(of: payload.coupleID, gateway) {
             try await ThreadChatSendAttachments.upload(
-                operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
+                operation, of: payload, with: mediaUploadService, imageCache: imageCache
             )
         }
         // The files may start before the message's turn (`startsFilesEarly`), and the message may not.
@@ -119,10 +117,15 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
     }
 
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
-        await ThreadChatSendAttachments.isTakenBack(operation, context: context)
+        (try? await onlyDeletes(operation, context: context)) == true
+    }
+
+    func onlyDeletes(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        try await !context.pendingOperationStore.deletions(of: operation).isEmpty
     }
 
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        if try await onlyDeletes(operation, context: context) { return false }
         if try await operation.waitsForItsMemory(in: context) { return true }
         return try await operation.waitsForFilesSentBefore(in: context)
     }
@@ -178,9 +181,9 @@ struct CreateChatThreadOperationHandler: ChatSendHandling {
 struct SendChatMessageOperationHandler: ChatSendHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .sendThreadMessage
 
-    private let gateway: any ThreadChatGateway
+    fileprivate let gateway: any ThreadChatGateway
     fileprivate let cache: any ThreadChatCaching
-    private let mediaUploadService: (any DailyAnswerMediaUploading)?
+    fileprivate let mediaUploadService: (any DailyAnswerMediaUploading)?
     fileprivate let imageCache: (any DailyAnswerMediaImageCacheWriting)?
 
     func reconcile(
@@ -216,6 +219,7 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
             await markChatMessageFailed(operation, cache: cache)
             return .terminalFailure("The chat belongs to an earlier relationship")
         }
+        if let ended = try await withdrawIfTakenBack(operation, of: payload, context: context) { return ended }
         if operation.hasMissedItsDay() {
             return try await refuseChatMessage(operation, Self.missedItsDay, context: context, in: cache)
         }
@@ -228,7 +232,7 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
 
         let uploads = try await upload(operation, of: payload, context: context)
         guard case let .ready(mediaAssetIDs) = uploads else {
-            return try await stopSend(operation, after: uploads, context: context, in: cache)
+            return try await refuseChatMessage(operation, Self.missingFile, context: context, in: cache)
         }
         let response: ThreadChatMessageResponse
         do {
@@ -251,7 +255,7 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
     ) async throws -> ThreadChatSendAttachments.Outcome {
         let outcome = try await waitingOutALapse(of: payload.coupleID, gateway) {
             try await ThreadChatSendAttachments.upload(
-                operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
+                operation, of: payload, with: mediaUploadService, imageCache: imageCache
             )
         }
         // The files may start before the message's turn (`startsFilesEarly`), and the message may not.
@@ -287,10 +291,15 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
     }
 
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
-        await ThreadChatSendAttachments.isTakenBack(operation, context: context)
+        (try? await onlyDeletes(operation, context: context)) == true
+    }
+
+    func onlyDeletes(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        try await !context.pendingOperationStore.deletions(of: operation).isEmpty
     }
 
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        if try await onlyDeletes(operation, context: context) { return false }
         if try await operation.waitsForItsMemory(in: context) { return true }
         return try await operation.waitsForFilesSentBefore(in: context)
     }
@@ -302,11 +311,27 @@ struct SendChatMessageOperationHandler: ChatSendHandling {
 
 /// A handler that sends a chat message, and what it keeps on this phone.
 private nonisolated protocol ChatSendHandling: PendingSyncOperationHandling {
+    var gateway: any ThreadChatGateway { get }
+    var mediaUploadService: (any DailyAnswerMediaUploading)? { get }
     var cache: any ThreadChatCaching { get }
     var imageCache: (any DailyAnswerMediaImageCacheWriting)? { get }
 }
 
 private extension ChatSendHandling {
+    static var missingFile: String { "An attachment is no longer on this phone" }
+
+    /// Nil for a message that still goes.
+    func withdrawIfTakenBack(
+        _ operation: PendingSyncOperationSnapshot, of payload: some ChatMessagePayload, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult? {
+        let deletions = try await context.pendingOperationStore.deletions(of: operation)
+        guard !deletions.isEmpty else { return nil }
+        return try await withdraw(
+            operation, of: payload, before: deletions, gateway: gateway, uploader: mediaUploadService,
+            imageCache: imageCache, context: context
+        )
+    }
+
     func confirmReceipt<Payload: ChatMessagePayload & Decodable>(
         _ receipt: OperationAcknowledgment, _ operation: PendingSyncOperationSnapshot,
         as type: Payload.Type, context: SyncContext
@@ -323,7 +348,7 @@ private extension ChatSendHandling {
             LocalStoreChanges.post(.threadChat, ownerUserID: owner)
             return .succeeded
         }
-        let expectedID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.operation.id
+        let expectedID = payload.messageID(sentBy: operation.operation)
         let expectedCount = payload.voice == nil ? (payload.attachments?.items.count ?? 0) : 1
         guard let thread = receipt.threadID, let message = receipt.messageID, message == expectedID,
               let assets = receipt.mediaAssetIDs, Set(assets).count == expectedCount, assets.count == expectedCount
@@ -382,26 +407,6 @@ private extension ThreadChatCaching {
 /// a lapsed subscription, the server decides.
 private nonisolated func isInCurrentCouple(_ coupleID: UUID, context: SyncContext) -> Bool {
     context.session.activeCoupleID.map { $0 == coupleID } ?? true
-}
-
-private extension PendingSyncOperationHandling {
-    /// Ends a send whose attachments cannot go. A missing file shows the message as not sent.
-    /// A taken-back message is already gone from the chat.
-    func stopSend(
-        _ operation: PendingSyncOperationSnapshot,
-        after uploads: ThreadChatSendAttachments.Outcome,
-        context: SyncContext,
-        in cache: any ThreadChatCaching
-    ) async throws -> PendingSyncOperationSendResult {
-        switch uploads {
-        case .ready, .takenBack:
-            return .terminalFailure("Taken back before it reached the server")
-        case .missingFile:
-            return try await refuseChatMessage(
-                operation, "An attachment is no longer on this phone", context: context, in: cache
-            )
-        }
-    }
 }
 
 /// Runs one step of a send, or a deletion. When the server refuses it because the couple has no subscription, it waits
