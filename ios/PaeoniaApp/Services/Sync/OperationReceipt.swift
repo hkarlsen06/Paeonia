@@ -113,6 +113,12 @@ nonisolated extension PendingSyncOperationSnapshot {
         attemptCount > 0 || lastFailureKind == .interrupted || status == .retrying
     }
 
+    /// No try of it can have reached the server. `forgetTries` hides the tries of an old write, so an old one that
+    /// anything has happened to counts as tried.
+    var isUntried: Bool {
+        !hasBeenAttempted && (lastAttemptAt == nil || !operation.outsideReceiptWindow)
+    }
+
     func mustConfirmDelivery(in session: SyncSession) -> Bool {
         // A wait before the first attempt is still a new write, however old.
         hasBeenAttempted && operation.outsideReceiptWindow && !isDeletion && locationWithdrawal(in: session) == nil

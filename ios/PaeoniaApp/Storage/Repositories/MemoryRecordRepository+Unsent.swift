@@ -63,11 +63,8 @@ extension SwiftDataMemoryRecordRepository {
 }
 
 private extension LocalPendingSyncOperation {
-    /// No try of it can have reached the server. `forgetTries` hides the tries of an old write, so an old one that
-    /// anything has happened to counts as tried.
     nonisolated var isUntried: Bool {
         let write = SwiftDataPendingSyncOperationRepository.snapshot(from: self)
-        return write.status.canStart && !write.hasBeenAttempted
-            && (write.lastAttemptAt == nil || !write.operation.outsideReceiptWindow)
+        return write.status.canStart && write.isUntried
     }
 }

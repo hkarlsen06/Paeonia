@@ -83,6 +83,16 @@ nonisolated extension CreateMemoryPendingOperationHandler {
         return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
     }
 
+    /// Whether the memory is gone because the person deleted it while its files went up. After an earlier try the
+    /// partner can have it, and then it goes with its deletion behind it.
+    func discardsDeletedInFirstTry(
+        _ memoryID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> Bool {
+        guard operation.isUntried,
+              try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else { return false }
+        return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
+    }
+
     private func discard(
         _ memoryID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext, isKnownUnsent: Bool = false
     ) async throws -> Bool {

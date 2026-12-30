@@ -115,6 +115,27 @@ struct MemoryDeletedBeforeSendingTests {
         #expect(try await phone.queued(.createMemory).allSatisfy { $0.status == .unconfirmed })
     }
 
+    /// The person deletes the memory while its photo goes up. The partner hears nothing about it, unless an earlier
+    /// try whose answer was lost can have shown it to them.
+    @Test(arguments: [true, false])
+    func aMemoryDeletedWhileItsPhotoGoesUpIsNotSent(isFirstTry: Bool) async throws {
+        let phone = try await RefusalPhone()
+        let memoryID = try await phone.saveMemory(photos: 1)
+        if !isFirstTry {
+            await phone.server.loseNextAnswer()
+            try await phone.drain()
+        }
+        let memory = try #require(phone.model.record(for: memoryID))
+        await phone.uploads.refuse(nil) { [phone] in await phone.model.deleteMemory(memory) }
+        for _ in 0 ..< 2 { try await phone.drain(.manualRefresh) }
+
+        #expect(await phone.server.everShown.isEmpty == isFirstTry)
+        #expect(await phone.server.hides == (isFirstTry ? 0 : 1))
+        #expect(phone.model.record(for: memoryID) == nil)
+        #expect(phone.sealedCopies.isEmpty)
+        #expect(try await phone.isIdle())
+    }
+
     enum Place: CaseIterable { case ordinary, inThePartnersOfTheSameVisit, ofACall }
 
     /// The first try got through and its answer was lost. Then the person took a photo out on their iPad, and the

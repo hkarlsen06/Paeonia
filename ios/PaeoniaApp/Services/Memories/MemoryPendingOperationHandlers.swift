@@ -54,11 +54,7 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
         var kept = payload.without()
         let storedID: UUID
         do {
-            let needed = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, in: pendingStore))
-            if try await discardsDeleted(
-                payload.memoryID, needing: needed.uploads, with: uploader, operation, context: context
-            ) { return .succeeded }
-            try await refresh.send(kept.uploads, with: uploader, for: operation, context: context)
+            guard try await sendFiles(of: kept, operation, context: context) else { return .succeeded }
             // An upload can take minutes, and the person may have removed a photo meanwhile.
             kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, in: pendingStore))
             // The server refuses an empty memory, and a photo the person removed is never sent.
@@ -80,6 +76,19 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
         return try await reconcile(
             OperationAcknowledgment(committed: true, memoryID: storedID), for: operation, context: context
         )
+    }
+
+    /// False when the person deleted the memory and nothing of it has to go, also when they did it during the upload.
+    private func sendFiles(
+        of memory: CreateMemoryOperationPayload, _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> Bool {
+        let refresh = MemoryPendingOperationRefresh.self
+        let removed = try await refresh.removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
+        if try await discardsDeleted(
+            memory.memoryID, needing: memory.without(removed).uploads, with: uploader, operation, context: context
+        ) { return false }
+        try await refresh.send(memory.uploads, with: uploader, for: operation, context: context)
+        return try await !discardsDeletedInFirstTry(memory.memoryID, operation, context: context)
     }
 
     /// Whether the refused memory goes again under a new ID, with new uploads or with what the person added
