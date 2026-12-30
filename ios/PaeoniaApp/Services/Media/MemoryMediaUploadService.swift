@@ -86,18 +86,6 @@ nonisolated protocol MemoryMediaUploading: Sendable {
         reserveOperation: SyncClientOperation,
         finalizeOperation: SyncClientOperation
     ) async throws -> MemoryMediaUploadResult
-
-    /// Whether the server has taken the file in. Sends no bytes, and needs none in `media`.
-    func hasArrived(
-        _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID: UUID, reserveOperation: SyncClientOperation
-    ) async throws -> Bool
-}
-
-nonisolated extension MemoryMediaUploading {
-    /// One that can't tell never makes anybody think that a file is missing.
-    func hasArrived(
-        _: MemoryUploadMedia, memoryMediaID _: UUID, coupleID _: UUID, reserveOperation _: SyncClientOperation
-    ) async throws -> Bool { true } // swiftlint:disable:this async_without_await
 }
 
 nonisolated struct LiveMemoryMediaUploadService: MemoryMediaUploading {
@@ -131,16 +119,6 @@ nonisolated struct LiveMemoryMediaUploadService: MemoryMediaUploading {
             finalizeOperation: finalizeOperation
         )
         return MemoryMediaUploadResult(memoryMediaID: memoryMediaID, mediaAssetID: mediaAssetID)
-    }
-
-    /// Repeats the reservation, which the server answers from its record of the first one.
-    func hasArrived(
-        _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID: UUID, reserveOperation: SyncClientOperation
-    ) async throws -> Bool {
-        try await PaeoniaSignedIn.require(isSignedIn)
-        return try await uploader.reserve(
-            upload(media, memoryMediaID: memoryMediaID, coupleID: coupleID), operation: reserveOperation
-        ).isFinalized
     }
 
     private func upload(_ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID: UUID) -> MediaUpload {

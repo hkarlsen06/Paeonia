@@ -134,28 +134,6 @@ nonisolated enum MemoryQueuedUploads {
         )
     }
 
-    /// Whether the server has taken in all of a memory's files. The first one missing says enough. They go in order,
-    /// so that is most likely one of the last. Passes on the server's refusal for one that it had and deleted.
-    static func haveArrived(
-        _ uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?
-    ) async throws -> Bool {
-        guard !uploads.isEmpty else { return true }
-        guard let uploader else { throw MemoryQueuedUploadError.unavailable }
-        for upload in uploads.reversed() {
-            var files = [(media: try uploadMedia(for: upload, purpose: .photo, readsFile: false),
-                          operation: upload.reserveOperation)]
-            if let motion = upload.motion, upload.motionAssetID != nil {
-                files.append((motionMedia(for: motion, data: Data()), motion.reserveOperation))
-            }
-            for case let (media?, operation) in files {
-                guard try await uploader.hasArrived(
-                    media, memoryMediaID: upload.memoryMediaID, coupleID: upload.coupleID, reserveOperation: operation
-                ) else { return false }
-            }
-        }
-        return true
-    }
-
     private static func motionMedia(for motion: MemoryQueuedUpload.Motion, data: Data) -> MemoryUploadMedia {
         MemoryUploadMedia(
             data: data,
@@ -223,8 +201,7 @@ nonisolated enum MemoryQueuedUploads {
 
     private static func uploadMedia(
         for upload: MemoryQueuedUpload,
-        purpose: MemoryMediaPurpose,
-        readsFile: Bool = true
+        purpose: MemoryMediaPurpose
     ) throws -> MemoryUploadMedia? {
         let data: Data
         let mimeType: String
@@ -232,8 +209,6 @@ nonisolated enum MemoryQueuedUploads {
         switch upload.local {
         case let .photo(bytes, photoMimeType, photoFileExtension):
             (data, mimeType, fileExtension) = (bytes, photoMimeType, photoFileExtension)
-        case .video where !readsFile:
-            (data, mimeType, fileExtension) = (Data(), MediaUpload.videoMimeType, MediaUpload.videoFileExtension)
         case .video:
             guard let url = upload.videoFileURL, FileManager.default.fileExists(atPath: url.path) else { return nil }
             data = try Data(contentsOf: url, options: .mappedIfSafe)
