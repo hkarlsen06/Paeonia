@@ -166,22 +166,30 @@ nonisolated extension RemoveMemoryMediaPendingOperationHandler {
         let refresh = MemoryPendingOperationRefresh.self
         guard let photo = refresh.removedPhotoID(operation),
               let adding = try await refresh.pendingAdd(of: photo, operation, context: context) else { return false }
-        return adding.lastFailureKind == .uploading && !adding.hasBeenAttempted
+        return adding.holdsRemovalsBack
     }
+}
+
+private nonisolated extension PendingSyncOperationSnapshot {
+    /// Its files are on their way for the first time.
+    var holdsRemovalsBack: Bool { lastFailureKind == .uploading && !hasBeenAttempted }
 }
 
 nonisolated extension MemoryUploadHandling {
     /// Without the photos and films that the person removed. A try that is running goes to its end all the same,
-    /// because its answer says whether the partner can have seen them.
+    /// because its answer says whether the partner can have seen them. The queue asks in every run, and reading a write
+    /// with many photos takes a while, so this only does it when the person can have removed one.
     func neededFiles( // swiftlint:disable:next discouraged_optional_collection
         of operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async -> Set<UUID>? {
         let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
-        guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
+        // Every version ends the scope of these writes with the memory's ID.
+        guard let memoryID = UUID(uuidString: String(operation.idempotencyScope.suffix(36))),
               let removed = try? await refresh.removedPhotoIDs(owner, in: context.pendingOperationStore) else {
             return nil
         }
         if (try? await isDeleted(memoryID, owner: owner, context: context)) == true { return [] }
+        guard !removed.isEmpty || !operation.holdsRemovalsBack else { return nil }
         return Set(MemoryQueuedUploads.uploads(in: operation, without: removed).flatMap(\.assetIDs))
     }
 }
