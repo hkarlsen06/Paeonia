@@ -162,6 +162,8 @@ Decided on 29 December 2026: it waits until after 1.2.0. When the phone has no r
 
 Found on 30 December 2026 by reading, not tried. During a Paeonia call the camera says that the video gets no sound. If iOS refuses the microphone for another reason, such as an ordinary phone call, the video is just as silent and nothing says so (`record` in `StoryCamera.swift`). First find out whether iOS does refuse it then.
 
+The editor also shows the button that turns a video's sound off when the video has no sound. 1.1 does the same (`StoryEditorModeControls.swift`).
+
 ## Small leftovers on the pages
 
 Found on 29 December 2026 while going through every page. All but the first are cosmetic, and 1.1 has most of them.
