@@ -171,6 +171,7 @@ Found on 29 December 2026 while going through every page. All but the first are 
 - A partner without a name is "Partner" on Us ("Partner svarte på …") and "Partneren din" in Chats. 14 places share the word.
 - In a small iPad window, the window's own buttons cover the start of "Sjekk sammen" and part of the icon in the notices. Other bars step aside with `containerCornerOffset`.
 - At the largest text size with extra controls on, on a 375 point wide iPhone, the map button covers the end of "For 24 min siden" on Us.
+- At the largest text size, the word under a small call ("Samtalen") is taller than its capsule (`PresencePlacePill.swift`). Seen on 30 December 2026. The code is the same in 1.1.
 - A streak that can't come back says "Fristen har gått ut" twice.
 - VoiceOver reads the partner's weather and battery with "og" twice, and the "Ikke nå" buttons in Games don't say which game they belong to.
 - The app writes "Us → You" in some texts and "Us › You" in others.
