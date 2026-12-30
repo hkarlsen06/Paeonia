@@ -64,6 +64,7 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 - An edit or a note on a memory both have can stay unsent. It takes one try that failed, and then 29 days without the app open or without a subscription. The person sees their change on their own phone, their partner keeps seeing the old text, and the only sign is a line under "Ubekreftede endringer". New memories and added photos do go, because the server takes each ID only once. An edit has no such protection, and after 30 days the server can't say whether the first try arrived. Sending it again could put an old text over what the person or their partner wrote since.
 - When the server already has a memory that the person deletes, a comment, a title or a note that still waits on it goes out just before the deletion. The partner can see it for a moment.
 - When both phones made the memory of the same call, the partner's photos can go with a deletion. Both phones give that memory the same ID, so the person may not know that the partner's photos are in it.
+- If the person deletes a memory just as it finishes joining the partner's, with the delete question open at that moment, their photos come off the partner's memory. Comments that have moved stay there and still go out (`takeTheirPart` in `MemoriesViewModel+VisitJoin.swift`).
 - The Look back card on Us comes straight from the server, so it can briefly show a memory whose deletion still waits to be sent.
 
 ## Small leftovers in chats
