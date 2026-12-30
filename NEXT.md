@@ -68,13 +68,13 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 
 ## Small leftovers in chats
 
-- A message that the person deletes after the phone has tried to send it can still go out first, and then its deletion. The partner sees that a message was deleted. A try can arrive late, so the phone can't just skip the message. A message with a photo, a video or a voice recording goes out this way only if everything in it was uploaded. The fix is the one for memories: the server remembers the deletion of a message it doesn't have, and refuses the message when it comes.
-- A message written right after the first one in a new chat counts as tried when the phone reached the server but the first one failed there. Deleting it then works as above, although nothing of it was sent.
-- The first message in a new chat can't be deleted while another message waits behind it, because the first one creates the chat. The app says "Sendes fortsatt. Prøv å slette igjen når den er sendt.", and the partner gets the message. It takes two messages written without a connection in a chat nobody has written in. 1.1 does the same (`otherMessagesWaitForThread` in `ThreadChatService+Deleting.swift`). The next message could create the chat instead.
+- The first message in a new chat can't be deleted while another message waits behind it, because the first one creates the chat. The app says "Sendes fortsatt. Prøv å slette igjen når den er sendt.", and the partner gets the message. It takes two messages written without a connection in a chat nobody has written in. 1.1 does the same (`otherMessagesWaitForThread` in `ThreadChatService+Deleting.swift`). The queue can now let the next message create the chat (`handOnTheChat` in `ThreadChatWithdrawal.swift`), but only when the first one has been tried. If deleting one that hasn't been tried did the same, the app wouldn't have to refuse.
 
-## A small leftover in stories
+## Small leftovers in stories
 
 Found on 28 December 2026 by reading, never seen. A story the person deletes just as it finishes posting can stay with the partner while the person no longer sees it. It takes three things within a few seconds: the post succeeds before the deletion is noted, the deletion sent straight afterwards fails, and the subscription ends before that try is over (`deleteIfPosted` in `StoriesViewModel.swift`, `forgetTakenBack` in `PostStoryPendingOperationHandler.swift`). The phone could look for marks without a waiting post when it opens, and delete those stories.
+
+Found on 30 December 2026 by reading, never seen. A story the person deletes after a try that got no answer can still reach the partner, if that try is so late that it gets to the server after the deletion. The deletion has an ID of its own, so it doesn't stop the late try, but it would if it used up the story's operation ID first, the way a chat message does (`deleteTakenBack` in `PostStoryPendingOperationHandler.swift`, `ThreadChatWithdrawal.swift`).
 
 ## An old story that was never sent
 
