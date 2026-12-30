@@ -172,6 +172,7 @@ Found on 29 December 2026 while going through every page. All but the first are 
 - In a small iPad window, the window's own buttons cover the start of "Sjekk sammen" and part of the icon in the notices. Other bars step aside with `containerCornerOffset`.
 - At the largest text size with extra controls on, on a 375 point wide iPhone, the map button covers the end of "For 24 min siden" on Us.
 - At the largest text size, the word under a small call ("Samtalen") is taller than its capsule (`PresencePlacePill.swift`). Seen on 30 December 2026. The code is the same in 1.1.
+- In a call, VoiceOver may miss most of the page. Seen once on 30 December 2026, on the DevPhone at the largest text size, after the call's small window had been outside the app: a tool that reads what VoiceOver gets found 6 elements until the call ended. A new call gave 34. The cause isn't known, and VoiceOver itself wasn't on. Try it with VoiceOver, and look at `accessibilityViewIsModal` in `CallOverlayWindow.swift`, which is as in 1.1.
 - A streak that can't come back says "Fristen har gått ut" twice.
 - VoiceOver reads the partner's weather and battery with "og" twice, and the "Ikke nå" buttons in Games don't say which game they belong to.
 - The app writes "Us → You" in some texts and "Us › You" in others.
