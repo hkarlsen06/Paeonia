@@ -40,7 +40,8 @@ const supportReport = (kind: string) => kind === "send_problem_report" || kind =
  * The app relies on an ID being taken once, whatever the kind. When a person takes back a message that
  * an earlier try may have sent, it deletes the message under the send's own operation ID. Then a try that
  * arrives late is refused with `23505`, and the same answer to the deletion says that the message got here
- * (`ThreadChatWithdrawal.swift`). Keep both the code and the message.
+ * (`ThreadChatWithdrawal.swift`). A new memory that the person deletes uses up its ID the same way, with the
+ * deletion of a message that doesn't exist (`MemoryGateway.useUp`). Keep both the code and the message.
  */
 export async function runClientOperation<T>(
   ctx: WriterCtx,

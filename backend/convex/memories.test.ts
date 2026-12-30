@@ -759,6 +759,44 @@ describe("hide_memory", () => {
     expect(assets.filter(asset => asset.storage_delete_status === "pending")).toHaveLength(281);
   });
 
+  /** The app deletes a chat message that never was, named after the operation (`MemoryGateway.useUp`). */
+  describe("after the app used up the operation ID of a memory it tried to send", () => {
+    const taken = { code: "23505", message: "client operation replay hash mismatch" };
+
+    async function tryMemory(withPhoto: boolean) {
+      const t = newTest();
+      const couple = await newCouple(t);
+      const media = withPhoto ? [(await uploadAsset(t, couple.first, photo(couple.coupleId))).assetId] : [];
+      const operation = op();
+      const memory = newMemory(couple.first, { ...operation, p_media_asset_ids: media });
+      const useUp = () =>
+        couple.first.as.mutation(api.threads.delete_thread_message, { ...operation, p_message_id: operation.p_client_operation_id });
+      return { t, couple, ...memory, useUp };
+    }
+
+    test.each([false, true])("a memory that arrives after it makes nothing (with a photo: %s)", async (withPhoto) => {
+      const { t, memoryId, call, useUp } = await tryMemory(withPhoto);
+      await useUp();
+      // The answer can get lost, and then the phone asks again.
+      await useUp();
+      expect(await failure(call())).toEqual(taken);
+      expect(await memoryRow(t, memoryId)).toBeNull();
+      expect(await outbox(t)).toEqual([]);
+    });
+
+    test.each([false, true])("it says that the memory is there, and leaves it to the real deletion (with a photo: %s)", async (withPhoto) => {
+      const { t, couple, memoryId, call, useUp } = await tryMemory(withPhoto);
+      await call();
+      for (let ask = 0; ask < 2; ask++) expect(await failure(useUp())).toEqual(taken);
+      expect(await memoryRow(t, memoryId)).toMatchObject({ title: "Beach weekend" });
+
+      await couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+      // The replay of the first try does not bring it back.
+      await call();
+      expect(await memoryRow(t, memoryId)).toMatchObject({ deleted_at: expect.any(String) });
+    });
+  });
+
   test("a stale revision is a conflict", async () => {
     const t = newTest();
     const couple = await newCouple(t);
