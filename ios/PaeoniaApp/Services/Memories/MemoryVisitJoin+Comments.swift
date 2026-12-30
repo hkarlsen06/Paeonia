@@ -4,17 +4,35 @@ extension MemoryPendingOperationRefresh {
     /// Comments the person wrote in the waiting memory's chat go to the joined memory's chat as
     /// theirs, with the same text, photos, voice and time. The server never had the waiting memory,
     /// so it would refuse them there. It adds them to the joined memory's chat if it has one.
+    ///
+    /// A comment that the person took back stays behind. Its deletion knows it by its own operation, and ends it
+    /// there. When it was the one to make the chat, the next one that moves does that.
     nonisolated static func moveComments(
         from waitingID: UUID,
         to joinedID: UUID,
         owner: UUID,
         pendingStore: any PendingSyncOperationPersisting
     ) async throws {
+        let takenBack = try await pendingStore.deletionsOfSends(ownerUserID: owner)
+        var lacksItsFirst = false
         for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
             for comment in try await pendingStore.inFlightOperations(ownerUserID: owner, kind: kind) {
                 guard let data = comment.requestData,
-                      let moved = try movedComment(data, kind: kind, from: waitingID, to: joinedID)
+                      var moved = try movedComment(data, kind: kind, from: waitingID, to: joinedID)
                 else { continue }
+                guard takenBack[comment.operation.id] == nil else {
+                    lacksItsFirst = lacksItsFirst || kind == .createChatThreadWithMessage
+                    continue
+                }
+                var kind = kind
+                if kind == .createChatThreadWithMessage {
+                    lacksItsFirst = false
+                } else if lacksItsFirst,
+                          let message = try? JSONDecoder().decode(SendChatMessagePayload.self, from: moved),
+                          let first = CreateChatThreadPayload(startingWith: message) {
+                    (kind, moved) = (.createChatThreadWithMessage, try JSONEncoder().encode(first))
+                    lacksItsFirst = false
+                }
                 try await pendingStore.enqueue(PendingSyncOperationRequest(
                     ownerUserID: owner,
                     operation: movedOperation(comment.operation, to: joinedID),

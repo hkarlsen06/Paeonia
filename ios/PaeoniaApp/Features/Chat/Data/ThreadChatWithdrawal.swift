@@ -113,7 +113,7 @@ extension PendingSyncOperationHandling {
     }
 }
 
-private nonisolated extension CreateChatThreadPayload {
+nonisolated extension CreateChatThreadPayload {
     /// Nil for a message that knows its chat, or that replies to a message in it.
     init?(startingWith message: SendChatMessagePayload) {
         guard message.threadID == nil, message.replyTo?.messageID == nil else { return nil }

@@ -35,6 +35,67 @@ extension MemoryVisitJoinTests {
         #expect(firstAt < laterAt)
     }
 
+    /// The person took the first comment back after the phone had tried to send it, as 1.1 did while its memory
+    /// waited. The deletion knows it by its own operation, so a copy under a new one would go out. The next comment
+    /// makes the chat in its place.
+    @Test func aCommentThatWasTakenBackStaysBehind() async throws {
+        let phone = try await phoneWithWaitingMemory()
+        let takenBack = try await queueComment(
+            CreateChatThreadPayload(subject: .memory(waitingID), coupleID: coupleID, body: "Never mind"),
+            .createChatThreadWithMessage, on: phone
+        )
+        for body in ["Miss you already", "Same flight next time?"] {
+            try await queueComment(
+                SendChatMessagePayload(subject: .memory(waitingID), coupleID: coupleID, threadID: nil, body: body),
+                .sendThreadMessage, on: phone
+            )
+        }
+        try await phone.pending.markRetryableFailure(
+            clientOperationID: takenBack.id, failure: PendingSyncFailure(kind: .other, description: "Refused"),
+            nextRetryAt: .now.addingTimeInterval(60), at: .now
+        )
+        try await queueComment(
+            DeleteChatMessagePayload(subjectID: waitingID, target: .sentBy(operationID: takenBack.id)),
+            .deleteThreadMessage, on: phone
+        )
+        let create = try #require(try await phone.queued(.createMemory).first)
+
+        _ = try await phone.createHandler.send(create, context: phone.context)
+
+        let creates = try await phone.queued(.createChatThreadWithMessage)
+        let kept = try creates.map {
+            try JSONDecoder().decode(CreateChatThreadPayload.self, from: $0.requestData ?? Data())
+        }
+        #expect(kept.map(\.body) == ["Never mind", "Miss you already"])
+        #expect(kept.map(\.subject) == [.memory(waitingID), .memory(joinedID)])
+        #expect(creates.first?.operation.id == takenBack.id)
+        let later = try await phone.queued(.sendThreadMessage).map {
+            try JSONDecoder().decode(SendChatMessagePayload.self, from: $0.requestData ?? Data())
+        }
+        #expect(later.map(\.body) == ["Same flight next time?"])
+        #expect(later.map(\.subject) == [.memory(joinedID)])
+
+        try await phone.pending.markSucceeded(clientOperationID: create.operation.id, at: .now)
+        let chat = ChatTestGateway(threadID: UUID(), messageID: UUID())
+        let cache = FileThreadChatCache(directoryURL: .temporaryDirectory.appending(path: UUID().uuidString))
+        for _ in 0 ..< 2 {
+            try await PendingSyncOperationDrainStream(
+                handlers: [
+                    CreateChatThreadOperationHandler(gateway: chat, cache: cache),
+                    SendChatMessageOperationHandler(gateway: chat, cache: cache),
+                    DeleteChatMessageOperationHandler(gateway: chat, cache: cache)
+                ],
+                beginBackgroundTime: { {} }, reloadWidgets: { _ in }
+            ).push(context: phone.context)
+        }
+        #expect(await chat.deletedMessageIDs == [takenBack.id, takenBack.id])
+        #expect(await chat.createCallCount == 1)
+        #expect(await chat.sendCallCount == 1)
+        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage, .deleteThreadMessage] {
+            #expect(try await phone.queued(kind).isEmpty)
+        }
+    }
+
     /// The server put the photo into the partner's memory, and the phone never heard. Then the person took
     /// it out, alone or for another one. Only the same request again tells the phone which memory that is.
     @Test(arguments: [nil, "Rain"], [false, true])
@@ -114,15 +175,18 @@ extension MemoryVisitJoinTests {
         #expect(try await phone.store.load(ownerUserID: me, memoryID: waitingID) != nil)
     }
 
+    @discardableResult
     private func queueComment(
         _ payload: some Encodable,
         _ kind: SyncPendingOperationKind,
         on phone: Phone
-    ) async throws {
+    ) async throws -> SyncClientOperation {
+        let operation = phone.nextOperation()
         try await phone.pending.enqueue(PendingSyncOperationRequest(
-            ownerUserID: me, operation: phone.nextOperation(), operationKind: kind,
+            ownerUserID: me, operation: operation, operationKind: kind,
             idempotencyScope: "thread-chat:\(waitingID.uuidString.lowercased())",
             requestData: try JSONEncoder().encode(payload)
         ))
+        return operation
     }
 }
