@@ -67,6 +67,10 @@ actor SimPendingStore: PendingSyncOperationPersisting {
         try await base.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
     }
 
+    func current(_ operation: PendingSyncOperationSnapshot) async throws -> PendingSyncOperationSnapshot? {
+        try await base.current(operation)
+    }
+
     func markSending(clientOperationID: UUID, at date: Date) async throws {
         try await base.markSending(clientOperationID: clientOperationID, at: date)
     }
