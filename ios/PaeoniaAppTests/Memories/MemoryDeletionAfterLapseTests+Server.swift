@@ -33,7 +33,16 @@ actor MemoryKeepingServer: MemoryGateway {
     private(set) var deletions = 0
     /// Every request.
     private(set) var requests = 0
+    /// Every new memory that left the phone, whatever became of it.
+    private(set) var creates = 0
     private var receipts: [UUID: UUID] = [:]
+    /// The operation IDs of new memories that the phone took back.
+    private var usedUp: Set<UUID> = []
+    private var losesCreates = false
+    private var useUpFailure: (any Error)?
+    private var duringUpload: (@Sendable () async -> Void)?
+    /// New memories that the phone gave up on and the network still has.
+    private var onTheirWay: [@Sendable (isolated MemoryKeepingServer) throws -> Void] = []
     private var daysPassed = 0
     private var failure: (any Error)?
     private var losesAnswers = false
@@ -47,6 +56,23 @@ actor MemoryKeepingServer: MemoryGateway {
 
     func fail(_ error: (any Error)?) { failure = error }
     func loseAnswers(_ loses: Bool) { losesAnswers = loses }
+
+    /// The files arrive. The phone hears nothing about the memory, and it gets here with `deliverLateCreates`.
+    func loseCreates(_ loses: Bool) { losesCreates = loses }
+
+    /// Runs while the next file is on its way.
+    func duringNextUpload(_ action: @escaping @Sendable () async -> Void) { duringUpload = action }
+
+    func failUseUp(_ error: (any Error)?) { useUpFailure = error }
+
+    func dropLateCreates() { onTheirWay = [] }
+
+    func deliverLateCreates() {
+        let late = onTheirWay
+        onTheirWay = []
+        for create in late { try? create(self) }
+    }
+
     func pay(_ pays: Bool) { isPaid = pays }
     func takeNotes(_ takes: Bool) { takesNotes = takes }
     /// Convex answers without a code when a function fails by itself.
@@ -59,7 +85,7 @@ actor MemoryKeepingServer: MemoryGateway {
         let time = Double(days) * 86_400
         for id in memories.keys { memories[id]?.note?.updatedAt.addTimeInterval(-time) }
         daysPassed += days
-        if daysPassed >= 30 { receipts = [:] }
+        if daysPassed >= 30 { (receipts, usedUp) = ([:], []) }
     }
 
     /// The partner made a memory of the same visit first.
@@ -91,6 +117,7 @@ actor MemoryKeepingServer: MemoryGateway {
     private func once(_ operation: SyncClientOperation, _ work: () throws -> UUID) throws -> UUID {
         requests += 1
         if let failure { throw failure }
+        guard !usedUp.contains(operation.id) else { throw PaeoniaConvexError.operationTaken }
         if let answer = receipts[operation.id] { return answer }
         let answer = try work()
         receipts[operation.id] = answer
@@ -115,7 +142,24 @@ actor MemoryKeepingServer: MemoryGateway {
         return memory.id
     }
 
+    func useUp(_ create: SyncClientOperation) throws {
+        requests += 1
+        if let failure = failure ?? useUpFailure { throw failure }
+        guard receipts[create.id] == nil else { throw PaeoniaConvexError.operationTaken }
+        usedUp.insert(create.id)
+        if losesAnswers { throw URLError(.networkConnectionLost) }
+    }
+
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
+        creates += 1
+        if losesCreates {
+            onTheirWay.append { server in _ = try server.make(payload, operation) }
+            throw URLError(.networkConnectionLost)
+        }
+        return try make(payload, operation)
+    }
+
+    private func make(_ payload: CreateMemoryOperationPayload, _ operation: SyncClientOperation) throws -> UUID {
         try once(operation) {
             guard isPaid else { throw Self.refusal("active entitled couple access is required") }
             let photos = Dictionary(uniqueKeysWithValues: payload.optimisticMedia.map {
@@ -277,21 +321,15 @@ extension MemoryKeepingServer: MemoryMediaUploading {
     func uploadMedia(
         _ media: MemoryUploadMedia, memoryMediaID: UUID, coupleID _: UUID,
         reserveOperation: SyncClientOperation, finalizeOperation _: SyncClientOperation
-    ) throws -> MemoryMediaUploadResult {
+    ) async throws -> MemoryMediaUploadResult {
         requests += 1
+        let action = duringUpload
+        duringUpload = nil
+        await action?()
         if let failure { throw failure }
         guard isPaid else { throw Self.refusal("active entitled couple access is required") }
         let asset = media.mediaAssetID ?? reserveOperation.id
         guard !cleared.contains(asset) else { throw MemoryRefusalTests.uploadGone }
         return MemoryMediaUploadResult(memoryMediaID: memoryMediaID, mediaAssetID: asset)
-    }
-
-    func hasArrived(
-        _ media: MemoryUploadMedia, memoryMediaID _: UUID, coupleID _: UUID, reserveOperation: SyncClientOperation
-    ) throws -> Bool {
-        requests += 1
-        if let failure { throw failure }
-        guard !cleared.contains(media.mediaAssetID ?? reserveOperation.id) else { throw MemoryRefusalTests.uploadGone }
-        return true
     }
 }

@@ -15,7 +15,7 @@ import Foundation
 nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .createMemory
 
-    private let gateway: any MemoryGateway
+    let gateway: any MemoryGateway
     let memoryStore: any MemoryRecordPersisting
     private let uploader: (any MemoryMediaUploading)?
     let imageCache: any MemoryMediaImageCacheWriting
@@ -82,13 +82,11 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
     private func sendFiles(
         of memory: CreateMemoryOperationPayload, _ operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> Bool {
-        let refresh = MemoryPendingOperationRefresh.self
-        let removed = try await refresh.removedPhotoIDs(operation.ownerUserID, in: context.pendingOperationStore)
-        if try await discardsDeleted(
-            memory.memoryID, needing: memory.without(removed).uploads, with: uploader, operation, context: context
-        ) { return false }
-        try await refresh.send(memory.uploads, with: uploader, for: operation, context: context)
-        return try await !discardsDeletedInFirstTry(memory.memoryID, operation, context: context)
+        if try await discardsDeleted(memory.memoryID, operation, context: context) { return false }
+        try await MemoryPendingOperationRefresh.send(
+            memory.uploads, with: uploader, for: operation, context: context
+        )
+        return try await !discardsDeleted(memory.memoryID, operation, context: context)
     }
 
     /// Whether the refused memory goes again under a new ID, with new uploads or with what the person added

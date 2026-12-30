@@ -149,6 +149,15 @@ actor VisitJoinServer: MemoryGateway {
         return nil
     }
 
+    func receipt(for operation: SyncClientOperation) -> OperationAcknowledgment {
+        let isTaken = joinedCreates[operation.id] != nil
+        return OperationAcknowledgment(committed: isTaken, memoryID: isTaken ? joinedID : nil)
+    }
+
+    func useUp(_ create: SyncClientOperation) throws {
+        guard joinedCreates[create.id] == nil else { throw PaeoniaConvexError.operationTaken }
+    }
+
     func setMemoryPlace(
         _ payload: SetMemoryPlaceOperationPayload,
         operation: SyncClientOperation

@@ -219,6 +219,8 @@ actor RefusingMemoryServer: MemoryGateway {
     private var isAway = false
     /// What the server took under each operation ID.
     private var taken: [UUID: Data] = [:]
+    /// The memory that each new one's operation made.
+    private var made: [UUID: UUID] = [:]
     /// Every photo a memory ever had, by its memory media id. The partner may have seen it.
     private(set) var everShown: Set<UUID> = []
     private(set) var memories: [UUID: MemoryRemoteRow] = [:]
@@ -304,6 +306,16 @@ actor RefusingMemoryServer: MemoryGateway {
         return memories[id]
     }
 
+    func receipt(for operation: SyncClientOperation) -> OperationAcknowledgment {
+        OperationAcknowledgment(committed: made[operation.id] != nil, memoryID: made[operation.id])
+    }
+
+    func useUp(_ create: SyncClientOperation) throws {
+        if let refusal { throw refusal }
+        guard made[create.id] == nil else { throw PaeoniaConvexError.operationTaken }
+        taken[create.id] = Data()
+    }
+
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
         creates.append(Create(operationID: operation.id, payload: payload))
         _ = try encryption.sealText(payload.title, for: ContentBinding(
@@ -321,6 +333,7 @@ actor RefusingMemoryServer: MemoryGateway {
             }
             add(payload.optimisticMedia, to: payload.memoryID)
             keep(payload.memoryID, title: payload.title, media: payload.optimisticMedia.map(\.memoryMediaID))
+            made[operation.id] = payload.memoryID
         }
         return payload.memoryID
     }

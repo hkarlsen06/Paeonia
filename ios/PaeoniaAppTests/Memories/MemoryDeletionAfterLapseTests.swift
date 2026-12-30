@@ -421,6 +421,12 @@ struct DeletingPhone {
                     gateway: server, memoryStore: records, uploader: server, imageCache: images, encryption: encryption
                 ),
                 RemoveMemoryMediaPendingOperationHandler(gateway: server, memoryStore: records),
+                CreateChatThreadOperationHandler(
+                    gateway: phone.chat, cache: FileThreadChatCache(directoryURL: phone.folder)
+                ),
+                SendChatMessageOperationHandler(
+                    gateway: phone.chat, cache: FileThreadChatCache(directoryURL: phone.folder)
+                ),
             ],
             access: PendingSyncAccess { try encryption.requireIdentity() },
             receiptLookup: { [server] operation, _, _ in try await server.receipt(for: operation) },

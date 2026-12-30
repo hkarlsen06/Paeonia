@@ -530,7 +530,11 @@ private struct SendingPhone {
     }
 
     func push(_ reason: SyncRequestReason = .localChange) async throws {
-        try await signedIn { try await app.drain(reason, media: uploads, transfers: transfers) }
+        try await signedIn {
+            try await app.drain(reason, receipts: { [server] operation, _, _ in
+                await server.receipt(for: operation)
+            }, media: uploads, transfers: transfers)
+        }
     }
 
     func saveMemory(photos: Int = 0, video: PreparedVideo? = nil) async throws -> UUID {

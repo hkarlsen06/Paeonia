@@ -66,33 +66,37 @@ nonisolated extension CreateMemoryPendingOperationHandler {
         return try await discard(memoryID, operation, context: context)
     }
 
-    /// Whether the deleted memory is gone after a try that went wrong. A memory goes to the server when all of its
-    /// files are there, in every version of the app. So while one is missing, the server can't have the memory.
-    /// A file that the server had and deleted says nothing: the person can have taken the photo out of the memory on
-    /// their iPad, or nothing used it for a week. The answers after a change of keys say nothing either. Then the
-    /// deletion goes to the server, which knows.
+    /// Whether the memory is over because the person deleted it, also while its files went up. Once a try may have
+    /// reached the server, the memory first uses up its operation ID, like a message does (`ThreadChatWithdrawal`):
+    /// - The server never had it. Now it refuses the ID, so a try that arrives late makes nothing, and nothing of the
+    ///   memory goes there. The server clears the files that did, because nothing uses them.
+    /// - The server has it, and refuses the ID here. The receipt says where the photos are, and the deletion that
+    ///   waits in the queue takes the memory away.
     func discardsDeleted(
-        _ memoryID: UUID, needing uploads: [MemoryQueuedUpload], with uploader: (any MemoryMediaUploading)?,
-        _ operation: PendingSyncOperationSnapshot, context: SyncContext
-    ) async throws -> Bool {
-        guard try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else { return false }
-        do {
-            guard try await !MemoryQueuedUploads.haveArrived(uploads, with: uploader) else { return false }
-        } catch where MemoryRefusal(error) == .upload || error is RotationRequired
-            || MemoryPendingOperationRefresh.isReplayOfRebasedWrite(error) {
-            throw DeliveryUnconfirmed()
-        }
-        return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
-    }
-
-    /// Whether the memory is gone because the person deleted it while its files went up. After an earlier try the
-    /// partner can have it, and then it goes with its deletion behind it.
-    func discardsDeletedInFirstTry(
         _ memoryID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> Bool {
-        guard operation.isUntried,
-              try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else { return false }
-        return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
+        let (refresh, store) = (MemoryPendingOperationRefresh.self, context.pendingOperationStore)
+        let deletions = try await refresh.unfinished(.hideMemory, owner: operation.ownerUserID, in: store)
+            .filter { $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID }
+        guard !deletions.isEmpty else { return false }
+        guard !operation.isUntried else {
+            return try await discard(memoryID, operation, context: context, isKnownUnsent: true)
+        }
+        // The server remembers an ID for 30 days. After that the deletion asks it about the memory itself.
+        guard !operation.operation.outsideReceiptWindow else { throw DeliveryUnconfirmed() }
+        var taken: PaeoniaConvexError?
+        do {
+            try await gateway.useUp(operation.operation)
+        } catch let error as PaeoniaConvexError where error == .operationTaken {
+            taken = error
+        }
+        // Builds up to 1.1 let the deletion fail while its memory was in line.
+        for deletion in deletions { try await store.endRetryDelay(clientOperationID: deletion.operation.id) }
+        if let taken { throw EarlierRequestTaken(mismatch: taken) }
+        guard try await discard(memoryID, operation, context: context, isKnownUnsent: true) else {
+            throw DeliveryUnconfirmed()
+        }
+        return true
     }
 
     private func discard(
@@ -108,15 +112,13 @@ nonisolated extension CreateMemoryPendingOperationHandler {
 }
 
 nonisolated extension HideMemoryPendingOperationHandler {
-    /// The server has nothing to delete before the memory has gone, or this phone knows that it never will. So the
-    /// memory gets its turn now, whatever delay an earlier failure gave it, and its files stop at once.
+    /// The server has nothing to delete before this phone knows whether the memory got there. So the memory gets its
+    /// turn now, whatever an earlier failure said, and its files stop at once.
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
         let (refresh, store) = (MemoryPendingOperationRefresh.self, context.pendingOperationStore)
         guard let memoryID = operation.requestData.flatMap(refresh.memoryID(in:)),
               let create = try await store.inFlightOperations(ownerUserID: operation.ownerUserID, kind: .createMemory)
-                  .first(where: {
-                      $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID && $0.goes(before: operation)
-                  }) else { return false }
+                  .first(where: { $0.requestData.flatMap(refresh.memoryID(in:)) == memoryID }) else { return false }
         if let last = create.lastAttemptAt, last < operation.operation.localCreatedAt {
             try await store.endRetryDelay(clientOperationID: create.operation.id)
         }

@@ -52,6 +52,10 @@ struct MemoryJoinedPhotoTests {
         #expect(await phone.uploads.tried.count >= 4)
     }
 
+    private var receipts: OperationReceiptLookup {
+        { [server] operation, _, _ in await server.receipt(for: operation) }
+    }
+
     private func meet(_ trouble: Trouble) async throws {
         switch trouble {
         case .nothing:
@@ -89,8 +93,11 @@ struct MemoryJoinedPhotoTests {
         await server.refuseAttach(nil)
     }
 
+    /// What the run queues before that carries the couple it is for, like the app's own runs do.
     private func quit(during store: HookedPendingStore) async throws {
-        await #expect(throws: CancellationError.self) { try await phone.drain(through: store, to: server) }
+        await #expect(throws: CancellationError.self) {
+            try await phone.drain(through: store, to: server, receipts: receipts)
+        }
         await phone.model.load()
         try await phone.queue.resetInFlight(ownerUserID: phone.owner)
     }
@@ -207,21 +214,25 @@ struct MemoryJoinedPhotoTests {
         try await expect([photos[0]], ever: photos, from: memoryID)
     }
 
-    /// Deleting the waiting memory after the app quit takes back the photos the join had already moved.
+    /// Deleting the waiting memory after the app quit takes back the photos and the note the join had already moved.
     @Test func deletingTheWaitingMemoryAfterQuittingSendsNoPhoto() async throws {
-        let memoryID = try await phone.saveMemory(photos: 1, of: visitID)
-        #expect(await phone.addPhoto(to: memoryID))
-        let photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
-        try await quit(during: HookedPendingStore(phone.queue) { throw CancellationError() })
+        // The app's own writes carry the couple they are for, and a run that asks for receipts sends no others.
+        try await PaeoniaEncryption.$pendingIdentity.withValue(phone.encryption.requireIdentity()) {
+            let memoryID = try await phone.saveMemory(photos: 1, of: visitID)
+            #expect(await phone.addPhoto(to: memoryID))
+            let photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+            try await quit(during: HookedPendingStore(phone.queue) { throw CancellationError() })
 
-        await phone.model.deleteMemory(try #require(phone.model.record(for: memoryID)))
-        for _ in 0 ..< 3 { try await phone.drain(.manualRefresh, to: server) }
+            await phone.model.deleteMemory(try #require(phone.model.record(for: memoryID)))
+            for _ in 0 ..< 3 { try await phone.drain(.manualRefresh, to: server, receipts: receipts) }
 
-        #expect(await server.everAdded == [photos[0]])
-        #expect(await server.visiblePhotos(of: phone.owner).isEmpty)
-        #expect(await server.visiblePhotos(of: partner) == [partnerPhoto])
-        #expect(await !phone.uploads.tried.contains(photos[1]))
-        #expect(try await phone.isIdle())
+            #expect(await server.everAdded == [photos[0]])
+            #expect(await server.visiblePhotos(of: phone.owner).isEmpty)
+            #expect(await server.notes[phone.owner] == nil)
+            #expect(await server.visiblePhotos(of: partner) == [partnerPhoto])
+            #expect(await !phone.uploads.tried.contains(photos[1]))
+            #expect(try await phone.isIdle())
+        }
     }
 
     /// Up to 1.1 the app queued the photo again without its picture. If it quit there and was updated, the

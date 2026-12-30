@@ -343,6 +343,8 @@ private actor SealedMemoryServer: MemoryGateway {
         throw Unused()
     }
 
+    func useUp(_: SyncClientOperation) throws { throw Unused() }
+
     func setMemoryPlace(
         _: SetMemoryPlaceOperationPayload, operation _: SyncClientOperation
     ) throws -> MemoryRevisionResponse? { throw Unused() }

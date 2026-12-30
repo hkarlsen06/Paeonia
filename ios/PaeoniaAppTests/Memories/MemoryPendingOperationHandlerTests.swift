@@ -562,6 +562,8 @@ actor ScriptedMemoryGateway: MemoryGateway {
         return payload.memoryID
     }
 
+    func useUp(_: SyncClientOperation) {}
+
     func updateMemory(
         _ payload: UpdateMemoryOperationPayload,
         operation: SyncClientOperation

@@ -35,6 +35,9 @@ protocol MemoryGateway: Actor {
         _ payload: RemoveMemoryMediaOperationPayload,
         operation: SyncClientOperation
     ) async throws -> UUID
+    /// Uses up the ID of a new memory's operation without making the memory, so a try that arrives late is refused.
+    /// Throws `PaeoniaConvexError.operationTaken` when the memory got there first.
+    func useUp(_ create: SyncClientOperation) async throws
 }
 
 actor LiveMemoryGateway: MemoryGateway {
@@ -53,6 +56,16 @@ actor LiveMemoryGateway: MemoryGateway {
         )
         guard row == nil || row?.memoryID == id else { throw ContentProtectionError.wrongContext }
         return row
+    }
+
+    /// The server takes an operation ID once, whatever the kind. It refuses to delete a memory that it doesn't have,
+    /// and then the ID stays free. Deleting a chat message that never was changes nothing, and takes the ID.
+    func useUp(_ create: SyncClientOperation) async throws {
+        try await PaeoniaSignedIn.require(isSignedIn)
+        try await client.mutation(
+            "threads:delete_thread_message",
+            args: DeleteThreadMessageRequest(messageID: create.id, operation: ClientOperationFields(create))
+        )
     }
 
     func createMemory(

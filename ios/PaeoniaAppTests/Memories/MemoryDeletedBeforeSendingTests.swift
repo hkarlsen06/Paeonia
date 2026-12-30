@@ -110,9 +110,7 @@ struct MemoryDeletedBeforeSendingTests {
         for _ in 0 ..< 2 { try await phone.drain() }
         #expect(await !phone.server.has(deleted))
         #expect(try await phone.shows(deleted) == false)
-        #expect(try await phone.queued(.hideMemory).isEmpty)
-        // Too old to ask about, so it can end under "Unconfirmed changes". It must not wait for another try.
-        #expect(try await phone.queued(.createMemory).allSatisfy { $0.status == .unconfirmed })
+        #expect(try await phone.isIdle())
     }
 
     /// The person deletes the memory while its photo goes up. The partner hears nothing about it, unless an earlier
@@ -127,7 +125,11 @@ struct MemoryDeletedBeforeSendingTests {
         }
         let memory = try #require(phone.model.record(for: memoryID))
         await phone.uploads.refuse(nil) { [phone] in await phone.model.deleteMemory(memory) }
-        for _ in 0 ..< 2 { try await phone.drain(.manualRefresh) }
+        for _ in 0 ..< 2 {
+            try await phone.drain(.manualRefresh, receipts: { [phone] operation, _, _ in
+                await phone.server.receipt(for: operation)
+            })
+        }
 
         #expect(await phone.server.everShown.isEmpty == isFirstTry)
         #expect(await phone.server.hides == (isFirstTry ? 0 : 1))
