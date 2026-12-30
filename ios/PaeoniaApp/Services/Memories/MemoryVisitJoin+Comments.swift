@@ -13,14 +13,14 @@ extension MemoryPendingOperationRefresh {
         owner: UUID,
         pendingStore: any PendingSyncOperationPersisting
     ) async throws {
-        let takenBack = try await pendingStore.deletionsOfSends(ownerUserID: owner)
         var lacksItsFirst = false
         for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
-            for comment in try await pendingStore.inFlightOperations(ownerUserID: owner, kind: kind) {
-                guard let data = comment.requestData,
+            for queued in try await pendingStore.inFlightOperations(ownerUserID: owner, kind: kind) {
+                // The person can take one back while the others move.
+                guard let comment = try await pendingStore.current(queued), let data = comment.requestData,
                       var moved = try movedComment(data, kind: kind, from: waitingID, to: joinedID)
                 else { continue }
-                guard takenBack[comment.operation.id] == nil else {
+                guard try await pendingStore.deletions(of: comment).isEmpty else {
                     lacksItsFirst = lacksItsFirst || kind == .createChatThreadWithMessage
                     continue
                 }

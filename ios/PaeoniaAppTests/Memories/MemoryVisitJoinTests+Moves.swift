@@ -96,6 +96,48 @@ extension MemoryVisitJoinTests {
         }
     }
 
+    /// The person deletes two comments while the first one moves: one that was never tried, which leaves the queue at
+    /// once, and one that was.
+    @Test func aCommentDeletedWhileTheOthersMoveStaysBehind() async throws {
+        let phone = try await phoneWithWaitingMemory()
+        var comments: [SyncClientOperation] = []
+        for body in ["Miss you already", "Never mind", "Nor this"] {
+            comments.append(try await queueComment(
+                SendChatMessagePayload(subject: .memory(waitingID), coupleID: coupleID, threadID: nil, body: body),
+                .sendThreadMessage, on: phone
+            ))
+        }
+        let (untried, tried) = (comments[1], comments[2])
+        try await phone.pending.markRetryableFailure(
+            clientOperationID: tried.id, failure: PendingSyncFailure(kind: .other, description: "Refused"),
+            nextRetryAt: nil, at: .now
+        )
+        let deletion = PendingSyncOperationRequest(
+            ownerUserID: me, operation: phone.nextOperation(), operationKind: .deleteThreadMessage,
+            idempotencyScope: "thread-message:\(tried.id.encryptionID)",
+            requestData: try JSONEncoder().encode(
+                DeleteChatMessagePayload(subjectID: waitingID, target: .sentBy(operationID: tried.id))
+            )
+        )
+        let store = HookedPendingStore(phone.pending) { [phone] in
+            #expect(try await phone.pending.discardUnsent(clientOperationID: untried.id))
+            try await phone.pending.enqueue(deletion)
+        }
+        let create = try #require(try await phone.queued(.createMemory).first)
+
+        _ = try await phone.createHandler.send(create, context: SyncContext(
+            session: SyncSession(userID: me), reason: .manualRefresh, pendingOperationStore: store
+        ))
+
+        let left = try await phone.queued(.sendThreadMessage)
+        let bodies = try left.map {
+            try JSONDecoder().decode(SendChatMessagePayload.self, from: $0.requestData ?? Data()).body
+        }
+        #expect(Set(bodies) == ["Miss you already", "Nor this"])
+        #expect(left.map(\.operation.id).contains(tried.id))
+        #expect(!left.map(\.operation.id).contains(comments[0].id))
+    }
+
     /// The server put the photo into the partner's memory, and the phone never heard. Then the person took
     /// it out, alone or for another one. Only the same request again tells the phone which memory that is.
     @Test(arguments: [nil, "Rain"], [false, true])
