@@ -40,6 +40,7 @@ actor MemoryKeepingServer: MemoryGateway {
     private var usedUp: Set<UUID> = []
     private var losesCreates = false
     private var useUpFailure: (any Error)?
+    private var hideFailure: (any Error)?
     private var duringUpload: (@Sendable () async -> Void)?
     /// New memories that the phone gave up on and the network still has.
     private var onTheirWay: [@Sendable (isolated MemoryKeepingServer) throws -> Void] = []
@@ -64,6 +65,8 @@ actor MemoryKeepingServer: MemoryGateway {
     func duringNextUpload(_ action: @escaping @Sendable () async -> Void) { duringUpload = action }
 
     func failUseUp(_ error: (any Error)?) { useUpFailure = error }
+
+    func failHide(_ error: (any Error)?) { hideFailure = error }
 
     func dropLateCreates() { onTheirWay = [] }
 
@@ -207,6 +210,7 @@ actor MemoryKeepingServer: MemoryGateway {
         _ payload: HideMemoryOperationPayload, operation: SyncClientOperation
     ) throws -> MemoryRevisionResponse? {
         deletions += 1
+        if let hideFailure { throw hideFailure }
         _ = try once(operation) {
             var memory = try writable(payload.memoryID)
             guard memory.revision == payload.expectedRevision else {

@@ -62,8 +62,38 @@ nonisolated extension CreateMemoryPendingOperationHandler {
     /// after it, or an earlier version saved it. Those sent the memory first.
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
         guard let memoryID = operation.requestData.flatMap(MemoryPendingOperationRefresh.memoryID(in:)),
-              try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else { return false }
+              try await isDeleted(memoryID, owner: operation.ownerUserID, context: context) else {
+            return try await waitsForAnotherDeletion(operation, context: context)
+        }
         return try await discard(memoryID, operation, context: context)
+    }
+
+    /// The server puts a new memory of a visit or a call into the one it has. When the person has just deleted that
+    /// one, the new one waits, or it would go with it. It goes once the server refuses the deletion, or after a day.
+    /// A memory that is deleted itself never waits here, so two can't wait for each other.
+    private func waitsForAnotherDeletion(
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> Bool {
+        let (refresh, owner) = (MemoryPendingOperationRefresh.self, operation.ownerUserID)
+        let store = context.pendingOperationStore
+        let payload = { (create: PendingSyncOperationSnapshot) in
+            create.requestData.flatMap { try? JSONDecoder().decode(CreateMemoryOperationPayload.self, from: $0) }
+        }
+        guard let new = payload(operation), new.joinedFrom == nil else { return false }
+        let creates = try await store.inFlightOperations(ownerUserID: owner, kind: .createMemory)
+        for deletion in try await store.inFlightOperations(ownerUserID: owner, kind: .hideMemory)
+        where abs(deletion.operation.localCreatedAt.timeIntervalSinceNow) < 86_400 {
+            guard let id = deletion.requestData.flatMap(refresh.memoryID(in:)) else { continue }
+            let create = creates.first { $0.requestData.flatMap(refresh.memoryID(in:)) == id }
+            let (old, known) = (create.flatMap(payload), try await memoryStore.load(ownerUserID: owner, memoryID: id))
+            guard deletion.lastFailureKind != .other, create?.lastFailureKind != .other, old?.joinedFrom == nil
+            else { continue }
+            if let visitID = new.visitID, visitID == old?.visitID ?? known?.snapshot.visitID { return true }
+            // Calls soon after each other share a memory.
+            if let callID = new.callID, old?.callID != nil || known?.snapshot.call != nil
+                || id == MemoriesViewModel.callMemoryID(callID) { return true }
+        }
+        return false
     }
 
     /// Whether the memory is over because the person deleted it, also while its files went up. Once a try may have
