@@ -848,6 +848,54 @@ describe("delete_thread_message", () => {
     expect((await row(t, messageId))!.deleted_at).toBe(first);
   });
 
+  describe("under the operation ID of a send, as the app takes back a message it tried to send", () => {
+    const taken = { code: "23505", message: "client operation replay hash mismatch" };
+    const everything = (t: TestConvex) =>
+      t.run(async (ctx) => ({
+        messages: (await ctx.db.query("thread_messages").collect()).map((message) => message.id),
+        chats: (await ctx.db.query("conversation_threads").collect()).length,
+      }));
+
+    /** A send the phone can repeat with the same request, and what the server had before it. */
+    async function trySend(t: TestConvex, isFirst: boolean) {
+      const { couple, threadId } = await sent(t);
+      const memoryId = await createMemory(t, couple);
+      const args = await sealedArgs(couple.first, isFirst ? `memory:${memoryId}` : `thread:${threadId}`, { p_body: "regret this" });
+      const send = () => isFirst
+        ? couple.first.as.mutation(api.threads.create_memory_thread_with_message, { ...args, p_memory_id: memoryId })
+        : couple.first.as.mutation(api.threads.send_thread_message, { ...args, p_thread_id: threadId });
+      // A text takes the ID of its operation.
+      const id = args.p_client_operation_id;
+      return { couple, id, send, takeBack: () => del(couple.first, id, id), before: await everything(t) };
+    }
+
+    test.each([false, true])("a send that arrives after it makes nothing (first message of a chat: %s)", async (isFirst) => {
+      const t = newTest();
+      const { send, takeBack, before } = await trySend(t, isFirst);
+      await takeBack();
+      // The answer can get lost, and then the phone asks again.
+      await takeBack();
+      expect(await failure(send())).toEqual(taken);
+      expect(await everything(t)).toEqual(before);
+      await takeBack();
+    });
+
+    test.each([false, true])("it says that the message is there, and leaves it to the real deletion (first message of a chat: %s)", async (isFirst) => {
+      const t = newTest();
+      const { couple, id, send, takeBack } = await trySend(t, isFirst);
+      expect(await send()).toMatchObject([{ message_id: id }]);
+      for (let ask = 0; ask < 2; ask++) expect(await failure(takeBack())).toEqual(taken);
+      expect(unsealed((await row(t, id))!.sealed_body)).toBe("regret this");
+
+      await del(couple.first, id);
+      expect(await row(t, id)).toMatchObject({ deleted_at: expect.any(String) });
+      expect((await row(t, id))!.sealed_body).toBeUndefined();
+      // The send's own replay does not bring it back.
+      await send();
+      expect((await row(t, id))!.sealed_body).toBeUndefined();
+    });
+  });
+
   test("only the sender can delete, and only while in the couple", async () => {
     const t = newTest();
     const { couple, messageId } = await sent(t);

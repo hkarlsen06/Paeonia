@@ -36,6 +36,11 @@ const supportReport = (kind: string) => kind === "send_problem_report" || kind =
  *
  * A new operation takes from the user's `clientOperation` bucket, because its row is kept for 30
  * days. A replay inserts nothing and costs nothing.
+ *
+ * The app relies on an ID being taken once, whatever the kind. When a person takes back a message that
+ * an earlier try may have sent, it deletes the message under the send's own operation ID. Then a try that
+ * arrives late is refused with `23505`, and the same answer to the deletion says that the message got here
+ * (`ThreadChatWithdrawal.swift`). Keep both the code and the message.
  */
 export async function runClientOperation<T>(
   ctx: WriterCtx,
