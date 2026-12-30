@@ -14,6 +14,7 @@ struct MemoryAfterDeletedOneTests {
     private let phone: DeletingPhone
     /// Both are the ID of the visit or the call.
     private let sourceID = UUID()
+    private let serverError = PaeoniaConvexError.server(code: nil, message: "Server Error")
 
     init() async throws { phone = try await DeletingPhone() }
 
@@ -50,6 +51,31 @@ struct MemoryAfterDeletedOneTests {
         #expect(try await phone.isIdle())
     }
 
+    /// The deletion goes again seconds later, and it would take the new one too.
+    @Test(arguments: Origin.allCases, Old.allCases)
+    func itOutlastsAPassingError(origin: Origin, old: Old) async throws {
+        let first = try await save(origin)
+        if old == .tried { await phone.server.loseAnswers(true) }
+        try await phone.drain()
+        await phone.server.loseAnswers(false)
+        let deleted = try await phone.delete(.memory, of: first)
+
+        await phone.server.failUseUp(serverError)
+        await phone.server.failHide(serverError)
+        let second = try await save(origin)
+        try await phone.drain()
+        #expect(await phone.server.creates == 1)
+
+        await phone.server.failUseUp(nil)
+        await phone.server.failHide(nil)
+        try await phone.drain()
+        #expect(await !phone.server.has(deleted))
+        #expect(await phone.server.has(.memory(second)))
+        #expect(await phone.server.memories[second]?.photos.count == 1)
+        #expect(try await phone.shows(.memory(second)))
+        #expect(try await phone.isIdle())
+    }
+
     enum Trouble: CaseIterable { case refused, noAnswerForADay }
 
     @Test(arguments: Origin.allCases, Trouble.allCases)
@@ -57,13 +83,12 @@ struct MemoryAfterDeletedOneTests {
         let first = try await save(origin)
         try await phone.drain()
         _ = try await phone.delete(.memory, of: first)
-        await phone.server.failHide(
-            trouble == .refused ? PaeoniaConvexError.server(code: nil, message: "Server Error") : URLError(.timedOut)
-        )
+        await phone.server.failHide(trouble == .refused ? serverError : URLError(.timedOut))
         _ = try await save(origin)
-        try await phone.drain()
-        try await phone.drain(.localChange)
-        #expect(await phone.server.creates == (trouble == .refused ? 2 : 1))
+        for tries in 1 ... 3 {
+            try await phone.drain()
+            #expect(await phone.server.creates == (trouble == .refused && tries == 3 ? 2 : 1))
+        }
 
         try phone.phone.changeQueue { write in
             if write.operationKind == .hideMemory { write.localCreatedAt.addTimeInterval(-86_400) }

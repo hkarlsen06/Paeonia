@@ -69,8 +69,9 @@ nonisolated extension CreateMemoryPendingOperationHandler {
     }
 
     /// The server puts a new memory of a visit or a call into the one it has. When the person has just deleted that
-    /// one, the new one waits, or it would go with it. It goes once the server refuses the deletion, or after a day.
-    /// A memory that is deleted itself never waits here, so two can't wait for each other.
+    /// one, the new one waits, or it would go with it. It goes when the server has refused the deletion a few times
+    /// (`goes(before:)` has the same limit), or after a day. A memory that is deleted itself never waits here, so two
+    /// can't wait for each other.
     private func waitsForAnotherDeletion(
         _ operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> Bool {
@@ -79,6 +80,9 @@ nonisolated extension CreateMemoryPendingOperationHandler {
         let payload = { (create: PendingSyncOperationSnapshot) in
             create.requestData.flatMap { try? JSONDecoder().decode(CreateMemoryOperationPayload.self, from: $0) }
         }
+        let mayNeverGo = { (write: PendingSyncOperationSnapshot?) in
+            write.map { $0.lastFailureKind == .other && $0.attemptCount >= 3 } ?? false
+        }
         guard let new = payload(operation), new.joinedFrom == nil else { return false }
         let creates = try await store.inFlightOperations(ownerUserID: owner, kind: .createMemory)
         for deletion in try await store.inFlightOperations(ownerUserID: owner, kind: .hideMemory)
@@ -86,8 +90,7 @@ nonisolated extension CreateMemoryPendingOperationHandler {
             guard let id = deletion.requestData.flatMap(refresh.memoryID(in:)) else { continue }
             let create = creates.first { $0.requestData.flatMap(refresh.memoryID(in:)) == id }
             let (old, known) = (create.flatMap(payload), try await memoryStore.load(ownerUserID: owner, memoryID: id))
-            guard deletion.lastFailureKind != .other, create?.lastFailureKind != .other, old?.joinedFrom == nil
-            else { continue }
+            guard !mayNeverGo(deletion), !mayNeverGo(create), old?.joinedFrom == nil else { continue }
             if let visitID = new.visitID, visitID == old?.visitID ?? known?.snapshot.visitID { return true }
             // Calls soon after each other share a memory.
             if let callID = new.callID, old?.callID != nil || known?.snapshot.call != nil

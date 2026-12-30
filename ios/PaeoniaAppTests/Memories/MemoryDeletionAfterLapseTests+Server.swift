@@ -16,6 +16,7 @@ actor MemoryKeepingServer: MemoryGateway {
         let author: UUID
         var title: String
         var visitID: UUID?
+        var callID: UUID?
         var revision = 1
         var isDeleted = false
         var note: Note?
@@ -171,14 +172,16 @@ actor MemoryKeepingServer: MemoryGateway {
             guard memories[payload.memoryID] == nil, everShown.isDisjoint(with: photos.keys) else {
                 throw Self.refusal("duplicate key value violates unique constraint", code: "23505")
             }
-            if let visitID = payload.visitID,
-               var joined = memories.values.first(where: { $0.visitID == visitID && !$0.isDeleted }) {
+            if let source = payload.visitID ?? payload.callID,
+               var joined = memories.values.first(where: {
+                   [$0.visitID, $0.callID].contains(source) && !$0.isDeleted
+               }) {
                 joined.photos.merge(photos) { $1 }
                 return save(joined)
             }
             let memory = Memory(
                 id: payload.memoryID, author: owner, title: payload.title, visitID: payload.visitID,
-                note: payload.noteBody.map { Note(body: $0) }, photos: photos
+                callID: payload.callID, note: payload.noteBody.map { Note(body: $0) }, photos: photos
             )
             memories[memory.id] = memory
             return save(memory)
