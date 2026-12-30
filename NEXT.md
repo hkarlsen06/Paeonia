@@ -157,10 +157,6 @@ Left: a memory saved while the card is up lands its print about half a card too 
 
 Decided on 29 December 2026: it waits until after 1.2.0. When the phone has no room left, the camera says only "Kunne ikke sende. Prøv igjen." (`camera.send.failed`). Nothing is lost or sent halfway, and the picture and the ticks stay, but trying again fails every time. It should say what to do, in the words the data export already uses: "Frigjør litt plass på enheten og prøv igjen." (`privacySafety.dataExport.diskFull`). Not tried: a recording that fills the phone while it runs.
 
-## A video taken during a call is silent, and nothing says so
-
-Found by reading on 30 December 2026. 1.1 does the same. A video taken in Kamera, for a story or for a chat while a call in Paeonia is on records without sound, so the call keeps the microphone (`StoryCamera.record`). The person finds out when they play it. When Paeonia may not use the microphone, a notice says that the video has no sound. The same kind of notice with its own words would do here.
-
 ## Small leftovers on the pages
 
 Found on 29 December 2026 while going through every page. All but the first are cosmetic, and 1.1 has most of them.

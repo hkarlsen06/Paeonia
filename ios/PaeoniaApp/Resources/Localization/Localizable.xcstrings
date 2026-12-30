@@ -64202,6 +64202,24 @@
         }
       }
     },
+    "stories.composer.silentInCall" : {
+      "comment" : "Banner in the camera when the person starts to record a video while they are in a call in Paeonia, which keeps the microphone. The video records without sound.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This video has no sound because you're on a call."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne videoen får ikke lyd fordi dere er i en samtale."
+          }
+        }
+      }
+    },
     "stories.composer.stopRecording" : {
       "comment" : "VoiceOver label of the story camera's shutter button while a video records",
       "extractionState" : "manual",

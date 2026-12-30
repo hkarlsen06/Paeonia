@@ -569,6 +569,10 @@ extension StoryComposerModel {
         shutter = .recording(since: .now, isLocked: !isHeld || locksWhenReady)
         locksWhenReady = false
         PaeoniaHaptics.selection()
+        if withSound, PaeoniaAudioSession.isCallActive {
+            // The call keeps the microphone (`StoryCamera.record`). Said each time, while there is time to stop.
+            onMessage(.info(message: String(localized: .storiesComposerSilentInCall), systemImage: "mic.slash"))
+        }
         let file = await camera.record(into: directory, withSound: withSound)
         shutter = .idle
         guard !isClosed else {
