@@ -46,6 +46,31 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
         return .succeeded
     }
 
+    /// The send ends first, whatever delay an earlier failure gave it. Waiting for it is no failure of the
+    /// deletion, which then goes in the same run.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        guard let data = operation.requestData,
+              let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data),
+              case let .sentBy(sendOperationID) = payload.target,
+              let send = try await waitingSend(sendOperationID, operation, context: context) else { return false }
+        if let last = send.lastAttemptAt, last < operation.operation.localCreatedAt {
+            try await context.pendingOperationStore.endRetryDelay(clientOperationID: sendOperationID)
+        }
+        return true
+    }
+
+    private func waitingSend(
+        _ sendOperationID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSnapshot? {
+        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
+            let waiting = try await context.pendingOperationStore.inFlightOperations(
+                ownerUserID: operation.ownerUserID, kind: kind
+            )
+            if let send = waiting.first(where: { $0.operation.id == sendOperationID }) { return send }
+        }
+        return nil
+    }
+
     /// Finds the message a tried send made. A copy in the chat cache means the server has it,
     /// whether the send's answer came back or the live query delivered the message first.
     /// Without one, a send still in the queue may yet reach the server, so this returns nil. One that is gone from
@@ -63,13 +88,7 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
         }) {
             return sent.id
         }
-        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
-            let waiting = try await context.pendingOperationStore.inFlightOperations(
-                ownerUserID: operation.ownerUserID,
-                kind: kind
-            )
-            if waiting.contains(where: { $0.operation.id == sendOperationID }) { return nil }
-        }
+        if try await waitingSend(sendOperationID, operation, context: context) != nil { return nil }
         return payload.messageID
     }
 

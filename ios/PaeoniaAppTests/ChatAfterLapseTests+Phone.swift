@@ -75,7 +75,8 @@ final class LapsePhone {
         ).refresh(owner: owner, couple: couple, history: keys)
     }
 
-    private func relaunch() async throws {
+    /// iOS closed the app, and the person opens it again.
+    func relaunch() async throws {
         chats = FileThreadChatCache(directoryURL: chatFiles)
         try await queue.resetInFlight(ownerUserID: owner)
     }
@@ -90,7 +91,7 @@ final class LapsePhone {
     }
 
     /// One run of the send queue.
-    func drain(isOffline: Bool = false) async throws {
+    func drain(isOffline: Bool = false, reason: SyncRequestReason = .manualRefresh) async throws {
         for name in videos { try saveVideo(name) }
         let identity = EncryptionIdentity(
             userID: owner, deviceID: owner, coupleID: couple, partnerID: partner, epochID: epoch
@@ -109,7 +110,7 @@ final class LapsePhone {
             session: SyncSession(
                 userID: owner, activeCoupleID: isAtThePaywall ? nil : couple, relationshipCoupleID: couple
             ),
-            reason: .manualRefresh, pendingOperationStore: queue
+            reason: reason, pendingOperationStore: queue
         ))
     }
 

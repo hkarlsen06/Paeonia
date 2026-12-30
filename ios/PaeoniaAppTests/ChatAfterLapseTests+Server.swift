@@ -11,6 +11,11 @@ actor LapsingChatServer: ThreadChatGateway {
     private(set) var messages: [ThreadChatMessage] = []
     private var receipts: [UUID: OperationAcknowledgment] = [:]
     private var losesAnswers = false
+    private var losesRequests = false
+    /// Tries that the phone gave up on and the network still has.
+    private var onTheirWay: [@Sendable (isolated LapsingChatServer) throws -> Void] = []
+    /// Every send with what the person wrote or picked that left the phone, whatever became of it.
+    private(set) var tries: [UUID] = []
     private var deletesWithoutSubscription = true
     /// The sends that reached the partner, in order.
     private(set) var arrived: [UUID] = []
@@ -30,6 +35,17 @@ actor LapsingChatServer: ThreadChatGateway {
     func answersAboutAccess(_ answers: Bool) { answersAboutAccess = answers }
     func fail(_ error: (any Error)?) { failure = error }
     func losesAnswers(_ loses: Bool) { losesAnswers = loses }
+
+    /// The phone hears nothing about a send, and it gets here with `deliverLateTries`.
+    func losesRequests(_ loses: Bool) { losesRequests = loses }
+
+    func dropLateTries() { onTheirWay = [] }
+
+    func deliverLateTries() {
+        let late = onTheirWay
+        onTheirWay = []
+        for attempt in late { try? attempt(self) }
+    }
 
     /// The server keeps a receipt for 30 days, and says when it has none.
     func receipt(for operation: SyncClientOperation) throws -> OperationAcknowledgment {
@@ -80,10 +96,24 @@ actor LapsingChatServer: ThreadChatGateway {
     }
 
     private func accept(
-        _ payload: some ChatMessagePayload, _ mediaAssetIDs: [UUID], by operation: SyncClientOperation,
+        _ payload: some ChatMessagePayload & Sendable, _ mediaAssetIDs: [UUID], by operation: SyncClientOperation,
         threadID: UUID, asking access: String
     ) throws -> ThreadChatMessageResponse {
+        tries.append(operation.id)
         if let failure { throw failure }
+        if losesRequests {
+            onTheirWay.append { server in
+                _ = try server.take(payload, mediaAssetIDs, by: operation, threadID: threadID, asking: access)
+            }
+            throw URLError(.networkConnectionLost)
+        }
+        return try take(payload, mediaAssetIDs, by: operation, threadID: threadID, asking: access)
+    }
+
+    private func take(
+        _ payload: some ChatMessagePayload & Sendable, _ mediaAssetIDs: [UUID], by operation: SyncClientOperation,
+        threadID: UUID, asking access: String
+    ) throws -> ThreadChatMessageResponse {
         guard isPaid, !deleted.contains(payload.subject) else { throw refusal(access) }
         let messageID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.id
         if let answer = receipts[operation.id], let threadID = answer.threadID {
@@ -104,6 +134,11 @@ actor LapsingChatServer: ThreadChatGateway {
     /// Asks in the order that `delete_thread_message` does.
     func deleteMessage(messageID: UUID, operation _: SyncClientOperation) throws {
         if let failure { throw failure }
+        try remove(messageID)
+        if losesAnswers { throw URLError(.networkConnectionLost) }
+    }
+
+    private func remove(_ messageID: UUID) throws {
         guard let message = messages.first(where: { $0.id == messageID }) else { return }
         guard message.senderUserID == owner else {
             throw PaeoniaConvexError.server(code: "42501", message: "only the sender can delete a message")
