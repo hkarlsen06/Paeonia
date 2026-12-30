@@ -1238,7 +1238,8 @@
       "kind": "action",
       "secret": ["jws"],
       "metadata": [
-        "transactionId", "originalTransactionId", "productId", "environment:literal(production,sandbox,xcode)"
+        "transactionId", "originalTransactionId", "productId", "environment:literal(production,sandbox,xcode)",
+        "closesUnusedPayments?:boolean"
       ]
     },
     "access.verify_purchase": {
