@@ -29,6 +29,9 @@ protocol PendingSyncOperationPersisting: Actor {
         ownerUserID: UUID, kind: SyncPendingOperationKind
     ) async throws -> [PendingSyncOperationSnapshot]?
 
+    /// The write as it is now, or nil when it is gone, over or already sending. A run reads many writes at once, and
+    /// one of them can change those behind it.
+    func current(_ operation: PendingSyncOperationSnapshot) async throws -> PendingSyncOperationSnapshot?
     func markSending(clientOperationID: UUID, at date: Date) async throws
     func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool
     func markSucceeded(clientOperationID: UUID, at date: Date) async throws
@@ -104,6 +107,9 @@ extension PendingSyncOperationPersisting {
     func operationsForMediaRetention(
         ownerUserID _: UUID, kind _: SyncPendingOperationKind
     ) throws -> [PendingSyncOperationSnapshot]? { nil }
+
+    /// Test and preview stores where no write changes another one.
+    func current(_ operation: PendingSyncOperationSnapshot) throws -> PendingSyncOperationSnapshot? { operation }
 
     func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool {
         guard let kind = operation.operationKind else { return false }
@@ -270,6 +276,11 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 operation.status == .retrying ? now : operation.nextRetryAt ?? now
             }
             .min()
+    }
+
+    func current(_ operation: PendingSyncOperationSnapshot) throws -> PendingSyncOperationSnapshot? {
+        let row = try Self.fetchOperation(id: operation.operation.id, in: ModelContext(container))
+        return row.flatMap { $0.status.canStart ? Self.snapshot(from: $0) : nil }
     }
 
     func markSending(clientOperationID: UUID, at date: Date) throws {

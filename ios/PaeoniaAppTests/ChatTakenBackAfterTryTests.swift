@@ -44,18 +44,27 @@ struct ChatTakenBackAfterTryTests {
     }
 
     /// Up to 1.1 a look at the queue without a network counted as a try. The deletion waited behind the send, got a
-    /// longer delay for every look, and did not say which message it meant.
+    /// longer delay for every look, and did not say which message it meant. When the app opens after that delay, one
+    /// run finds both of them.
     @Test(arguments: Writing.allCases, [Fate.lost, .arrived])
     func aRowFromAnEarlierVersionEndsAsSoonAsTheNetworkIsBack(writing: Writing, fate: Fate) async throws {
+        for (delay, reason) in [(110.0, SyncRequestReason.reconnected), (-60, .startup)] {
+            try await rowsFromAnEarlierVersionEnd(writing, fate, deletionDueIn: delay, reason)
+        }
+    }
+
+    private func rowsFromAnEarlierVersionEnd(
+        _ writing: Writing, _ fate: Fate, deletionDueIn delay: TimeInterval, _ reason: SyncRequestReason
+    ) async throws {
         let phone = try LapsePhone()
         defer { phone.cleanUp() }
         let message = try await phone.writeAndTry(writing, in: .couple, fate: fate)
         _ = try await phone.takeBack(try #require(await phone.shown(in: .couple).first))
-        try phone.makeDeletionLikeAnEarlierVersion(of: message)
+        try phone.makeDeletionLikeAnEarlierVersion(of: message, dueIn: delay)
         let tries = await phone.server.tries.count
 
         // The second run is the one the queue asks for when the first is over.
-        try await phone.drain(reason: .reconnected)
+        try await phone.drain(reason: reason)
         #expect(try await phone.queue.nextPendingOperationDate(ownerUserID: phone.owner, now: .now).map {
             $0 <= .now
         } != false)
@@ -150,6 +159,30 @@ struct ChatTakenBackAfterTryTests {
         }
     }
 
+    /// Up to 1.1 every look at a message that waited for its chat counted as a try, and a message that has been tried
+    /// for a day gives up. The app opens the day after, and its first run finds them all.
+    @Test(arguments: [Place.newQuestion, .newMemory, .newStory], [Fate.lost, .arrived])
+    func theNextMessageGoesInTheRunThatTakesTheFirstOneBack(place: Place, fate: Fate) async throws {
+        let phone = try LapsePhone()
+        defer { phone.cleanUp() }
+        let subject = place.subject
+        let first = try await phone.writeAndTry(.text, in: subject, hoursAgo: 31, isFirst: true, fate: fate)
+        _ = try await phone.takeBack(try #require(await phone.shown(in: subject).first))
+        let second = try await phone.write(.photo, in: subject, hoursAgo: 30)
+        let third = try await phone.write(.text, in: subject, hoursAgo: 29)
+        try phone.changeQueue { write in
+            guard write.operationKind == .sendThreadMessage else { return }
+            (write.status, write.attemptCount) = (.failedRetryable, 3)
+            (write.lastFailureKindRawValue, write.lastError) = ("waiting", "Retry later")
+            (write.lastAttemptAt, write.nextRetryAt) = (.now.addingTimeInterval(-180), .now.addingTimeInterval(-60))
+        }
+
+        try await phone.drain(reason: .startup)
+
+        #expect(await phone.server.arrived == (fate == .arrived ? [first.id] : []) + [second.id, third.id])
+        #expect(await phone.shown(in: subject).filter { !$0.isDeleted }.map(\.delivery) == [.sent, .sent])
+    }
+
     /// The person can write the next message in the same moment, so the chat has to know that nothing makes it now.
     @Test func aMessageWrittenAfterwardsKnowsThatItIsTheFirst() async throws {
         let phone = try LapsePhone()
@@ -169,10 +202,10 @@ struct ChatTakenBackAfterTryTests {
 private extension LapsePhone {
     /// Writes the message and tries it once, without an answer.
     func writeAndTry(
-        _ writing: Writing, in subject: ThreadChatSubject, isFirst: Bool = false,
+        _ writing: Writing, in subject: ThreadChatSubject, hoursAgo: Double = 0, isFirst: Bool = false,
         fate: ChatTakenBackAfterTryTests.Fate
     ) async throws -> SyncClientOperation {
-        let message = try await write(writing, in: subject, hoursAgo: 0, isFirst: isFirst)
+        let message = try await write(writing, in: subject, hoursAgo: hoursAgo, isFirst: isFirst)
         if fate == .arrived { await server.losesAnswers(true) } else { await server.losesRequests(true) }
         try await drain()
         await server.losesAnswers(false)
@@ -181,7 +214,14 @@ private extension LapsePhone {
         return message
     }
 
-    func makeDeletionLikeAnEarlierVersion(of send: SyncClientOperation) throws {
+    func changeQueue(_ change: (LocalPendingSyncOperation) -> Void) throws {
+        let context = ModelContext(queue.container)
+        try context.fetch(FetchDescriptor<LocalPendingSyncOperation>()).forEach(change)
+        try context.save()
+        PendingSyncOperationCache.shared.invalidate(container: queue.container, ownerUserID: owner)
+    }
+
+    func makeDeletionLikeAnEarlierVersion(of send: SyncClientOperation, dueIn delay: TimeInterval) throws {
         let context = ModelContext(queue.container)
         let rows = try context.fetch(FetchDescriptor<LocalPendingSyncOperation>())
         let message = try #require(rows.first { $0.clientOperationID == send.id })
@@ -197,7 +237,7 @@ private extension LapsePhone {
         deletion.lastAttemptAt = .now
         deletion.lastFailureKindRawValue = "waiting"
         deletion.lastError = "Retry later"
-        deletion.nextRetryAt = .now.addingTimeInterval(110)
+        deletion.nextRetryAt = .now.addingTimeInterval(delay)
         try context.save()
         PendingSyncOperationCache.shared.invalidate(container: queue.container, ownerUserID: owner)
     }

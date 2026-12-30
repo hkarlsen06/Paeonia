@@ -135,8 +135,10 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
                 break
             }
 
-            for operation in operations {
+            for queued in operations {
                 try Task.checkCancellation()
+                // One that went before it in this run may have changed it, or ended it.
+                guard let operation = try await context.pendingOperationStore.current(queued) else { continue }
 
                 guard let operationKind = operation.operationKind,
                       let handler = handlers[operationKind] else {

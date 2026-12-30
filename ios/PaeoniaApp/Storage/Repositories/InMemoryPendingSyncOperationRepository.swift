@@ -110,6 +110,10 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
             }
     }
 
+    func current(_ operation: PendingSyncOperationSnapshot) throws -> PendingSyncOperationSnapshot? {
+        operations[operation.operation.id].flatMap { $0.status.canStart ? $0 : nil }
+    }
+
     func markSending(clientOperationID: UUID, at date: Date) throws {
         guard operations[clientOperationID]?.status.canStart == true
         else {

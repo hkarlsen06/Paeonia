@@ -395,6 +395,10 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
         try await inner.revive(clientOperationID, with: requestData)
     }
 
+    func current(_ operation: PendingSyncOperationSnapshot) async throws -> PendingSyncOperationSnapshot? {
+        try await inner.current(operation)
+    }
+
     func markSending(clientOperationID: UUID, at date: Date) async throws {
         try await inner.markSending(clientOperationID: clientOperationID, at: date)
     }
