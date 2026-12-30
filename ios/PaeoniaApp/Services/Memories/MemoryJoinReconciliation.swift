@@ -42,7 +42,12 @@ extension MemoryPendingOperationRefresh {
                 if waiting.snapshot.isVisible { planned.formUnion(movedAdds(in: previous, besides: adds)) }
                 try await MemoryDataService(memoryStore: memoryStore, pendingOperationStore: pendingStore)
                     .queue(plan, on: joined, ownerUserID: owner, after: create.operation)
-                try await moveComments(from: sent.memoryID, to: joined, owner: owner, pendingStore: pendingStore)
+                if waiting.snapshot.isVisible {
+                    try await moveComments(from: sent.memoryID, to: joined, owner: owner, pendingStore: pendingStore)
+                }
+            }
+            if !waiting.snapshot.isVisible {
+                try await endComments(on: sent.memoryID, movingTo: joined, after: create, pendingStore: pendingStore)
             }
         }
         try await retire(

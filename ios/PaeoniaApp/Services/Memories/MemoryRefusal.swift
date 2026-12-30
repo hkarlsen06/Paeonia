@@ -328,11 +328,13 @@ extension PendingSyncOperationSnapshot {
     /// behind it.
     nonisolated func waitsForItsMemory(in context: SyncContext) async throws -> Bool {
         let store = context.pendingOperationStore
-        let creates = try await store.refusedOperations(ownerUserID: ownerUserID, kind: .createMemory)
-            + store.inFlightOperations(ownerUserID: ownerUserID, kind: .createMemory)
-        guard !creates.isEmpty, let commentedMemoryID else { return false }
+        let refused = try await store.refusedOperations(ownerUserID: ownerUserID, kind: .createMemory)
+        let waiting = try await store.inFlightOperations(ownerUserID: ownerUserID, kind: .createMemory)
+        guard !refused.isEmpty || !waiting.isEmpty, let commentedMemoryID else { return false }
         let refresh = MemoryPendingOperationRefresh.self
         if try await refresh.isRefused(commentedMemoryID, owner: ownerUserID, in: store) { return true }
+        let memories = Set(waiting.compactMap { $0.requestData.flatMap(refresh.memoryID(in:)) })
+        if try await refresh.isMoved(self, to: commentedMemoryID, from: memories, in: store) { return true }
         return try await refresh.isBehind([.createMemory], self, on: commentedMemoryID, in: store)
     }
 }

@@ -146,6 +146,10 @@ actor ChatTestGateway: ThreadChatGateway {
     private(set) var loadCallCount = 0
     private(set) var createCallCount = 0
     private(set) var sendCallCount = 0
+    /// The chats that it has something to put under, or nil for all of them.
+    private var known: Set<ThreadChatSubject>?
+    /// The operations of the messages that made a chat.
+    private(set) var firstMessages: [UUID] = []
     /// The operations of the messages the server took, in the order they arrived.
     private(set) var arrived: [UUID] = []
     private(set) var lastMediaAssetIDs: [UUID]?
@@ -328,15 +332,22 @@ actor ChatTestGateway: ThreadChatGateway {
         liveSource.stream()
     }
 
+    /// It refuses a chat about anything else, such as a memory that it doesn't have.
+    func knowOnly(_ subjects: Set<ThreadChatSubject>) { known = subjects }
+
     func createThreadWithMessage(
-        _: CreateChatThreadPayload,
+        _ payload: CreateChatThreadPayload,
         mediaAssetIDs: [UUID],
-        operation _: SyncClientOperation
+        operation: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
         createCallCount += 1
         lastMediaAssetIDs = mediaAssetIDs
         if let sendError { throw sendError }
         if shouldFail { throw ChatTestError.requested }
+        guard known?.contains(payload.subject) != false else {
+            throw PaeoniaConvexError.server(code: "42501", message: "active entitled memory access is required")
+        }
+        firstMessages.append(operation.id)
         return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
     }
 

@@ -79,9 +79,9 @@ struct RefusalPhone {
                     encryption: encryption
                 ),
                 RemoveMemoryMediaPendingOperationHandler(gateway: server, memoryStore: records),
-                CreateChatThreadOperationHandler(
-                    gateway: chat, cache: FileThreadChatCache(directoryURL: folder)
-                ),
+                CreateChatThreadOperationHandler(gateway: chat, cache: FileThreadChatCache(directoryURL: folder)),
+                SendChatMessageOperationHandler(gateway: chat, cache: FileThreadChatCache(directoryURL: folder)),
+                DeleteChatMessageOperationHandler(gateway: chat, cache: FileThreadChatCache(directoryURL: folder)),
             ],
             access: receipts == nil && transfers == nil
                 ? nil : PendingSyncAccess { [encryption] in try encryption.requireIdentity() },
@@ -198,6 +198,18 @@ struct RefusalPhone {
         try await queue.enqueue(PendingSyncOperationRequest(
             ownerUserID: owner, operation: SyncClientOperation(clientID: UUID(), clientSequence: 1),
             operationKind: .createChatThreadWithMessage, idempotencyScope: "chat",
+            requestData: JSONEncoder().encode(payload)
+        ))
+    }
+
+    /// A message that waits for the first one, which makes the chat.
+    func addToChat(of memoryID: UUID) async throws {
+        let payload = SendChatMessagePayload(
+            subject: .memory(memoryID), coupleID: couple, threadID: nil, body: "And so clear"
+        )
+        try await queue.enqueue(PendingSyncOperationRequest(
+            ownerUserID: owner, operation: SyncClientOperation(clientID: UUID(), clientSequence: 2),
+            operationKind: .sendThreadMessage, idempotencyScope: "chat",
             requestData: JSONEncoder().encode(payload)
         ))
     }

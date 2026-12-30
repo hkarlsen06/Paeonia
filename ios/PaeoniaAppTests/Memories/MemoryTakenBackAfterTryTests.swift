@@ -87,7 +87,7 @@ struct MemoryTakenBackAfterTryTests {
             operation: SyncClientOperation(clientID: UUID(), clientSequence: 45)
         )
         try await phone.phone.comment(on: memoryID)
-        try await phone.addToChat(of: memoryID)
+        try await phone.phone.addToChat(of: memoryID)
         // The server has no such memory, or the person has deleted it.
         await phone.phone.chat.setSendError(PaeoniaConvexError.server(
             code: "42501", message: "active entitled memory access is required"
@@ -203,17 +203,5 @@ private extension DeletingPhone {
         await server.loseCreates(false)
         if fate == .lost { await server.dropLateCreates() }
         #expect(try await queued(.createMemory).map(\.hasBeenAttempted) == [true])
-    }
-
-    /// A message that waits for the first one, which makes the chat.
-    func addToChat(of memoryID: UUID) async throws {
-        let payload = SendChatMessagePayload(
-            subject: .memory(memoryID), coupleID: phone.couple, threadID: nil, body: "And so clear"
-        )
-        try await phone.queue.enqueue(PendingSyncOperationRequest(
-            ownerUserID: owner, operation: SyncClientOperation(clientID: UUID(), clientSequence: 2),
-            operationKind: .sendThreadMessage, idempotencyScope: "chat",
-            requestData: JSONEncoder().encode(payload)
-        ))
     }
 }
