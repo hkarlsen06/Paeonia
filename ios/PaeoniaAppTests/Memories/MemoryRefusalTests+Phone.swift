@@ -203,9 +203,9 @@ struct RefusalPhone {
     }
 
     /// A message that waits for the first one, which makes the chat.
-    func addToChat(of memoryID: UUID) async throws {
+    func addToChat(of memoryID: UUID, _ text: String = "And so clear") async throws {
         let payload = SendChatMessagePayload(
-            subject: .memory(memoryID), coupleID: couple, threadID: nil, body: "And so clear"
+            subject: .memory(memoryID), coupleID: couple, threadID: nil, body: text
         )
         try await queue.enqueue(PendingSyncOperationRequest(
             ownerUserID: owner, operation: SyncClientOperation(clientID: UUID(), clientSequence: 2),

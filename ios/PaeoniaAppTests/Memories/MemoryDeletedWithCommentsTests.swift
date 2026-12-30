@@ -81,6 +81,30 @@ struct MemoryDeletedWithCommentsTests {
         }
     }
 
+    /// The partner's memory already has a chat, so none of the comments has to wait for the first one to make it.
+    @Test(arguments: Origin.allCases)
+    func theCommentsArriveInOrder(origin: Origin) async throws {
+        let chat = ThreadChatSubject.memory(joinedID)
+        await phone.chat.start(chat)
+        await FileThreadChatCache(directoryURL: phone.folder).saveSummaries([ThreadChatSummary(
+            threadID: UUID(), coupleID: phone.couple, subject: chat, createdAt: Date(), updatedAt: Date(),
+            lastMessageID: nil, lastMessageAt: nil, lastMessageSenderUserID: nil
+        )], ownerUserID: phone.owner)
+        try await PaeoniaEncryption.$pendingIdentity.withValue(phone.encryption.requireIdentity()) {
+            let memoryID = try await save(origin)
+            try await phone.comment(on: memoryID)
+            try await phone.addToChat(of: memoryID)
+            try await phone.addToChat(of: memoryID, "Same time tomorrow?")
+            _ = try await begin(.cutShortAfterTheFirst, origin)
+            #expect(try await phone.queued(.createChatThreadWithMessage).count == 1)
+
+            for _ in 0 ..< 2 { try await drain() }
+            #expect(await phone.chat.arrivedTexts == ["So cold", "And so clear", "Same time tomorrow?"])
+            #expect(await phone.chat.firstMessages.isEmpty)
+            #expect(try await phone.isIdle())
+        }
+    }
+
     private func save(_ origin: Origin) async throws -> UUID {
         guard origin == .call else { return try await phone.saveMemory(photos: 1, of: visitID) }
         let photo = makeMemoryTestImageData(color: .systemPink)

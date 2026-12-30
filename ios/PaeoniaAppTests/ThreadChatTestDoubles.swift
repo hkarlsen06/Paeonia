@@ -148,10 +148,14 @@ actor ChatTestGateway: ThreadChatGateway {
     private(set) var sendCallCount = 0
     /// The chats that it has something to put under, or nil for all of them.
     private var known: Set<ThreadChatSubject>?
+    /// The chats that somebody has already started.
+    private var started: Set<ThreadChatSubject> = []
     /// The operations of the messages that made a chat.
     private(set) var firstMessages: [UUID] = []
     /// The operations of the messages the server took, in the order they arrived.
     private(set) var arrived: [UUID] = []
+    /// What they say.
+    private(set) var arrivedTexts: [String?] = []
     private(set) var lastMediaAssetIDs: [UUID]?
     private(set) var lastReplyTo: ThreadChatItemID?
     private(set) var answerSeenCallCount = 0
@@ -335,6 +339,9 @@ actor ChatTestGateway: ThreadChatGateway {
     /// It refuses a chat about anything else, such as a memory that it doesn't have.
     func knowOnly(_ subjects: Set<ThreadChatSubject>) { known = subjects }
 
+    /// The partner started this chat, so the first message from this phone only goes into it.
+    func start(_ chat: ThreadChatSubject) { started.insert(chat) }
+
     func createThreadWithMessage(
         _ payload: CreateChatThreadPayload,
         mediaAssetIDs: [UUID],
@@ -347,7 +354,12 @@ actor ChatTestGateway: ThreadChatGateway {
         guard known?.contains(payload.subject) != false else {
             throw PaeoniaConvexError.server(code: "42501", message: "active entitled memory access is required")
         }
-        firstMessages.append(operation.id)
+        if started.contains(payload.subject) {
+            arrived.append(operation.id)
+            arrivedTexts.append(payload.body)
+        } else {
+            firstMessages.append(operation.id)
+        }
         return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
     }
 
@@ -366,6 +378,7 @@ actor ChatTestGateway: ThreadChatGateway {
         if let sendError { throw sendError }
         if shouldFail { throw ChatTestError.requested }
         arrived.append(operation.id)
+        arrivedTexts.append(payload.body)
         return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
     }
 }
