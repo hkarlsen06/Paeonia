@@ -326,6 +326,9 @@ private extension ChatSendHandling {
     ) async throws -> PendingSyncOperationSendResult? {
         let deletions = try await context.pendingOperationStore.deletions(of: operation)
         guard !deletions.isEmpty else { return nil }
+        if let first = payload as? CreateChatThreadPayload {
+            try await handOnTheChat(of: first, operation, in: cache, context: context)
+        }
         return try await withdraw(
             operation, of: payload, before: deletions, gateway: gateway, uploader: mediaUploadService,
             imageCache: imageCache, context: context
@@ -396,7 +399,7 @@ private extension ChatSendHandling {
     }
 }
 
-private extension ThreadChatCaching {
+extension ThreadChatCaching {
     func threadID(of subject: ThreadChatSubject, coupleID: UUID, owner: UUID) -> UUID? {
         summaries(ownerUserID: owner).first { $0.subject == subject && $0.coupleID == coupleID }?.threadID
     }

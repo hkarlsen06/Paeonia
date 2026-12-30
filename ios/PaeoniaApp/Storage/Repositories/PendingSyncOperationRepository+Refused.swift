@@ -19,6 +19,8 @@ extension PendingSyncOperationPersisting {
 
     func rewrite(_: [UUID: Data], discarding _: Set<UUID>) throws {}
 
+    func rewrite(_: UUID, as _: SyncPendingOperationKind, with _: Data) throws {}
+
     func givenUpOperations(
         ownerUserID _: UUID, kind _: SyncPendingOperationKind
     ) throws -> [PendingSyncOperationSnapshot] { [] }
@@ -66,6 +68,14 @@ extension SwiftDataPendingSyncOperationRepository {
             } else if operation.status != .sending {
                 context.delete(operation)
             }
+        }
+    }
+
+    func rewrite(_ clientOperationID: UUID, as kind: SyncPendingOperationKind, with requestData: Data) throws {
+        try change([clientOperationID]) { operation, _ in
+            guard operation.status.canStart else { return }
+            operation.operationKind = kind
+            operation.requestData = requestData
         }
     }
 

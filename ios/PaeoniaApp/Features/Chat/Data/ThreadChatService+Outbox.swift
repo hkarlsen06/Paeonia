@@ -42,6 +42,7 @@ extension ThreadChatService {
             }
     }
 
+    /// Whether a message in the queue will make the chat. One that the person took back never does.
     func hasPendingThreadCreation(ownerUserID: UUID, coupleID: UUID, subjectID: UUID) async -> Bool {
         let operations = (try? await pendingOperationStore.inFlightOperations(
             ownerUserID: ownerUserID,
@@ -52,8 +53,9 @@ extension ThreadChatService {
         // operation as finished. That operation is no longer creating the thread.
         let cached = await cache.messages(ownerUserID: ownerUserID, subjectID: subjectID)
         let failedOperationIDs = Set(cached.filter { $0.delivery == .failed }.compactMap(\.clientOperationID))
+        let takenBack = await pendingDeletions(ownerUserID: ownerUserID).bySendOperationID
         return operations.contains { operation in
-            guard !failedOperationIDs.contains(operation.operation.id),
+            guard !failedOperationIDs.contains(operation.operation.id), takenBack[operation.operation.id] == nil,
                   let data = operation.requestData,
                   let payload = try? JSONDecoder().decode(
                     CreateChatThreadPayload.self,

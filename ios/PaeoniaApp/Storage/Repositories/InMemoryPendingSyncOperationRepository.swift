@@ -303,6 +303,16 @@ extension InMemoryPendingSyncOperationRepository {
         try discard(discarding)
     }
 
+    func rewrite(_ clientOperationID: UUID, as kind: SyncPendingOperationKind, with requestData: Data) throws {
+        update(id: clientOperationID) { operation in
+            guard operation.status.canStart else { return operation }
+            var changed = operation
+            changed.operationKind = kind
+            changed.requestData = requestData
+            return changed
+        }
+    }
+
     func endRetryDelay(clientOperationID: UUID) throws {
         update(id: clientOperationID, posts: false) { operation in
             guard operation.canRetryEarly else { return operation }

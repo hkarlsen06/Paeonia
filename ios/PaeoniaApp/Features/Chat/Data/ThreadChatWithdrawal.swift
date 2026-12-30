@@ -82,3 +82,45 @@ extension PendingSyncOperationPersisting {
         try await deletionsOfSends(ownerUserID: send.ownerUserID)[send.operation.id] ?? []
     }
 }
+
+extension PendingSyncOperationHandling {
+    /// The first message of a chat was taken back, so the next one that waits for the chat makes it instead. The server
+    /// adds it to the chat when there is one after all.
+    func handOnTheChat(
+        of payload: CreateChatThreadPayload, _ operation: PendingSyncOperationSnapshot,
+        in cache: any ThreadChatCaching, context: SyncContext
+    ) async throws {
+        let (owner, store) = (operation.ownerUserID, context.pendingOperationStore)
+        guard await cache.threadID(of: payload.subject, coupleID: payload.coupleID, owner: owner) == nil else { return }
+        let takenBack = try await store.deletionsOfSends(ownerUserID: owner)
+        let creates = try await store.inFlightOperations(ownerUserID: owner, kind: .createChatThreadWithMessage)
+        for create in creates where takenBack[create.operation.id] == nil {
+            guard let data = create.requestData else { continue }
+            let other = try JSONDecoder().decodeQueuedPayload(CreateChatThreadPayload.self, from: data)
+            if other.subject == payload.subject, other.coupleID == payload.coupleID { return }
+        }
+        for send in try await store.inFlightOperations(ownerUserID: owner, kind: .sendThreadMessage)
+        where takenBack[send.operation.id] == nil {
+            guard let data = send.requestData,
+                  let waiting = try? JSONDecoder().decode(SendChatMessagePayload.self, from: data),
+                  waiting.subject == payload.subject, waiting.coupleID == payload.coupleID,
+                  let first = CreateChatThreadPayload(startingWith: waiting) else { continue }
+            try await store.rewrite(
+                send.operation.id, as: .createChatThreadWithMessage, with: try JSONEncoder().encode(first)
+            )
+            return
+        }
+    }
+}
+
+private nonisolated extension CreateChatThreadPayload {
+    /// Nil for a message that knows its chat, or that replies to a message in it.
+    init?(startingWith message: SendChatMessagePayload) {
+        guard message.threadID == nil, message.replyTo?.messageID == nil else { return nil }
+        self.init(
+            subject: message.subject, coupleID: message.coupleID, body: message.body, voice: message.voice,
+            attachments: message.attachments, replyToAnswerID: message.replyTo?.answerID,
+            replyToGameResultSource: message.replyTo?.gameResultSource, viewOnce: message.viewOnce
+        )
+    }
+}

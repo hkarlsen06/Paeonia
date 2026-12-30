@@ -57,6 +57,11 @@ protocol PendingSyncOperationPersisting: Actor {
     func discard(_ clientOperationIDs: Set<UUID>) async throws
     /// Gives queued writes new request data and discards others, in one save.
     func rewrite(_ requestData: [UUID: Data], discarding: Set<UUID>) async throws
+    /// Turns a waiting write into one of another kind that says the same, under its own operation ID. One that is
+    /// sending or over stays as it is.
+    func rewrite(
+        _ clientOperationID: UUID, as kind: SyncPendingOperationKind, with requestData: Data
+    ) async throws
     /// Ends the delay before the next try of a write that `canRetryEarly`. Any other write stays as it is.
     func endRetryDelay(clientOperationID: UUID) async throws
     /// The writes of a kind that gave up, oldest first, until `deleteCompleted` deletes them.

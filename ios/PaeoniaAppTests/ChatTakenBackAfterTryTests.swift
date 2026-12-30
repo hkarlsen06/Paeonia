@@ -119,6 +119,51 @@ struct ChatTakenBackAfterTryTests {
         #expect(await phone.server.messages.isEmpty)
         #expect(try await phone.isIdle())
     }
+
+    /// The first message of a chat would have made it. One the person wrote after it makes the chat instead, or
+    /// joins it when the first one arrived after all.
+    @Test(arguments: [Place.newQuestion, .newMemory, .newStory], [false, true])
+    func theNextMessageMakesTheChat(place: Place, isFromAnEarlierVersion: Bool) async throws {
+        for fate in [Fate.lost, .arrived] {
+            let phone = try LapsePhone()
+            defer { phone.cleanUp() }
+            let subject = place.subject
+            let first = try await phone.writeAndTry(.text, in: subject, isFirst: true, fate: fate)
+            _ = try await phone.takeBack(try #require(await phone.shown(in: subject).first))
+            // An earlier version let both wait for the chat that the first one was going to make.
+            let second = try await phone.write(.photo, in: subject, hoursAgo: 0, isFirst: !isFromAnEarlierVersion)
+            let third = try await phone.write(.text, in: subject, hoursAgo: 0)
+            if !isFromAnEarlierVersion {
+                #expect(await phone.service.hasPendingThreadCreation(
+                    ownerUserID: phone.owner, coupleID: phone.couple, subjectID: subject.id
+                ))
+            }
+
+            for _ in 0 ..< 3 { try await phone.drain() }
+            await phone.server.deliverLateTries()
+
+            #expect(await phone.server.arrived == (fate == .arrived ? [first.id] : []) + [second.id, third.id])
+            #expect(await phone.server.messages.count == 2)
+            #expect(await phone.server.tries.filter { $0 == first.id }.count == 1)
+            #expect(await phone.shown(in: subject).filter { !$0.isDeleted }.map(\.delivery) == [.sent, .sent])
+            #expect(try await phone.isIdle())
+        }
+    }
+
+    /// The person can write the next message in the same moment, so the chat has to know that nothing makes it now.
+    @Test func aMessageWrittenAfterwardsKnowsThatItIsTheFirst() async throws {
+        let phone = try LapsePhone()
+        defer { phone.cleanUp() }
+        let subject = Place.newMemory.subject
+        _ = try await phone.writeAndTry(.text, in: subject, isFirst: true, fate: .lost)
+        _ = try await phone.takeBack(try #require(await phone.shown(in: subject).first))
+
+        #expect(await phone.model(of: subject).send("The one I meant", replacingFailed: nil))
+        try await phone.drain()
+
+        #expect(await phone.server.messages.map(\.body) == ["The one I meant"])
+        #expect(try await phone.isIdle())
+    }
 }
 
 private extension LapsePhone {

@@ -49,7 +49,7 @@ nonisolated enum PendingSyncOperationClaimError: Error, Equatable, Sendable {
 nonisolated struct PendingSyncOperationSnapshot: Equatable, Sendable {
     let ownerUserID: UUID
     let operation: SyncClientOperation
-    let operationKind: SyncPendingOperationKind?
+    var operationKind: SyncPendingOperationKind?
     let idempotencyScope: String
     let requestHash: Data?
     var requestData: Data?
