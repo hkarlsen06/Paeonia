@@ -11665,6 +11665,24 @@
         }
       }
     },
+    "chat.voice.transcriptPrompt" : {
+      "comment" : "Placeholder in the bar with a recorded voice message, where the sender writes a text version of it. One short line",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write what you said"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv det du sa"
+          }
+        }
+      }
+    },
     "chat.voiceDraft.restoreFailed" : {
       "comment" : "A saved private voice draft remains on disk but could not be opened for review.",
       "extractionState" : "manual",

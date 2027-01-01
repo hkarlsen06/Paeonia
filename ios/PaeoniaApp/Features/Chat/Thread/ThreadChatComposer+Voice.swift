@@ -52,12 +52,13 @@ extension ThreadChatComposer {
                 PaeoniaMultilineTextField(
                     text: $voiceTranscript,
                     label: .mediaAccessibilityTranscript,
-                    prompt: Text(.mediaAccessibilityTranscriptHint).foregroundStyle(.paeoniaTextSecondary)
+                    prompt: Text(.chatVoiceTranscriptPrompt).foregroundStyle(.paeoniaTextSecondary)
                 )
+                .accessibilityHint(Text(.mediaAccessibilityTranscriptHint))
                 .textFieldStyle(.plain)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1...4)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...4 : 1...4)
                 if PhotoDescription.isTooLong(voiceTranscript) {
                     Text(.mediaAccessibilityTooLong)
                         .font(PaeoniaTypography.caption)
