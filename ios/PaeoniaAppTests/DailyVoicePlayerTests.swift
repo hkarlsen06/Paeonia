@@ -6,15 +6,15 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct DailyVoicePlayerTests {
-    /// Ten silent seconds, as a voice message is stored.
-    private func clip() throws -> Data {
+    /// Silence, as a voice message is stored.
+    private func clip(seconds: Int = 10) throws -> Data {
         let url = URL.temporaryDirectory.appending(path: "clip-\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: url) }
         do {
             let file = try AVAudioFile(forWriting: url, settings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
             ])
-            let frames = AVAudioFrameCount(441_000)
+            let frames = AVAudioFrameCount(seconds * 44_100)
             let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames))
             buffer.frameLength = frames
             try file.write(from: buffer)
@@ -27,6 +27,30 @@ struct DailyVoicePlayerTests {
             name: AVAudioSession.routeChangeNotification, object: AVAudioSession.sharedInstance(),
             userInfo: [AVAudioSessionRouteChangeReasonKey: reason.rawValue]
         )
+    }
+
+    /// A long clip takes longer to get ready.
+    @Test func theLastTappedClipPlays() async throws {
+        let (long, short) = (DailyVoicePlayer(), DailyVoicePlayer())
+        try long.stage(data: clip(seconds: 60), fallbackDuration: 60)
+        try short.stage(data: clip(seconds: 2), fallbackDuration: 2)
+        long.togglePlay()
+        short.togglePlay()
+        #expect(await waitUntil { short.isPlaying })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(short.isPlaying)
+        #expect(!long.isPlaying)
+        short.stop()
+    }
+
+    @Test func aClipStartsWhereTheSliderIs() async throws {
+        let player = DailyVoicePlayer()
+        #expect(try player.load(data: clip()))
+        player.seek(to: 0.5)
+        player.togglePlay()
+        #expect(await waitUntil { player.isPlaying })
+        #expect(player.progress >= 0.5)
+        player.stop()
     }
 
     /// The rest would otherwise play out loud from the phone.

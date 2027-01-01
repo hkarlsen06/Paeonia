@@ -20,6 +20,7 @@ final class DailyVoicePlayer {
     private static weak var current: DailyVoicePlayer?
 
     private var player: AVAudioPlayer?
+    /// A clip that hasn't played yet. The first tap builds the player that plays it.
     private var pendingData: Data?
     private var tickTask: Task<Void, Never>?
     private var routeTask: Task<Void, Never>?
@@ -55,6 +56,7 @@ final class DailyVoicePlayer {
             let player = try AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue)
             player.prepareToPlay()
             self.player = player
+            pendingData = data
             duration = player.duration
             return true
         } catch {
@@ -67,35 +69,32 @@ final class DailyVoicePlayer {
             pause()
         } else {
             // Activate the session and materialize any staged player off the main thread, then start.
-            let staged = player == nil ? pendingData : nil
+            let staged = pendingData
+            let request = DailyVoiceAudioSession.nextRequest()
             Task { @MainActor [weak self] in
-                let builtPlayer: AVAudioPlayer?
-                let request: Int
-                if let staged {
-                    async let session = DailyVoiceAudioSession.configureForPlayback()
-                    builtPlayer = await Self.preparePlayerOffMain(data: staged)
-                    request = await session
+                async let session: Void = DailyVoiceAudioSession.configureForPlayback()
+                let builtPlayer: AVAudioPlayer? = if let staged {
+                    await Self.preparePlayerOffMain(data: staged)
                 } else {
-                    request = await DailyVoiceAudioSession.configureForPlayback()
-                    builtPlayer = nil
+                    nil
                 }
+                await session
+                if let self, let builtPlayer, pendingData == staged {
+                    // The slider can already have moved a loaded clip. Setting the time prepares the player again.
+                    if let time = player?.currentTime, time > 0 { builtPlayer.currentTime = time }
+                    player = builtPlayer
+                    pendingData = nil
+                    duration = builtPlayer.duration
+                }
+                // Another clip, a recording or a video has asked for the sound since this tap, and keeps it.
+                guard DailyVoiceAudioSession.isLatest(request) else { return }
                 // The view may have gone, or the clip been stopped, while the session
-                // activated. Nobody will play, so release it again. A clip that is
-                // already playing keeps the session it has.
-                guard let self else {
+                // activated. Nobody will play, so release it again.
+                guard let self, let player else {
                     DailyVoiceAudioSession.deactivate()
                     return
                 }
-                if self.player == nil, let builtPlayer, self.pendingData == staged {
-                    self.player = builtPlayer
-                    self.duration = builtPlayer.duration
-                }
-                guard let player else {
-                    DailyVoiceAudioSession.deactivate()
-                    return
-                }
-                // A second tap can ask again before the first has started the clip.
-                sessionRequest = max(sessionRequest, request)
+                sessionRequest = request
                 guard !player.isPlaying else { return }
                 // Handing over from another clip keeps the session, so the music app
                 // is not told to resume in between.
@@ -112,12 +111,13 @@ final class DailyVoicePlayer {
         }
     }
 
+    /// Plays a quiet clip louder. That is worked out while the audio session starts, so it rarely adds to the wait.
     @concurrent
-    private nonisolated static func preparePlayerOffMain(data: Data) async -> AVAudioPlayer? {
-        guard let player = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue) else {
-            return nil
-        }
-        player.prepareToPlay()
+    nonisolated static func preparePlayerOffMain(data: Data) async -> AVAudioPlayer? {
+        let louder = await LouderVoice.raised(data, before: .now + .milliseconds(250))
+        let player = louder.flatMap { try? AVAudioPlayer(data: $0, fileTypeHint: AVFileType.wav.rawValue) }
+            ?? (try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue))
+        player?.prepareToPlay()
         return player
     }
 

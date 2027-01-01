@@ -34,14 +34,12 @@ nonisolated enum DailyVoiceAudioSession {
         }
     }
 
-    /// Returns the request, which `moveToEarpiece(for:)` takes.
-    static func configureForPlayback() async -> Int {
-        let request = nextRequest()
+    /// For a voice note. It calls `nextRequest` itself when the person taps Play, so the last tap wins.
+    static func configureForPlayback() async {
         try? await gate.activate { session in
             // Ducks the person's music under the voice note instead of pausing it.
             try session.setCategory(.playback, options: [.duckOthers])
         }
-        return request
     }
 
     /// Moves a playing voice note from the speaker to the earpiece, which iOS gives only to a session that
@@ -83,7 +81,7 @@ nonisolated enum DailyVoiceAudioSession {
         }
     }
 
-    private static func nextRequest() -> Int {
+    static func nextRequest() -> Int {
         requests.withLock {
             $0 += 1
             return $0
