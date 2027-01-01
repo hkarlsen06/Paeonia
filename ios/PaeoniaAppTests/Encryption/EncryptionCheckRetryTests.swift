@@ -6,20 +6,23 @@ import Testing
 @MainActor
 struct EncryptionCheckRetryTests {
     /// A proxy's 502 during the first check left a person who had just signed up on
-    /// "Something went wrong" until they tapped Try again (2026-12-19).
-    @Test func aGatewayErrorChecksAgainByItselfAndNeverLocksOpenKeys() async throws {
+    /// "Something went wrong" until they tapped Try again (2026-12-19). Pictures that failed meanwhile
+    /// wait for the keys too, and stayed away until the app was opened again (2027-01-02).
+    @Test(.timeLimit(.minutes(1))) func aGatewayErrorChecksAgainByItselfAndNeverLocksOpenKeys() async throws {
         let pair = try await RestorePair()
         let sessions = try await pair.confirm()
         let couple = try #require(sessions.alice.identity.coupleID)
         let phone = BadGatewayPhone(pair.alice)
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
+        let network = NetworkReconnectSignal(paths: { AsyncStream { $0.finish() } })
+        var pictures = network.reconnects().makeAsyncIterator()
         let access = EncryptionAccess(
             encryption: .inMemory(), approvals: OfflineApprovalStore(in: root),
             coordinator: EncryptionCoordinator(
                 vault: EncryptionVault(user: pair.alice.user, storage: pair.alice.storage), remote: phone
             ),
-            retryDelays: [.milliseconds(20)]
+            retryDelays: [.milliseconds(20)], network: network
         )
 
         phone.failNextReads(1)
@@ -30,6 +33,7 @@ struct EncryptionCheckRetryTests {
         }
         #expect(access.canOpen(user: pair.alice.user, couple: couple))
         #expect(!access.needsConnection)
+        #expect(await pictures.next() != nil)
 
         phone.failNextReads(1)
         await access.perform(.refresh)

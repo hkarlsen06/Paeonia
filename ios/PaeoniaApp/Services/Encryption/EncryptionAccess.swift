@@ -34,19 +34,21 @@ final class EncryptionAccess {
     let encryption: PaeoniaEncryption
     private let approvals: OfflineApprovalStore
     @ObservationIgnored private let retry: EncryptionCheckRetry
+    private let network: NetworkReconnectSignal
 
     init(
         encryption: PaeoniaEncryption = .shared,
         approvals: OfflineApprovalStore = .shared,
         coordinator: EncryptionCoordinator? = nil,
         consentLifetime: Duration = .seconds(30),
-        retryDelays: [Duration] = []
+        retryDelays: [Duration] = [], network: NetworkReconnectSignal = .shared
     ) {
         self.encryption = encryption
         self.approvals = approvals
         self.coordinator = coordinator
         self.consentLifetime = consentLifetime
         retry = EncryptionCheckRetry(delays: retryDelays)
+        self.network = network
     }
 
     func clearIssue() { issue = nil }
@@ -320,9 +322,14 @@ extension EncryptionAccess {
         presentation.deferCloudRecovery(for: deferredRecoveryDevice)
         deviceChange = .next(after: deviceChange, activity: activity, from: state, to: presentation)
         state = presentation
+        lastChecked = checked
+        reachedServer()
+    }
+
+    private func reachedServer() {
+        if needsConnection { network.notifyKeysApproved() }
         needsConnection = false
         retry.reset()
-        lastChecked = checked
     }
 
     /// A privacy purge or a directory event locked the keys while a check ran, and the

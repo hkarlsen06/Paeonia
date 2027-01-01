@@ -105,6 +105,12 @@ package nonisolated final class NetworkReconnectSignal: Sendable {
         broadcast(foreground: true)
     }
 
+    /// Wakes the same listeners when the server has approved the keys after a time without a connection.
+    /// What they asked for as soon as the network was back came too early, and was refused.
+    package func notifyKeysApproved() {
+        broadcast(foreground: true)
+    }
+
     private func startMonitorIfNeeded() {
         state.withLock { state in
             guard state.monitorTask == nil else { return }
