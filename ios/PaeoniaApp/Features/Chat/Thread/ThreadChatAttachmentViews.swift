@@ -295,6 +295,8 @@ struct ThreadChatAttachmentCard: View {
 
     private func loadGIF(key: String) async {
         guard gif?.key != key else { return }
+        // Leaves the failed state, so a try that fails again waits for the network once more.
+        load = .loading
         let data = await ThreadChatAttachmentLayout.imageData(of: attachment)
         guard !Task.isCancelled else { return }
         if let data {
