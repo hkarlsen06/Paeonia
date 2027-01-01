@@ -15,18 +15,17 @@ struct ShareScreen: View {
     @FocusState private var isTitleFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let markHeight: CGFloat = 72
+
     var body: some View {
         VStack(spacing: 0) {
-            bar
-            if model.isLocked {
-                message(.shareLockedTitle, button: .shareLockedButton) { Task { await model.unlock() } }
-            } else {
-                content
-            }
+            bar(showsTitle: model.screen == .choosing && !model.isLocked)
+            // Nothing of it is made while the menu is locked.
+            if model.isLocked { Spacer() } else { content }
         }
         .paeoniaScreenBackground()
-        .accessibilityHidden(model.isCovered)
-        .overlay { if model.isCovered { cover } }
+        .accessibilityHidden(model.isCovered || model.isLocked)
+        .overlay { if model.isCovered || model.isLocked { cover } }
         .onChange(of: model.isCovered) { if model.isCovered { isTitleFocused = false } }
         .preferredColorScheme(.dark)
         .tint(.paeoniaAccentPrimary)
@@ -44,14 +43,32 @@ struct ShareScreen: View {
         }
     }
 
+    /// The mark is one view in the middle of the whole menu, covered or locked, so it never moves. The lock's words
+    /// and buttons fade in when the person has to unlock by hand.
     private var cover: some View {
-        PaeoniaMarkView()
-            .frame(height: 72)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .paeoniaScreenBackground()
+        ZStack {
+            Color.paeoniaBackgroundPrimary
+                .overlay { PaeoniaMarkView().frame(height: Self.markHeight) }
+                .ignoresSafeArea()
+            PaeoniaAroundMark(clearance: Self.markHeight / 2 + PaeoniaSpacing.space24) {
+                Text(.shareLockedTitle)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+            } action: {
+                Button { Task { await model.unlock() } } label: { Text(.shareLockedButton) }
+                    .buttonStyle(ShareButtonStyle())
+                    .accessibilityIdentifier("share.message.button")
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { bar(showsTitle: false) }
+            .opacity(model.needsUnlockByHand ? 1 : 0)
+            .allowsHitTesting(model.needsUnlockByHand)
+            .accessibilityHidden(!model.needsUnlockByHand)
+        }
+        .animation(PaeoniaMotion.stateChange, value: model.needsUnlockByHand)
     }
 
-    private var bar: some View {
+    private func bar(showsTitle: Bool) -> some View {
         HStack {
             Button {
                 Task {
@@ -73,7 +90,7 @@ struct ShareScreen: View {
             Spacer()
         }
         .overlay {
-            if model.screen == .choosing, !model.isLocked {
+            if showsTitle {
                 Text(.shareTitle)
                     .font(PaeoniaTypography.collectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -89,7 +106,7 @@ struct ShareScreen: View {
     ) -> some View {
         VStack(spacing: PaeoniaSpacing.space24) {
             PaeoniaMarkView()
-                .frame(height: 72)
+                .frame(height: Self.markHeight)
             Text(text)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextPrimary)

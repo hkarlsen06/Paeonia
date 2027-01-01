@@ -19,7 +19,10 @@ final class ShareModel {
     private(set) var screen = Screen.waiting
     /// App Lock is on. Nothing of the couple's shows, not even that there is one, whatever the screen is. What is
     /// being sealed goes on.
-    private(set) var isLocked = false
+    private(set) var isLocked = ShareAppLock.isOn
+    /// Face ID has come by itself and ended without an unlock, so the lock shows its words and its buttons, until
+    /// what is behind it shows.
+    private(set) var needsUnlockByHand = false
     /// Hides everything for the picture in the app switcher: while the other app is in the background, and with App
     /// Lock on as soon as it isn't in front.
     private(set) var isCovered = false
@@ -37,6 +40,7 @@ final class ShareModel {
     @ObservationIgnored private let items: [NSExtensionItem]
     @ObservationIgnored private let folder: ShareFolder?
     @ObservationIgnored private var door: ShareDoor?
+    @ObservationIgnored private var hasStarted = false
     @ObservationIgnored private var hasOpened = false
     @ObservationIgnored private var isAsking = false
     /// The other app has been in the background, so the next time it is in front the lock asks by itself.
@@ -54,13 +58,15 @@ final class ShareModel {
     // MARK: - Opening
 
     func start() async {
-        guard !hasOpened, !isLocked else { return }
-        if ShareAppLock.isOn {
-            isLocked = true
-            await unlock()
-        } else {
-            await open()
-        }
+        guard !hasStarted else { return }
+        hasStarted = true
+        if isLocked { await askByItself() } else { await open() }
+    }
+
+    private func askByItself() async {
+        await unlock()
+        // If the person left during the prompt, it comes again when they are back.
+        if isLocked, !wasAway { needsUnlockByHand = true }
     }
 
     func unlock() async {
@@ -80,7 +86,11 @@ final class ShareModel {
 
     /// The app switcher, Control Center or the Face ID prompt. This alone never locks. It covers with App Lock off
     /// too, because the picture iOS takes of the app now shows on the way back, and the lock may be on by then.
-    func otherAppWillResignActive() { isCovered = true }
+    func otherAppWillResignActive() {
+        isCovered = true
+        // What an earlier unlock needed.
+        if !isLocked { needsUnlockByHand = false }
+    }
 
     func otherAppDidEnterBackground() {
         wasAway = true
@@ -94,7 +104,7 @@ final class ShareModel {
         isCovered = false
         guard wasAway else { return }
         wasAway = false
-        if isLocked { Task { await unlock() } } else { closeIfOver() }
+        if isLocked { Task { await askByItself() } } else { closeIfOver() }
     }
 
     private func lockAfterAway() {
