@@ -322,6 +322,7 @@ extension HomeStoriesStrip {
                 name: people.currentName,
                 tint: .paeoniaMe,
                 ring: stories.isEmpty ? .noStory : .seen,
+                story: stories.last?.displayMedia,
                 size: avatarSize,
                 decoration: avatarStyling?.decorations.own ?? .none
             )
@@ -424,10 +425,9 @@ extension HomeStoriesStrip {
     ) -> some View {
         let content = VStack(spacing: 0) {
             StoryRingAvatar(
-                mediaAssetID: people.partnerPhotoAssetID,
-                name: people.partnerName,
-                tint: .paeoniaPartner,
+                mediaAssetID: people.partnerPhotoAssetID, name: people.partnerName, tint: .paeoniaPartner,
                 ring: ring,
+                story: stories.last?.displayMedia,
                 size: avatarSize,
                 decoration: decoration
             )

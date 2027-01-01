@@ -142,7 +142,10 @@ struct StoryNoteScreen: View {
 
     /// The frame flies with the photo.
     private var avatar: some View {
-        PaeoniaDecoratedAvatar(
+        StoryFaceAvatar(
+            story: StoryTimeline.onHome(
+                viewModel.stories, author: isEditing ? people.currentUserID : people.partnerUserID, at: .now
+            ).last?.displayMedia,
             mediaAssetID: isEditing ? people.currentPhotoAssetID : people.partnerPhotoAssetID,
             name: isEditing ? people.currentName : people.partnerName,
             tint: isEditing ? .paeoniaMe : .paeoniaPartner,

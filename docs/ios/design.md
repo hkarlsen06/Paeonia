@@ -29,6 +29,8 @@ Use a card only when the frame means something, such as a distinct repeated item
 
 A card or row that a tab badge counts wears a waiting edge for as long as it counts, wherever it shows, so the badge points at what it counts. The edge is pink (`.attention`), or lavender (`.partnerWaiting`) for a partner's answer that opens once this person answers too. The counts are `badgeCountsForUser` in `backend/convex/lib/badges.ts`. A story is the exception. An unseen story shows as the "New story" badge on the partner's avatar.
 
+While someone has a story on Us, their avatar there shows the newest one instead of their picture, for both partners (the developer, 2027-01-01). The picture comes back when the story is deleted or a day old, and it stays when the story can't be loaded. Seeing the story in the avatar doesn't count as opening it.
+
 ## Layout
 
 - Put primary actions near the bottom when that helps thumb reach. Use `paeoniaBottomBar` so the keyboard covers the action bar. Use `keyboardDoneBar` with the field’s focus state to reserve room for dismissal above the keyboard. Only inputs that belong above the keyboard, like a chat composer, ride up with it. The exception is a page whose whole job is one short text, such as the title of a new memory (`NewMemoryPage.keepsBarOverKeyboard`), where the next step stays one tap away.
