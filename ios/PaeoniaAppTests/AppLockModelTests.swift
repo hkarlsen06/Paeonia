@@ -89,6 +89,30 @@ struct AppLockModelTests {
         #expect(fixture.model.lastUnlockFailed)
     }
 
+    /// Without the button there is no way in, and while a prompt is on its way it would only flash by.
+    @Test func theLockOffersItsButtonOnceNoPromptOpensByItself() async {
+        let fixture = Fixture(enabled: true)
+        let model = fixture.model
+        func promptEnds() async { for _ in 0..<20 { await Task.yield() } }
+
+        // They leave during the first prompt. Another one opens when they come back.
+        model.sceneDidBecomeActive()
+        model.sceneWillResignActive()
+        model.sceneDidEnterBackground()
+        await promptEnds()
+        #expect(!model.needsUnlockByHand)
+
+        model.sceneDidBecomeActive()
+        await promptEnds()
+        #expect(model.needsUnlockByHand)
+
+        // Once the app is open, its shield is the mark alone.
+        fixture.authenticator.result = .success
+        await model.unlock()
+        model.sceneWillResignActive()
+        #expect(!model.needsUnlockByHand)
+    }
+
     @Test func aPhoneWithoutAPasscodeNeverShutsThePersonOut() async {
         let fixture = Fixture(enabled: true)
         fixture.authenticator.result = .unavailable

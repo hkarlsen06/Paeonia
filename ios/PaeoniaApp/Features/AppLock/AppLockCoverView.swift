@@ -2,42 +2,32 @@ import SwiftUI
 
 /// What the cover window shows. It continues the launch screen (the petal mark
 /// centered on plum, in the same place), so opening a locked app has no jump.
-/// The controls appear only when the app is locked. A shield for the app
-/// switcher is the mark alone.
+/// The mark never moves. The title and the button fade in over their own room
+/// when the person has to unlock by hand, and the error has its room from the
+/// start. A shield for the app switcher is the mark alone.
 struct AppLockCoverView: View {
     let model: AppLockModel
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    private var scrollsControls: Bool {
-        model.isLocked && (dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact)
-    }
+    /// Half of the petals, which are 64 pt tall in an image with a wide clear margin, and the air under them.
+    private static let markRoom = 32 + PaeoniaSpacing.space24
+
+    /// Until the cover leaves, also after the unlock, so they fade with it and not before it.
+    private var showsControls: Bool { model.isCovering && model.needsUnlockByHand }
 
     var body: some View {
         ZStack {
             // Centered on the full screen like the system launch screen.
             ZStack {
                 Color.paeoniaBackgroundPrimary
-                if !scrollsControls { mark }
+                Image(.paeoniaLaunchPetalMark).accessibilityHidden(true)
             }
             .ignoresSafeArea()
 
-            if scrollsControls {
-                PaeoniaScreenScroll {
-                    VStack(spacing: PaeoniaSpacing.space24) {
-                        mark
-                        controls
-                    }
-                }
-                .transition(.opacity)
-            } else if model.isLocked {
-                controls
-                    .padding(.bottom, PaeoniaSpacing.space24)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .transition(.opacity)
-            }
+            PaeoniaAroundMark(clearance: Self.markRoom) { words } action: { button }
+                .allowsHitTesting(showsControls)
         }
-        .animation(PaeoniaMotion.easeOut(duration: 0.2), value: model.isLocked)
+        .animation(PaeoniaMotion.stateChange, value: showsControls)
+        .animation(PaeoniaMotion.stateChange, value: model.lastUnlockFailed)
         .onChange(of: model.lastUnlockFailed) { _, failed in
             guard failed else { return }
             PaeoniaHaptics.validationError()
@@ -46,41 +36,38 @@ struct AppLockCoverView: View {
         .preferredColorScheme(.dark)
     }
 
-    private var mark: some View {
-        Image(.paeoniaLaunchPetalMark).accessibilityHidden(true)
+    private var words: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            Text(.appLockTitle)
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .opacity(showsControls ? 1 : 0)
+                .accessibilityHidden(!model.isLocked)
+
+            Text(.appLockUnlockFailed)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .opacity(showsControls && model.lastUnlockFailed ? 1 : 0)
+                .accessibilityHidden(!showsControls || !model.lastUnlockFailed)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var controls: some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
-            VStack(spacing: PaeoniaSpacing.space8) {
-                Text(.appLockTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .accessibilityAddTraits(.isHeader)
-
-                if model.lastUnlockFailed {
-                    Text(.appLockUnlockFailed)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
+    private var button: some View {
+        Button {
+            Task { await model.unlock() }
+        } label: {
+            Label {
+                Text(.appLockUnlockButton(model.capability.biometry.name))
+            } icon: {
+                Image(systemName: model.capability.biometry.systemImage)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-
-            Button {
-                Task { await model.unlock() }
-            } label: {
-                Label {
-                    Text(.appLockUnlockButton(model.capability.biometry.name))
-                } icon: {
-                    Image(systemName: model.capability.biometry.systemImage)
-                }
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: model.isAuthenticating))
-            .disabled(model.isAuthenticating)
         }
-        .contentMargins(for: .container, edges: .horizontal)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .opacity(showsControls ? 1 : 0)
+        .accessibilityHidden(!showsControls)
     }
 }
 

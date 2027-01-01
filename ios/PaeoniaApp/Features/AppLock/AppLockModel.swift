@@ -34,6 +34,10 @@ final class AppLockModel {
     private(set) var isAuthenticating = false
     /// The last unlock try failed, so the lock screen says to try again.
     private(set) var lastUnlockFailed = false
+    /// The prompt that opens by itself has ended without an unlock, so the lock screen shows its title and
+    /// button. They stay until the cover leaves. Before that the screen is the mark alone, because a face
+    /// that is recognized at once would make them come and go.
+    private(set) var needsUnlockByHand = false
     private(set) var capability: AppLockCapability
     var notice: Notice?
 
@@ -84,8 +88,7 @@ final class AppLockModel {
     /// The app stopped being the active one. This alone never locks.
     func sceneWillResignActive() {
         guard isEnabled else { return }
-        isShielding = true
-        publishCover()
+        shield()
     }
 
     func sceneDidEnterBackground() {
@@ -93,8 +96,7 @@ final class AppLockModel {
         if backgroundedAt == nil {
             backgroundedAt = now()
         }
-        isShielding = true
-        publishCover()
+        shield()
     }
 
     /// The app is in front again. Locks if it was away long enough. The unlock
@@ -123,7 +125,11 @@ final class AppLockModel {
         activationCount += 1
         publishCover()
         if isLocked, returnedFromBackground || isFirstActivation {
-            Task { await unlock() }
+            Task {
+                await unlock()
+                // If the person left during the prompt, it opens again when they come back.
+                if isLocked, backgroundedAt == nil { needsUnlockByHand = true }
+            }
         }
     }
 
@@ -205,6 +211,13 @@ final class AppLockModel {
     }
 
     // MARK: Private
+
+    private func shield() {
+        isShielding = true
+        // What an earlier unlock needed. An unlocked app's shield is the mark alone.
+        if !isLocked { needsUnlockByHand = false }
+        publishCover()
+    }
 
     private func turnOffBecauseUnavailable() {
         store.isEnabled = false
