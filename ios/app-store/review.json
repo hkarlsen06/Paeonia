@@ -10,6 +10,26 @@
     }
   },
   "versions": {
+    "1.2.0": {
+      "new": [
+        "The middle tab is a camera. The person takes or chooses a photo or video, then ticks where it goes under Send to: the couple's chat, seen once, their story for 24 hours, their memories, or a question both have answered. Nothing is ticked beforehand, and nothing is sent until they tap Send. A button beside Send to saves it in Memories at once.",
+        "A camera button for the Lock Screen opens the same camera. If App Lock is on, it asks first.",
+        "The volume buttons and Camera Control take a picture or a video while the camera is on the screen.",
+        "Photos, videos, voice messages and files the person has sent finish uploading after they leave the app.",
+        "A share extension for photos, videos, links and text from other apps, with the same Send to list. If App Lock is on, it asks first.",
+        "You is no longer a tab. It opens from a button under the person's own picture on Us.",
+        "A new memory opens by itself after a short animation. A tap skips it, and Reduce Motion replaces it.",
+        "A question in Chats shows whether the partner has seen the answer.",
+        "A voice message moves from the speaker to the earpiece when the phone is held to the ear, and pauses when it is taken down.",
+        "A story or a view-once video that paused because headphones were disconnected shows a play button.",
+        "Pausing location sharing during a call moves the call to a relay. If the relay doesn't answer, the app says that the partner can still see the IP address.",
+        "What people write without a connection waits on the phone and is sent later. A chat message older than a day asks first.",
+        "Each phone asks for itself before it shares location while the app is closed.",
+        "Something the person deletes before it is sent is never sent later.",
+        "If a payment for bringing back a streak can't be used, the app says why and offers a button that opens Apple's refund request."
+      ],
+      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. Notifications can say the partner's name. Writing a letter starts with choosing an envelope, and some envelopes are for a certain moment. Letters lie on pink paper. The move from getting started to the Us tab looks different. Opening the partner's first drawing no longer offers a message button. The photo widget is gone. The subscription screen has a new layout. Today's question looks different on Us. A flower appears after the couple's first answers. The camera tab, the You button and new memories are described above. The features and purchases in the video work the same way."
+    },
     "1.1": {
       "new": [
         "Search now finds messages, answers and photos by what they are about, when it was and who sent them, also older ones. Memories and guessed rounds of Guess my spot are found by their place. It runs on the phone. An encrypted copy of older messages and answers, and notes about what photos show, stay on the phone. It does not recognise faces.",
