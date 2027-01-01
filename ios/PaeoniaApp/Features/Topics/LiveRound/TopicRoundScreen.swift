@@ -82,29 +82,31 @@ struct TopicRoundScreen: View {
         // geometry reader can still lay out after the model has moved on.
         let page = stack(question)
         let phase = model.phase
-        return VStack(spacing: 0) {
-            GeometryReader { proxy in
-                let height = proxy.size.height
-                ScrollView {
-                    page
-                        .paeoniaReadableWidth(in: proxy, maxWidth: .infinity)
-                        .padding(.vertical, PaeoniaSpacing.space16)
-                        .frame(minHeight: height, alignment: .top)
-                        // The stack already fills the available height. Counting the scroll
-                        // view's bottom inset again when Lock in disappears hides the call.
-                        .onGeometryChange(for: Bool.self) { $0.size.height > height + 1 } action: {
-                            roundScrolls = $0
-                        }
-                        .environment(\.partnerOverlayContentScrolls, roundScrolls)
-                        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: phase)
+        return GeometryReader { screen in
+            VStack(spacing: 0) {
+                GeometryReader { proxy in
+                    let height = proxy.size.height
+                    ScrollView {
+                        page
+                            .paeoniaReadableWidth(in: proxy, maxWidth: .infinity)
+                            .padding(.vertical, PaeoniaSpacing.space16)
+                            .frame(minHeight: height, alignment: .top)
+                            // The stack already fills the available height. Counting the scroll
+                            // view's bottom inset again when Lock in disappears hides the call.
+                            .onGeometryChange(for: Bool.self) { $0.size.height > height + 1 } action: {
+                                roundScrolls = $0
+                            }
+                            .environment(\.partnerOverlayContentScrolls, roundScrolls)
+                            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: phase)
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .partnerOverlayRegion(.avoid, isActive: roundScrolls)
+                    .scrollDismissesKeyboard(.interactively)
                 }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .partnerOverlayRegion(.avoid, isActive: roundScrolls)
-                .scrollDismissesKeyboard(.interactively)
+                bottomBar(in: screen)
+                    .partnerOverlayRegion(.controls)
             }
-            bottomBar
-                .partnerOverlayRegion(.controls)
         }
         .partnerOverlayRegion(.writing)
     }
@@ -178,8 +180,9 @@ struct TopicRoundScreen: View {
         .paeoniaMarginOffset()
     }
 
-    @ViewBuilder
-    private var bottomBar: some View {
+    /// Takes its margins from the screen. With `.contentMargins(for: .container)` the system measures the height
+    /// without them, so a button that wraps only inside the margins ran off the bottom of the screen.
+    private func bottomBar(in screen: GeometryProxy) -> some View {
         Group {
             switch model.phase {
             case .answering:
@@ -212,7 +215,7 @@ struct TopicRoundScreen: View {
                 .accessibilityIdentifier("topics.round.next")
             }
         }
-        .contentMargins(for: .container, edges: .horizontal)
+        .paeoniaReadableWidth(in: screen, maxWidth: .infinity)
         .padding(.vertical, PaeoniaSpacing.space12)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
     }
