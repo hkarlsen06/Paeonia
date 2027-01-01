@@ -83,8 +83,9 @@ struct VoiceRecordingBar: View {
     }()
 }
 
-/// A finished take before it is sent: the bin, the take to listen to, and Send.
-struct VoiceReviewRow: View {
+/// A finished take before it is sent: the bin, the take to listen to, and Send. The chat puts the
+/// take's text version above them, in the same glass.
+struct VoiceReviewRow<TextVersion: View>: View {
     /// The take's audio. Nil while it cannot be read, and then nothing plays.
     let audio: Data?
     let durationMs: Int?
@@ -92,14 +93,25 @@ struct VoiceReviewRow: View {
     var canSend = true
     let discard: () -> Void
     let send: () -> Void
+    @ViewBuilder let textVersion: TextVersion
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            textVersion
+            controls
+        }
+        .frame(minHeight: VoiceRecordingBar.controlHeight)
+        .paeoniaGlassEffect(
+            .regular, in: RoundedRectangle(cornerRadius: VoiceRecordingBar.cornerRadius, style: .continuous))
+    }
+
+    private var controls: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             VoiceBarButton(
                 systemImage: "trash", label: .dailyChatComposerDeleteRecording, isProminent: false,
                 tint: .paeoniaDestructive, action: discard)
             if let audio {
-                DailyVoicePlaybackView(source: .data(audio), fallbackDurationMs: durationMs)
+                DailyVoicePlaybackView(source: .data(audio), fallbackDurationMs: durationMs, isInBar: true)
             } else {
                 // Full width before the take is read, or the glass stretches past the screen as it grows.
                 Spacer(minLength: 0)
@@ -109,11 +121,17 @@ struct VoiceReviewRow: View {
                 isBusy: isSending, action: send)
             .disabled(!canSend)
         }
-        .padding(.horizontal, PaeoniaSpacing.space4)
-        .padding(.vertical, PaeoniaSpacing.space4)
-        .frame(minHeight: VoiceRecordingBar.controlHeight)
-        .paeoniaGlassEffect(
-            .regular, in: RoundedRectangle(cornerRadius: VoiceRecordingBar.cornerRadius, style: .continuous))
+        .padding(PaeoniaSpacing.space4)
+    }
+}
+
+extension VoiceReviewRow where TextVersion == EmptyView {
+    init(
+        audio: Data?, durationMs: Int?, isSending: Bool, discard: @escaping () -> Void, send: @escaping () -> Void
+    ) {
+        self.init(audio: audio, durationMs: durationMs, isSending: isSending, discard: discard, send: send) {
+            EmptyView()
+        }
     }
 }
 

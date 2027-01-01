@@ -31,29 +31,43 @@ extension ThreadChatComposer {
     }
 
     var reviewBar: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            VoiceTranscriptEntry(text: voiceTranscript) {
-                Text(.mediaAccessibilityTranscript).font(PaeoniaTypography.caption)
+        VoiceReviewRow(
+            audio: recordedPreviewData,
+            durationMs: recorder.recordedDurationMs,
+            isSending: isSubmitting,
+            canSend: !PhotoDescription.isTooLong(voiceTranscript),
+            discard: discardRecording,
+            send: { Task { await sendRecording() } },
+            textVersion: { textVersion }
+        )
+    }
+
+    private var textVersion: some View {
+        VoiceTranscriptEntry(text: voiceTranscript) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                Text(.mediaAccessibilityTranscript)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .accessibilityHidden(true)
                 PaeoniaMultilineTextField(
                     text: $voiceTranscript,
                     label: .mediaAccessibilityTranscript,
                     prompt: Text(.mediaAccessibilityTranscriptHint).foregroundStyle(.paeoniaTextSecondary)
                 )
-                    .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(1...4)
                 if PhotoDescription.isTooLong(voiceTranscript) {
-                    Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText)
+                    Text(.mediaAccessibilityTooLong)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaErrorText)
                 }
             }
-            VoiceReviewRow(
-                audio: recordedPreviewData,
-                durationMs: recorder.recordedDurationMs,
-                isSending: isSubmitting,
-                canSend: !PhotoDescription.isTooLong(voiceTranscript),
-                discard: discardRecording,
-                send: { Task { await sendRecording() } }
-            )
         }
+        .padding(.top, PaeoniaSpacing.space12)
+        .padding(.bottom, PaeoniaSpacing.space8)
+        .padding(.horizontal, PaeoniaSpacing.space16)
     }
 
     func startRecording() {

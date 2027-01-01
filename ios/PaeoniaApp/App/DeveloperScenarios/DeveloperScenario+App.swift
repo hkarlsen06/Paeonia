@@ -13,6 +13,7 @@
       localFlowCall, localFlowIncomingCall,
       avatarStoriesNew, avatarStoriesSeen, avatarStoriesEmpty, storyViewerPartner, storyViewerPartnerChat,
       storyViewerOwn, storyViewerOwnReplies, storyViewerOwnUnread,
+      chatVoiceReview, chatVoiceReviewEmpty,
       storyComposerPhoto, storyComposerText, storyComposerTextBox, storyComposerDraw, storyComposerCrop,
       mailEmpty, mailMailbox, mailSent, mailComposerTemplates, mailComposerDelivery, mailComposerTogether,
       mailComposerTogetherUnchecked, mailComposerNoVisit, mailComposerVisitTooSoon, mailComposerBirthday,

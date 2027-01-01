@@ -263,6 +263,8 @@ enum DailyVoiceSource: Equatable {
 struct DailyVoicePlaybackView: View {
     let source: DailyVoiceSource
     var fallbackDurationMs: Int?
+    /// Inside a bar with its own glass and buttons, so it draws no box and Play matches the buttons.
+    var isInBar = false
 
     @Environment(\.dailyAnswerComposerColors) private var colors
     @Environment(\.threadChatMenu) private var threadChatMenu
@@ -292,10 +294,10 @@ struct DailyVoicePlaybackView: View {
                 playerContent
             }
         }
-        .padding(PaeoniaSpacing.space12)
+        .padding(isInBar ? 0 : PaeoniaSpacing.space12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.control)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.inside, style: .continuous))
+        .background(isInBar ? .clear : colors.control)
+        .clipShape(RoundedRectangle(cornerRadius: isInBar ? 0 : PaeoniaRadius.inside, style: .continuous))
         .task(id: LoadRequest(source: source, attempt: attempt)) { await load() }
         .onDisappear { player.stop() }
     }
@@ -305,8 +307,8 @@ struct DailyVoicePlaybackView: View {
         // At accessibility text sizes the time moves under the slider, so the slider
         // keeps enough width to drag.
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            HStack(spacing: PaeoniaSpacing.space12) {
-                playButton
+            HStack(spacing: isInBar ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
+                if isInBar { barPlayButton } else { playButton }
                 slider
                 if !dynamicTypeSize.isAccessibilitySize {
                     timeText
@@ -336,6 +338,16 @@ struct DailyVoicePlaybackView: View {
             .buttonStyle(.paeoniaPressableIcon)
             .foregroundStyle(colors.accent)
         }
+    }
+
+    private var barPlayButton: some View {
+        VoiceBarButton(
+            systemImage: player.isPlaying ? "pause.fill" : "play.fill",
+            label: player.isPlaying ? .dailyChallengeVoicePause : .dailyChallengeVoicePlay,
+            isProminent: false,
+            action: player.togglePlay
+        )
+        .disabled(!player.isLoaded)
     }
 
     private var playButton: some View {
