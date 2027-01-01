@@ -266,7 +266,7 @@ export const marketingNo = {
     heading: 'Start nedtellingen deres',
   },
   footer: {
-    copyright: '© 2026 Hjalmar Karlsen',
+    copyright: '© 2027 Hjalmar Karlsen',
     logoAlt: 'Paeonia',
     tagline,
     languageNavigationLabel: 'Språk',
