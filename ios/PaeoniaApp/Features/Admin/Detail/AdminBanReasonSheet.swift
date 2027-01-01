@@ -76,6 +76,7 @@ struct AdminBanReasonSheet: View {
                     characterLimit: AdminUserDetailViewModel.reasonLengthLimit,
                     isFocused: $isReasonFocused
                 )
+                .paeoniaMarginOffset()
                 .disabled(isWorking)
             }
         }
@@ -101,6 +102,7 @@ struct AdminBanReasonSheet: View {
             Text(.adminBanContinue)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isWorking))
+        .paeoniaMarginOffset()
         .disabled(!AdminUserDetailViewModel.isValidReason(reason) || isWorking)
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)

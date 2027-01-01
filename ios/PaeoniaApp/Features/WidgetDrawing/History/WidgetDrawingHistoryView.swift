@@ -221,6 +221,7 @@ private struct WidgetDrawingHistoryRow: View {
             Text(item.authorName ?? String(localized: .widgetHistoryUnknownAuthor))
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .paeoniaLabelInset()
 
             WidgetDrawingHistoryThumbnail(
                 item: item,
@@ -232,6 +233,7 @@ private struct WidgetDrawingHistoryRow: View {
             MediaAlternativeReadout(text: item.accessibilityText, isVoice: false,
                                     sourceVersion: item.descriptionVersion, isDrawing: true,
                                     editingTarget: item.isMine ? .widgetDrawing(revisionID: item.id) : nil)
+                .paeoniaLabelInset()
 
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: item.isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space4))
@@ -244,6 +246,7 @@ private struct WidgetDrawingHistoryRow: View {
                 // The partner's drawings take the user's reaction. Their own show what the partner chose.
                 ReactionControl(target: .widgetDrawing(item.id), canReact: !item.isMine)
             }
+            .paeoniaLabelInset()
         }
         .multilineTextAlignment(item.isMine ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: item.isMine ? .trailing : .leading)
@@ -370,11 +373,13 @@ private struct DrawingHistoryPlaceholder: View {
             ForEach([true, false], id: \.self) { isMine in
                 VStack(alignment: isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space8) {
                     PaeoniaSkeletonLine(width: 72)
+                        .paeoniaLabelInset()
                     RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                         .fill(.paeoniaBackgroundPrimary)
                         .aspectRatio(1, contentMode: .fit)
                         .drawingPreviewWidth()
                     PaeoniaSkeletonLine(width: 132)
+                        .paeoniaLabelInset()
                 }
                 .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             }

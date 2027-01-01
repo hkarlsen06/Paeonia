@@ -33,6 +33,7 @@ struct MemoryTextField<Field: Hashable>: View {
                         .font(PaeoniaTypography.caption)
                         .monospacedDigit()
                         .foregroundStyle(.paeoniaTextSecondary)
+                        .paeoniaLabelInset(over: placement == .card ? PaeoniaRadius.inside : PaeoniaRadius.card)
                 }
             }
         }

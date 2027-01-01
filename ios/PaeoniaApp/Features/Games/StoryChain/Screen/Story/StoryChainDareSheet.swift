@@ -29,6 +29,7 @@ struct StoryChainDareSheet: View {
                         }
                     }
                 }
+                .paeoniaMarginOffset()
                 ownWordSection
             }
             .padding(.top, PaeoniaSpacing.space32)
@@ -72,6 +73,7 @@ struct StoryChainDareSheet: View {
                 .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityAddTraits(.isHeader)
             ownWordField
+                .paeoniaMarginOffset()
             if showsError {
                 Label {
                     Text(.storyChainDareOwnError)
@@ -81,7 +83,6 @@ struct StoryChainDareSheet: View {
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaErrorText)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, PaeoniaSpacing.space4)
                 .transition(.opacity)
             }
         }

@@ -31,11 +31,13 @@ struct StoryChainChooseOpeningView: View {
                     offline
                 } else {
                     openings
+                        .paeoniaMarginOffset()
                         .partnerOverlayRegion(.avoid)
                 }
                 StoryChainOwnLineRow(isSelected: selection == .own) {
                     select(.own)
                 }
+                .paeoniaMarginOffset()
                 .partnerOverlayRegion(.avoid)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -47,6 +49,7 @@ struct StoryChainChooseOpeningView: View {
                 Text(.storyChainChooseStart)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isStarting))
+            .paeoniaMarginOffset()
             .disabled(selection == nil || isStarting)
             .accessibilityIdentifier("storyChain.start")
         }

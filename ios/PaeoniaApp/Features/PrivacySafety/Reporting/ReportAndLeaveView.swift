@@ -54,7 +54,9 @@ struct ReportAndLeaveView: View {
                     selectedReason: $viewModel.selectedReason,
                     note: $viewModel.note
                 )
+                .paeoniaMarginOffset()
                 evidenceSection(selection: $viewModel.selectedEvidenceIDs)
+                    .paeoniaMarginOffset()
                 blockCard(blockPartner: $viewModel.blockPartner)
 
                 Button {
@@ -70,6 +72,7 @@ struct ReportAndLeaveView: View {
                     }
                 }
                 .buttonStyle(PaeoniaDestructiveButtonStyle(isLoading: viewModel.isSubmitting))
+                .paeoniaMarginOffset()
                 .disabled(!viewModel.canSubmit)
             }
             .disabled(viewModel.isFormLocked)
@@ -207,6 +210,7 @@ struct ReportAndLeaveView: View {
             .toggleStyle(.described)
             .tint(.paeoniaDestructive)
         }
+        .paeoniaMarginOffset()
     }
 
     private var confirmMessage: LocalizedStringResource {

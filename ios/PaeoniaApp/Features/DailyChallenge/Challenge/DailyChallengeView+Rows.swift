@@ -26,6 +26,7 @@ extension DailyChallengeScreen {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.chatsWaitingForYou)
                     .paeoniaCollectionHeading()
+                    .paeoniaLabelInset()
                 // A few rows, so no lazy stack. A lazy one fading out with the section
                 // draws the recent list's first row in its place.
                 ForEach(waitingRows) { todayRow($0) }
@@ -40,6 +41,7 @@ extension DailyChallengeScreen {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.chatsRecentConversations)
                     .paeoniaCollectionHeading()
+                    .paeoniaLabelInset()
                 // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
                 VStack(spacing: PaeoniaSpacing.space12) {
                     ForEach(recent.prefix(recentLimit.count)) { todayRow($0) }

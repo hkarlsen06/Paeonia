@@ -61,6 +61,7 @@ struct PrivacyCorrectionRequestView: View {
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityHidden(true)
+                .paeoniaLabelInset()
 
             PrivacySafetyMultilineField(
                 text: $viewModel.correctionDraft,

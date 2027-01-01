@@ -78,6 +78,7 @@ struct EncryptionCodeField<Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             EncryptionCodeHeading(label: label) { accessory }
+                .paeoniaLabelInset(over: PaeoniaRadius.radius16)
 
             entry
             if EncryptionCode.isInvalid(code) {
@@ -89,6 +90,7 @@ struct EncryptionCodeField<Accessory: View>: View {
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .paeoniaLabelInset(over: PaeoniaRadius.radius16)
             }
         }
         .multilineTextAlignment(.leading)

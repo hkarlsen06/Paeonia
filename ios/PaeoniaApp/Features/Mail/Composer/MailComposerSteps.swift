@@ -32,6 +32,7 @@ struct MailTemplatePicker: View {
         ) {
             ForEach(LetterTemplate.all, content: templateButton)
         }
+        .paeoniaMarginOffset()
     }
 
     private func templateButton(_ template: LetterTemplate) -> some View {
@@ -83,6 +84,7 @@ struct MailNoteEditor: View {
                 .scrollDisabled(true)
                 .frame(minHeight: 220)
                 .paeoniaLetterSheet()
+                .paeoniaMarginOffset()
             let used = LetterBody.length(text)
             if used > LetterBody.maxLength - 200 {
                 Text(.commonCharactersLeft(LetterBody.maxLength - used))
@@ -124,6 +126,7 @@ struct MailPhotoStep: View {
                     .contentTransition(.identity)
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isPicking))
+            .paeoniaMarginOffset()
             .disabled(isPicking)
             .accessibilityIdentifier("mail.composer.photo")
             preview
@@ -135,6 +138,7 @@ struct MailPhotoStep: View {
                     Text(.mailComposerPhotoRemove)
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .paeoniaMarginOffset()
                 .disabled(isPicking)
             }
         }
@@ -165,6 +169,7 @@ struct MailPhotoStep: View {
                     .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(.mailReaderPhoto))
+                    .paeoniaMarginOffset()
             } failure: {
                 missingPhoto
             }
@@ -175,6 +180,7 @@ struct MailPhotoStep: View {
                     .letter, parentID: letterID, authorID: try? PaeoniaEncryption.shared.requireIdentity().userID
                 )
             )
+            .paeoniaMarginOffset()
         } else if isMissing {
             missingPhoto
         }
@@ -393,6 +399,7 @@ struct MailDeliveryPicker: View {
             .letterChoice(selected: isSelected, available: available)
         }
         .buttonStyle(.paeoniaPressableRow)
+        .paeoniaMarginOffset()
         .disabled(!available)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(available ? "mail.delivery.\(value.kind.rawValue)" : "mail.delivery.together.missing")

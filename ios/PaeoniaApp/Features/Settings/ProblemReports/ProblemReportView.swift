@@ -90,6 +90,7 @@ struct ProblemReportView: View {
                 focusesOnAppear: AppBadges.shared.counts.more == 0,
                 isFocused: $isMessageFocused
             )
+            .paeoniaMarginOffset()
             .disabled(viewModel.isSending)
             .accessibilityIdentifier("problemReport.message")
 
@@ -101,6 +102,7 @@ struct ProblemReportView: View {
                 isPreparing: viewModel.isPreparingScreenshots,
                 onRemove: viewModel.removeScreenshot
             )
+            .paeoniaMarginOffset()
             .disabled(viewModel.isSending)
 
             if viewModel.screenshotsLeft > 0 {
@@ -146,6 +148,7 @@ struct ProblemReportView: View {
             Text(.problemReportSend)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isSending))
+        .paeoniaMarginOffset()
         .disabled(!viewModel.canSend)
         .accessibilityLabel(Text(viewModel.isSending ? .problemReportSending : .problemReportSend))
         .accessibilityIdentifier("problemReport.send")

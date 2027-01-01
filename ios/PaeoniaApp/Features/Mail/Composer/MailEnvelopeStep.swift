@@ -24,8 +24,10 @@ struct MailEnvelopeStep: View {
             // On top, so the keyboard and the button over it never cover it.
             if occasion?.isOwn == true, !partnerNeedsUpdate {
                 MailOccasionField(line: $ownLine, isWriting: isWriting) { onWrite(.own($0)) }
+                    .paeoniaMarginOffset()
             }
             ordinary
+                .paeoniaMarginOffset()
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     Text(.mailDeliveryOpenWhenTitle(partnerName))
@@ -42,6 +44,7 @@ struct MailEnvelopeStep: View {
                     moments
                     if occasion?.isOwn != true { ownWords }
                 }
+                .paeoniaMarginOffset()
                 .disabled(partnerNeedsUpdate)
                 .opacity(partnerNeedsUpdate ? 0.5 : 1)
             }

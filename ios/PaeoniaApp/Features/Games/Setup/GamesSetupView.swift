@@ -36,6 +36,7 @@ struct GamesPartnerPickedView: View {
                 summaryRow(title: .gamesSetupPlayStyleTitle, value: settings.playStyle.title)
                 summaryRow(title: .gamesSetupLanguageTitle, value: settings.language.title)
             }
+            .paeoniaMarginOffset()
         }
     }
 
@@ -91,11 +92,13 @@ private struct GamesIntroPage<Content: View>: View {
                 Text(nextTitle)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isContinuing))
+            .paeoniaMarginOffset()
             .disabled(isContinuing)
             .accessibilityIdentifier("\(identifier).continue")
             if let change {
                 Button(action: change) { Text(.gamesPartnerPickedChange) }
                     .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    .paeoniaMarginOffset()
                     .disabled(isContinuing)
             }
         }
@@ -168,6 +171,7 @@ struct GamesSettingsSheet: View {
                         .foregroundStyle(.paeoniaTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     GameMarkSettingsRow(viewModel: viewModel)
+                        .paeoniaMarginOffset()
                 }
                 .padding(.top, PaeoniaSpacing.space16)
                 .padding(.bottom, PaeoniaSpacing.space24)

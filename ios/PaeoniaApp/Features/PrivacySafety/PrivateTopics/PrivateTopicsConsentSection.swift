@@ -20,6 +20,7 @@ struct PrivateTopicsConsentSection: View {
             Text(.privacySafetyPrivateTopicsSectionTitle)
                 .font(PaeoniaTypography.sectionTitle)
                 .foregroundStyle(.paeoniaTextSecondary)
+                .paeoniaLabelInset()
 
             PaeoniaCard(surface: .raised) {
                 Toggle(isOn: Binding(

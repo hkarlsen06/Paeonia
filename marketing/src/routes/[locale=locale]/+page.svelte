@@ -190,7 +190,7 @@
             {question.title}
           </h2>
           <p class="mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-text-secondary">{question.description}</p>
-          <figure class="mt-9 rounded-3xl bg-white/[0.06] p-6 ring-1 ring-white/10 sm:p-7">
+          <figure class="mx-[calc(-1*var(--radius-3xl)/pi)] mt-9 rounded-3xl bg-white/[0.06] p-6 ring-1 ring-white/10 sm:p-7">
             <p class="text-base leading-6 text-text-muted">{question.quote.prompt}</p>
             <blockquote class="mt-3 text-pretty font-serif text-2xl leading-snug sm:text-[1.75rem]">{question.quote.text}</blockquote>
             <figcaption class="mt-5 flex items-center gap-3 text-base font-semibold">

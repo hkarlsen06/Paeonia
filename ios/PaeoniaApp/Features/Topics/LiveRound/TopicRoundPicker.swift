@@ -55,6 +55,7 @@ struct TopicRoundPicker: View {
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .paeoniaLabelInset()
                 content
             }
             .padding(.vertical, PaeoniaSpacing.space16)

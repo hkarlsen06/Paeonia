@@ -89,6 +89,7 @@ private struct NewMemoryPlaceSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             header
+                .paeoniaLabelInset(over: PaeoniaRadius.radius20)
             if !photoPlaces.isEmpty { choices }
             if let otherPlace {
                 MemoryChosenPlaceRow(place: otherPlace, onChange: { isPicking = true }, onRemove: { place = nil })

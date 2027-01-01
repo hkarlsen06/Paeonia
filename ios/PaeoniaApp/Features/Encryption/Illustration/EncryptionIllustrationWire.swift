@@ -23,6 +23,7 @@ struct EncryptionIllustrationWire: View {
             .paeoniaEyebrowStyle()
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
+            .paeoniaLabelInset(over: PaeoniaRadius.radius20)
 
             VStack(spacing: 0) {
                 item(
@@ -42,6 +43,7 @@ struct EncryptionIllustrationWire: View {
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .paeoniaLabelInset(over: PaeoniaRadius.radius20)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)

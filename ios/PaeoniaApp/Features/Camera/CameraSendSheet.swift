@@ -116,6 +116,7 @@ struct CameraSendSheet: View {
                 .font(PaeoniaTypography.sectionTitle)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityAddTraits(.isHeader)
+                .paeoniaLabelInset()
             group {
                 ForEach(camera.questions) { question in
                     if question != camera.questions.first { divider }

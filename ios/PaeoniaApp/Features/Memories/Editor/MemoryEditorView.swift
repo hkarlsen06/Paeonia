@@ -94,6 +94,7 @@ struct MemoryEditorView: View {
                         .font(PaeoniaTypography.title)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                        .paeoniaLabelInset()
                 }
                 editorFields.disabled(isSaving)
             }
@@ -106,6 +107,7 @@ struct MemoryEditorView: View {
     private var editorFields: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             statusMessages
+                .paeoniaLabelInset()
             if isMemoryRemoved {
                 MemoryRemovedNotice(copyableText: draft.copyableText)
             }
@@ -115,6 +117,7 @@ struct MemoryEditorView: View {
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .paeoniaLabelInset()
                     .accessibilityIdentifier("memories.editor.requirement")
             }
             titleField
@@ -201,6 +204,7 @@ struct MemoryEditorView: View {
             )
 
             noteMessage
+                .paeoniaLabelInset()
         }
         .animation(PaeoniaMotion.stateChange, value: isClearingExistingNote)
     }

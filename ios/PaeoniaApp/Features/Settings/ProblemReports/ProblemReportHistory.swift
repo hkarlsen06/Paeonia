@@ -19,6 +19,7 @@ struct ProblemReportHistory: View {
 
                 ForEach(reports) { report in
                     ProblemReportCard(report: report, isReplyNew: newReplyIDs.contains(report.id))
+                        .paeoniaMarginOffset()
                 }
             }
         } else if reports == nil, let loadFailure {

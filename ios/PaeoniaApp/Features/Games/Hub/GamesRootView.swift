@@ -123,6 +123,7 @@ private struct GamesHubPlaceholder: View {
     private func section(compact: Bool, wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             PaeoniaSkeletonLine(width: compact ? 124 : 96, height: PaeoniaSpacing.space20)
+                .paeoniaLabelInset()
             if compact {
                 let grid = GamesHubView.compactGrid(for: dynamicTypeSize)
                 grid {

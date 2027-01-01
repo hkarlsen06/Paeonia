@@ -155,6 +155,7 @@ struct PrivacySafetyView: View {
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextSecondary)
             .accessibilityAddTraits(.isHeader)
+            .paeoniaLabelInset()
     }
 }
 

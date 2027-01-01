@@ -322,6 +322,7 @@ extension MailComposerView {
             if index > 0 { back(to: index - 1) }
             forward
         }
+        .paeoniaMarginOffset()
     }
 
     private func back(to index: Int) -> some View {

@@ -23,6 +23,7 @@ extension DailyChallengeScreen {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                     Text(.gamesConversationPartnerPlaying(viewModel.participants.partnerName))
                         .paeoniaCollectionHeading()
+                        .paeoniaLabelInset()
                     ForEach(quietGameKinds, id: \.self) { kind in
                         activeGameChat(kind: kind, coupleID: coupleID)
                     }

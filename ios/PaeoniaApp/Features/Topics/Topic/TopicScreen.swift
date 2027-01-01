@@ -222,6 +222,7 @@ struct TopicScreen: View {
         text
             .paeoniaEyebrowStyle()
             .accessibilityAddTraits(.isHeader)
+            .paeoniaLabelInset()
     }
 
     /// "Answer the next one", while there is a question left to answer.

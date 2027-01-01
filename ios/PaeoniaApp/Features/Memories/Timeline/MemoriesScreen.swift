@@ -316,6 +316,7 @@ private extension MemoriesScreen {
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .paeoniaLabelInset()
             .padding(.top, PaeoniaSpacing.space8)
             .accessibilityAddTraits(.isHeader)
     }

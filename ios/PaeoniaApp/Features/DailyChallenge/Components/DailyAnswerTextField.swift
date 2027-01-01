@@ -9,6 +9,8 @@ struct DailyAnswerTextField: View {
     var limit = DailyAnswerDraft.maxTextLength
     var placement = PaeoniaTextFieldPlacement.screen
     var lines: ClosedRange<Int>?
+    /// For a page whose other text starts at the margin. The field moves out, and the label stays on their line.
+    var keepsLabelAtMargin = false
     var accessibilityIdentifier = "daily.answer.text"
 
     @Environment(\.dailyAnswerComposerColors) private var colors
@@ -23,9 +25,11 @@ struct DailyAnswerTextField: View {
                     Spacer(minLength: PaeoniaSpacing.space8)
                     characterCount
                 }
+                .paeoniaLabelInset(over: placement == .screen && !keepsLabelAtMargin ? PaeoniaRadius.card : 0)
             }
 
             field
+                .paeoniaMarginOffset(radius: keepsLabelAtMargin ? PaeoniaRadius.card : 0)
 
             if placement == .embedded {
                 characterCount.frame(maxWidth: .infinity, alignment: .trailing)

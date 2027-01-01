@@ -175,6 +175,7 @@ struct TopicRoundScreen: View {
             )
             .accessibilityIdentifier("topics.round.card.partner")
         }
+        .paeoniaMarginOffset()
     }
 
     @ViewBuilder
@@ -189,6 +190,7 @@ struct TopicRoundScreen: View {
                     Text(.topicsRoundLockIn)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .paeoniaMarginOffset()
                 .disabled(!model.canLockIn)
                 .accessibilityIdentifier("topics.round.lockIn")
             case .lockedIn:
@@ -206,6 +208,7 @@ struct TopicRoundScreen: View {
                     Text(.topicsRoundNext)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .paeoniaMarginOffset()
                 .accessibilityIdentifier("topics.round.next")
             }
         }

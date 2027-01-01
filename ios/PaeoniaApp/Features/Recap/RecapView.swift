@@ -117,6 +117,7 @@ struct RecapView: View {
                         showsFullText: true
                     )
                 }
+                .paeoniaMarginOffset()
             }
         }
         .accessibilityIdentifier("recap.page.moments")

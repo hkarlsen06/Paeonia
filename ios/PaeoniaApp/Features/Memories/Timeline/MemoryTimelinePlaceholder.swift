@@ -12,6 +12,7 @@ struct MemoryTimelinePlaceholder: View {
                 }
             } else {
                 PaeoniaSkeletonLine(width: 108, height: PaeoniaSpacing.space16)
+                    .paeoniaLabelInset()
                 ForEach(0..<2, id: \.self) { _ in card }
             }
         }

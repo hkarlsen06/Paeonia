@@ -28,6 +28,7 @@ struct GameSettingsOptions: View {
                 ) {
                     playStyle = style
                 }
+                .paeoniaMarginOffset()
                 .accessibilityIdentifier("games.playStyle.\(style.rawValue)")
             }
         }
@@ -44,6 +45,7 @@ struct GameSettingsOptions: View {
                 GameOptionRow(title: option.title, detail: nil, isSelected: language == option) {
                     language = option
                 }
+                .paeoniaMarginOffset()
                 .accessibilityIdentifier("games.language.\(option.rawValue)")
             }
         }

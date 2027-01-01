@@ -43,6 +43,7 @@ struct DrawAndGuessOwnWordField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             fieldRow
+                .paeoniaMarginOffset()
             messageRow
         }
     }
@@ -99,7 +100,6 @@ struct DrawAndGuessOwnWordField: View {
             Spacer(minLength: 0)
             letterCounter
         }
-        .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
     private var letterCounter: some View {

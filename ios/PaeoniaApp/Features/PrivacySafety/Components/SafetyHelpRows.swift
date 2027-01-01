@@ -55,6 +55,7 @@ struct SafetyHelpCard: View {
             PaeoniaCard(padding: 0, surface: .raised) {
                 SafetyHelpRows()
             }
+            .paeoniaMarginOffset()
         }
     }
 }

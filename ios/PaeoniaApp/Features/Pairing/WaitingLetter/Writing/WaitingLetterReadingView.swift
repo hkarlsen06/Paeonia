@@ -71,6 +71,7 @@ struct WaitingLetterReadingView: View {
                 }
             }
             .paeoniaLetterSheet()
+            .paeoniaMarginOffset()
         }
         .alert(Text(.waitingLetterReadDeleteTitle), isPresented: isDeletingSentence, presenting: sentenceToDelete) {
             sentence in
@@ -110,6 +111,7 @@ struct WaitingLetterReadingView: View {
                     Text(.waitingLetterReadAdd)
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .paeoniaMarginOffset()
                 .accessibilityIdentifier("waitingLetter.add")
             }
         }

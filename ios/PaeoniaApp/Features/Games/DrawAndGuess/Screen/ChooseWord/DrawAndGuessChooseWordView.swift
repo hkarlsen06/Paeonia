@@ -58,6 +58,7 @@ struct DrawAndGuessChooseWordView: View {
                 Text(.gamesDrawAndGuessChooseStart)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isStarting))
+            .paeoniaMarginOffset()
             .disabled(!isStartEnabled || isStarting)
             .accessibilityIdentifier("draw.choose.start")
         }
@@ -123,6 +124,7 @@ struct DrawAndGuessChooseWordView: View {
                     }
                     .transition(.opacity)
                 }
+                .paeoniaMarginOffset()
             }
             if isWritingOwn {
                 DrawAndGuessOwnWordField(
@@ -138,6 +140,7 @@ struct DrawAndGuessChooseWordView: View {
                     isWritingOwn = true
                     isFieldFocused = true
                 }
+                .paeoniaMarginOffset()
             }
         }
     }

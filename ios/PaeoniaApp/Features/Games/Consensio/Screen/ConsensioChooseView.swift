@@ -125,6 +125,7 @@ struct ConsensioChooseView: View {
                     Text(.consensioChooseOwnTitle)
                         .font(PaeoniaTypography.sectionTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
+                        .paeoniaLabelInset()
                     Spacer()
                     Button {
                         viewModel.closeOwnTopic()
@@ -148,6 +149,7 @@ struct ConsensioChooseView: View {
                     }
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaErrorText)
+                    .paeoniaLabelInset()
                     .transition(.opacity)
                     .accessibilityIdentifier("consensio.own.issue")
                 }

@@ -241,6 +241,7 @@ struct GamesHubView: View {
             if let title {
                 Text(title)
                     .paeoniaCollectionHeading()
+                    .paeoniaLabelInset()
             }
             content()
         }

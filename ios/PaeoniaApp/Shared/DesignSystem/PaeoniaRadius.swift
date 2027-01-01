@@ -34,4 +34,23 @@ package nonisolated enum PaeoniaRadius {
     package static let strokeHairline: CGFloat = 0.5
     package static let strokeDefault: CGFloat = 1
     package static let strokeEmphasis: CGFloat = 1.5
+
+    /// How far a label sits inside the side of the rounded container above or below it. The corner curves away from
+    /// the side, so a label on the same line looks as if it hangs outside.
+    package static func labelInset(over radius: CGFloat = card) -> CGFloat {
+        radius / .pi
+    }
+}
+
+extension View {
+    /// Brings a label in over a rounded container. Use it when no other text on the page starts at the margin.
+    package func paeoniaLabelInset(over radius: CGFloat = PaeoniaRadius.card) -> some View {
+        padding(.horizontal, PaeoniaRadius.labelInset(over: radius))
+    }
+
+    /// Moves a rounded container out into the page's margins, so a title, a label and other text all start on one
+    /// line. Every container on the page takes the same radius, whatever its own is, so their sides line up.
+    package func paeoniaMarginOffset(radius: CGFloat = PaeoniaRadius.card) -> some View {
+        padding(.horizontal, -PaeoniaRadius.labelInset(over: radius))
+    }
 }

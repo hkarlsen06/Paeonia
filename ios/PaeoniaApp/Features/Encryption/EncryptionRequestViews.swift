@@ -37,6 +37,7 @@ struct EncryptionRequestCards: View {
                     .paeoniaEyebrowStyle()
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                    .paeoniaLabelInset(over: PaeoniaRadius.radius20)
                 EncryptionChoiceGroup {
                     ForEach(model.state.requests) { request in
                         if request.id != model.state.requests.first?.id {
@@ -213,6 +214,7 @@ struct EncryptionApprovalSheet: View {
                     code: $code
                 )
                 expiry
+                    .paeoniaLabelInset(over: PaeoniaRadius.radius16)
             }
         }
     }

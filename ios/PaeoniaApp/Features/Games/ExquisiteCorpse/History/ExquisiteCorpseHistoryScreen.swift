@@ -46,6 +46,7 @@ struct ExquisiteCorpseHistoryScreen: View {
         if viewModel.creatureCount > 0 {
             Text(.exquisiteCorpseHistoryCount(viewModel.creatureCount))
                 .paeoniaCollectionHeading()
+                .paeoniaLabelInset()
                 .monospacedDigit()
                 .accessibilityIdentifier("corpse.history.count")
         }

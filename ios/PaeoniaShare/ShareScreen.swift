@@ -162,6 +162,7 @@ struct ShareScreen: View {
                 .font(PaeoniaTypography.sectionTitle)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityAddTraits(.isHeader)
+                .paeoniaLabelInset()
             group {
                 ForEach(model.questions) { question in
                     if question != model.questions.first { divider }
