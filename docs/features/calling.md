@@ -202,6 +202,7 @@ None of these has run:
 - Locking a sharing phone: whether ScreenCaptureKit stops the stream, so the call says sharing stopped, or keeps resending the last frame to the partner.
 - A weak upload over the relay: the answering phone's ask, the caller's offer that pauses its video and the message that the upload is weak travel the weak upload too, which the probe skips by renegotiating and capping in one process. Network Link Conditioner at 40 kbps up on each phone in turn, with video and with voice alone, the `CallStats` lines for the plan, the offers and the partner's cap, and the partner's camera paused and back.
 - Sealed setup between two phones: a direct call and one through TURN, an answer on the partner's second device while the first rings, the call moved back to the first, a network change and a relaunch mid-call, each connecting with no `refused a call message` in `CallStats`.
+- The start of the ringback, by ear: the first chime clean on the speaker, the earpiece and AirPods, in a voice and a video call.
 - VoiceOver on the call screen's name block, voice and video: whether the place beside the call's time still opens where the partner is, because the block reads as one element. If it doesn't, give that element the place as an action.
 
 ## Open questions

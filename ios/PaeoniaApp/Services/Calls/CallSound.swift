@@ -54,6 +54,12 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     /// as loud at the ear as the speaker did.
     private static let earpieceGain: Float = 0.1
 
+    /// Outside the engine the ringback is the call's first sound, and playing it is what starts the
+    /// phone's speaker and microphone, about 150 ms of work on an iPhone. The first chime came in the
+    /// middle of that and crackled (2027-01-01). The ringback now starts this far before the end of
+    /// its loop, which is silent after 1.9 of its 2.5 seconds, so the chime comes once they run.
+    private static let ringbackLeadIn: TimeInterval = 0.4
+
     private func ensureLoadedLocked() {
         guard !hasLoadedAudio else { return }
         hasLoadedAudio = true
@@ -155,7 +161,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
         if sound != .ended, startInEngine(sound) {
             CallAudio.log.notice("\(sound.rawValue, privacy: .public) playing in the engine")
         } else if let player = players[sound] {
-            player.currentTime = 0
+            player.currentTime = sound == .ringback ? max(0, player.duration - Self.ringbackLeadIn) : 0
             let isPlaying = player.play()
             CallAudio.log.notice("\(sound.rawValue, privacy: .public) playing outside the engine: \(isPlaying)")
         }

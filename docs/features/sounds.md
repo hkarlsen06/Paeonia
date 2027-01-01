@@ -18,6 +18,7 @@ The You page's Settings, Sounds has two switches, kept on the phone (`SoundGroup
 
 - Keep `PairingGather` and `PairingRelease` in 16-bit stereo Apple Lossless outside the normalizer. They are one piano phrase, so they share one gain and keep their balance. They play at full volume, and Release peaks at the game ceiling, which puts it about 2 dB above an `event` sound on the speaker. Pairing is the app's biggest moment, and only a limiter or a new render could lift it further.
 - The ring and the ringback are each one whole 2.5-second period. The system call UI loops the ring as the ringtone, and `CallRinger` repeats it every 2.5 seconds in the app. With equal periods, two phones ringing in one room keep the same distance apart instead of drifting (2026-11-22). Change `CallRinger.period` and both cues' lengths together.
+- The ringback keeps its last 0.6 seconds silent. Playback starts in that silence, so the phone's speaker and microphone are running before the first chime. Played from the top, the first chime crackled (the developer, 2027-01-01).
 - Call cues sit an octave above most game sounds, because a phone speaker plays little below about 600 Hz. A mono ringback on A4 was barely audible held to the ear.
 
 ## Playback
