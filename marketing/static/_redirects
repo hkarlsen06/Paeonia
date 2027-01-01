@@ -3,6 +3,7 @@
 # /, /privacy, /terms, /support and /accessibility go to the visitor's language through functions/.
 
 # Browsers that do not hand an invite to the installed app use the static join fallback.
+# functions/join/[code].js answers /join/<code> first. This covers the rest.
 /join/* /join/ 200
 
 # Pass through static assets. Without these, the catch-all at the end would redirect them.

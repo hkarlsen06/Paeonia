@@ -3,29 +3,10 @@
   import PageHead from '#lib/components/PageHead.svelte';
   import { marketingEn } from '#lib/i18n/dictionaries/marketing.en.ts';
   import { marketingNo } from '#lib/i18n/dictionaries/marketing.no.ts';
+  import { normalizedInviteCode } from '#lib/inviteCode.ts';
   import { appStoreURL } from '#lib/paths.ts';
 
   const copy = { en: marketingEn.join, nb: marketingNo.join } as const;
-
-  function normalizedInviteCode(pathname: string): string | null {
-    const match = pathname.match(/^\/join\/([^/]+)\/?$/i);
-    if (!match) return null;
-
-    let candidate: string;
-    try {
-      candidate = decodeURIComponent(match[1]);
-    } catch {
-      return null;
-    }
-
-    const normalized = candidate
-      .toUpperCase()
-      .replace(/[\s_-]/g, '')
-      .replace(/[IL]/g, '1')
-      .replace(/O/g, '0');
-
-    return /^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/.test(normalized) ? normalized : null;
-  }
 
   // Undefined until the page has read the address. The static HTML shows "Opening your invite".
   let inviteCode = $state<string | null>();
@@ -33,7 +14,7 @@
   let language = $state<keyof typeof copy>('en');
 
   onMount(() => {
-    // /join/* is served this page by _redirects, so the code is only in the address bar.
+    // Every /join/<code> is served this same page, so the code is only in the address bar.
     inviteCode = normalizedInviteCode(window.location.pathname);
     hasInvitePath = /^\/join\/[^/]+\/?$/i.test(window.location.pathname);
     language = /^(nb|no|nn)(-|$)/.test(navigator.language.toLowerCase()) ? 'nb' : 'en';
