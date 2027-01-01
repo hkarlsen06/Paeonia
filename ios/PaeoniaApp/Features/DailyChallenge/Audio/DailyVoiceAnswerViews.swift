@@ -80,8 +80,8 @@ final class DailyVoicePlayer {
                 }
                 await session
                 if let self, let builtPlayer, pendingData == staged {
-                    // The slider can already have moved a loaded clip. Setting the time prepares the player again.
-                    if let time = player?.currentTime, time > 0 { builtPlayer.currentTime = time }
+                    // The slider can already have moved. Setting the time prepares the player again.
+                    if progress > 0 { builtPlayer.currentTime = progress * builtPlayer.duration }
                     player = builtPlayer
                     pendingData = nil
                     duration = builtPlayer.duration
@@ -135,9 +135,10 @@ final class DailyVoicePlayer {
         progress = 0
     }
 
+    /// Also before the first play, which then starts there.
     func seek(to fraction: Double) {
-        guard let player, duration > 0 else { return }
-        player.currentTime = fraction * duration
+        guard isLoaded, duration > 0 else { return }
+        player?.currentTime = fraction * duration
         progress = fraction
     }
 

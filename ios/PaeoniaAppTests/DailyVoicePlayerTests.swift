@@ -45,7 +45,7 @@ struct DailyVoicePlayerTests {
 
     @Test func aClipStartsWhereTheSliderIs() async throws {
         let player = DailyVoicePlayer()
-        #expect(try player.load(data: clip()))
+        try player.stage(data: clip(), fallbackDuration: 10)
         player.seek(to: 0.5)
         player.togglePlay()
         #expect(await waitUntil { player.isPlaying })
