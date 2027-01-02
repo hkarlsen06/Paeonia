@@ -71,6 +71,8 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 ## Small leftovers in chats
 
 - The first message in a new chat can't be deleted while another message waits behind it, because the first one creates the chat. The app says "Sendes fortsatt. Prøv å slette igjen når den er sendt.", and the partner gets the message. It takes two messages written without a connection in a chat nobody has written in. 1.1 does the same (`otherMessagesWaitForThread` in `ThreadChatService+Deleting.swift`). The queue can now let the next message create the chat (`handOnTheChat` in `ThreadChatWithdrawal.swift`), but only when the first one has been tried. If deleting one that hasn't been tried did the same, the app wouldn't have to refuse.
+- A finger that rests on a voice message's slider for about 0.3 s before it pulls opens the message's menu instead. Seen on the DevPhone on 2 January 2027. The code is the same as in 1.1. The long press in `ThreadChatListController+Gestures.swift` should make an exception for the slider.
+- After a start without a connection, pictures come by themselves, but it can take up to 20 s after the connection is back, because they wait for the encryption check. The check waits for the live connection or its own timer. If the network coming back also started the check in `EncryptionAccess`, most of the wait would go. Measured in 13 rounds on the DevPhone on 2 January 2027.
 
 ## Small leftovers in stories
 
